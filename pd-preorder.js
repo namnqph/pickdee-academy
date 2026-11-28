@@ -116,20 +116,21 @@
     /* Thẻ gọn: CSS .pd-promo nằm ở shop.html (khối KHUYẾN MÃI ĐẦU TRANG) */
     slot.innerHTML =
       '<a class="pd-promo pd-promo--gold" href="./shop-product?id=' + encodeURIComponent(p.product_id) + '" aria-label="' + escapeHtml(p.title + " " + money(p.price)) + '">' +
-        '<span class="pd-promo-img"><img src="' + escapeHtml(p.thumb_image || p.banner_image) + '" width="72" height="90" alt="' + escapeHtml(p.title) + '" loading="eager" decoding="async"></span>' +
+        '<span class="pd-promo-glow" aria-hidden="true"></span>' +
         '<span class="pd-promo-body">' +
           '<span class="pd-promo-tag"><i></i>Mở đặt trước</span>' +
           '<span class="pd-promo-title">' + escapeHtml(p.short_title || p.title) + "</span>" +
           '<span class="pd-promo-price">' +
             '<span class="pd-promo-now">' + money(p.price) + "</span>" +
             (save > 0
-              ? '<span class="pd-promo-old">' + money(p.list_price) + "</span>" +
-                '<span class="pd-promo-save">-' + money(save) + "</span>"
+              ? '<span class="pd-promo-sub"><span class="pd-promo-old">' + money(p.list_price) + "</span>" +
+                '<span class="pd-promo-save">-' + money(save) + "</span></span>"
               : "") +
           "</span>" +
           '<span class="pd-promo-meta">Tặng ' + p.gifts.length + " món · " + escapeHtml(p.eta_short) + "</span>" +
+          '<span class="pd-promo-cta">Đặt trước <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>' +
         "</span>" +
-        '<svg class="pd-promo-go" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>' +
+        '<span class="pd-promo-img"><img src="' + escapeHtml(p.banner_image || p.thumb_image) + '" width="566" height="1240" alt="' + escapeHtml(p.title) + '" loading="eager" decoding="async"></span>' +
       "</a>";
   }
 
