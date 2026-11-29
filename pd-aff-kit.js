@@ -28,7 +28,7 @@
     "vot-highpicks-x-prime-signature-edition": {
       short: "VỢT HIGHPICKS SIGNATURE",
       photo: 0,
-      lines: ["Tặng balo Tour + bộ quần áo HighPicks", "Tặng quấn cán + dán viền", "Freeship · bảo hành lõi 3 tháng"]
+      lines: ["Tặng balo Mini Tour + bộ quần áo HighPicks", "Tặng quấn cán + dán viền", "Freeship · bảo hành lõi 3 tháng"]
     }
   };
 
