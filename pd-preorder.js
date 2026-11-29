@@ -27,7 +27,8 @@
       short_title: "Vợt ESS/ON MVP Pro",
       thumb_image: "/img/shop/mvp-pro-thumb.webp?v=1",
       banner_image: "/img/shop/mvp-pro-banner.webp?v=3",
-      banner_image_wide: "/img/shop/mvp-pro-banner-wide.webp?v=3"
+      banner_image_wide: "/img/shop/mvp-pro-banner-wide.webp?v=3",
+      card_image: "/img/shop/mvp-pro-card.webp?v=1"
     }
   ];
 
@@ -130,7 +131,7 @@
           '<span class="pd-promo-meta">Tặng ' + p.gifts.length + " món · " + escapeHtml(p.eta_short) + "</span>" +
           '<span class="pd-promo-cta">Đặt trước <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>' +
         "</span>" +
-        '<span class="pd-promo-img"><img src="' + escapeHtml(p.banner_image || p.thumb_image) + '" width="566" height="1240" alt="' + escapeHtml(p.title) + '" loading="eager" decoding="async"></span>' +
+        '<span class="pd-promo-img"><img src="' + escapeHtml(p.card_image || p.banner_image || p.thumb_image) + '" width="600" height="820" alt="' + escapeHtml(p.title) + '" loading="eager" decoding="async"></span>' +
       "</a>";
   }
 
