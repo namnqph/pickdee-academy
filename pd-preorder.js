@@ -32,6 +32,12 @@
     }
   ];
 
+  /* Tên quà gọn cho thẻ ưu đãi: "01 áo chính hãng ESS/ON" → "áo" */
+  function giftShort(gifts) {
+    return (gifts || []).map(function (g) {
+      return String(g).replace(/^\s*0?\d+\s*/, "").replace(/\s*(chính hãng\s*)?ESS\/ON\s*/gi, " ").trim();
+    }).join(", ");
+  }
   function escapeHtml(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -128,7 +134,7 @@
                 '<span class="pd-promo-save">-' + money(save) + "</span></span>"
               : "") +
           "</span>" +
-          '<span class="pd-promo-meta">Tặng ' + p.gifts.length + " món · " + escapeHtml(p.eta_short) + "</span>" +
+          '<span class="pd-promo-meta">Tặng ' + escapeHtml(giftShort(p.gifts)) + " · " + escapeHtml(p.eta_short) + "</span>" +
           '<span class="pd-promo-cta">Đặt trước <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>' +
         "</span>" +
         '<span class="pd-promo-img"><img src="' + escapeHtml(p.card_image || p.banner_image || p.thumb_image) + '" width="600" height="820" alt="' + escapeHtml(p.title) + '" loading="eager" decoding="async"></span>' +
