@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover, maximum-scale=1">
 <style id="pd-no-zoom">html{touch-action:manipulation}</style>
 <meta name="theme-color" content="#0f0f0f">
-<title>Bảo hành vợt ESS/ON | PickDee Shop</title>
-<meta name="description" content="Gửi yêu cầu bảo hành vợt ESS/ON mua tại PickDee: bảo hành 3 tháng lỗi nhà sản xuất (bong viền, tách mặt, gãy cán).">
+<title>Bảo hành vợt ESS/ON · HighPicks | PickDee Shop</title>
+<meta name="description" content="Gửi yêu cầu bảo hành vợt ESS/ON, HighPicks mua tại PickDee: bảo hành 3 tháng lỗi nhà sản xuất.">
 <link rel="apple-touch-icon" href="/pickdee-shop-icon.png">
 <script src="/supabase-js.js?v=20261104-self1"></script>
 <script src="./config.js?v=20261119s-keep30"></script>
@@ -70,32 +70,40 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
 
 <main>
   <div class="eyebrow">PICKDEE SHOP</div>
-  <h1>Bảo hành vợt ESS/ON</h1>
-  <p class="intro">Gửi ảnh/video lỗi của vợt. PickDee kiểm tra và chuyển hãng ESS/ON xử lý, báo lại anh/chị qua số điện thoại.</p>
+  <h1>Bảo hành vợt</h1>
+  <p class="intro">Vợt <b>ESS/ON</b> và <b>HighPicks</b> mua tại PickDee. Gửi ảnh/video lỗi, PickDee kiểm tra và chuyển hãng xử lý, báo lại anh/chị qua số điện thoại.</p>
 
   <div class="card policy">
     <b>Bảo hành 3 tháng</b> kể từ ngày nhận vợt, cho <b>lỗi do nhà sản xuất</b>:
     <ul>
-      <li>Bong viền</li>
-      <li>Tách mặt vợt</li>
-      <li>Gãy cán do lỗi nhà sản xuất</li>
+      <li><b style="color:#fff">ESS/ON:</b> bong viền, tách mặt vợt, gãy cán do lỗi nhà sản xuất</li>
+      <li><b style="color:#fff">HighPicks:</b> bảo hành lõi vợt</li>
     </ul>
-    <div style="margin-top:8px">PickDee kiểm tra ảnh/video, được duyệt sẽ hướng dẫn anh/chị gửi vợt về hãng ESS/ON. Vui lòng <b>chưa gửi vợt</b> khi chưa được duyệt.</div>
+    <div style="margin-top:8px">Quá 3 tháng thì không nhận bảo hành.</div>
+    <div style="margin-top:8px">PickDee kiểm tra ảnh/video, được duyệt sẽ hướng dẫn anh/chị gửi vợt về hãng. Vui lòng <b>chưa gửi vợt</b> khi chưa được duyệt.</div>
     <div class="no" style="margin-top:8px">Không bảo hành khi hư hỏng do va đập, rơi, đập xuống sân, va vào vợt khác hoặc vật cứng.</div>
   </div>
 
   <form id="wForm" class="card" novalidate>
     <div class="field">
+      <div class="label">Hãng vợt</div>
+      <div class="chips" id="brands">
+        <button type="button" class="chip" data-v="esson">ESS/ON</button>
+        <button type="button" class="chip" data-v="highpicks">HighPicks</button>
+      </div>
+    </div>
+
+    <div class="field">
       <div class="label">Số điện thoại đặt mua vợt</div>
       <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 0912 345 678">
       <div id="orders" class="orders"></div>
       <div id="expiredMsg" class="err" hidden></div>
-      <div id="noOrder" class="hint" hidden>Không thấy đơn vợt ESS/ON của số này trên web PickDee. Anh/chị vẫn gửi được, ghi rõ mua lúc nào để PickDee kiểm tra.</div>
+      <div id="noOrder" class="hint" hidden>Không thấy đơn vợt ESS/ON / HighPicks của số này trên web PickDee. Anh/chị vẫn gửi được, ghi rõ mua lúc nào để PickDee kiểm tra.</div>
     </div>
 
     <div class="field" id="productField" hidden>
       <div class="label">Tên vợt <small>(dáng, màu)</small></div>
-      <input id="product" type="text" placeholder="VD: ESS/ON Strike/On Elongate Xanh neon">
+      <input id="product" type="text" placeholder="VD: ESS/ON Strike/On Elongate Xanh neon / HighPicks X Prime Đỏ">
     </div>
 
     <div class="field">
@@ -114,6 +122,7 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
         <button type="button" class="chip" data-v="bong_vien">Bong viền</button>
         <button type="button" class="chip" data-v="tach_mat">Tách mặt vợt</button>
         <button type="button" class="chip" data-v="gay_can">Gãy cán</button>
+        <button type="button" class="chip" data-v="loi_loi">Lỗi lõi vợt</button>
         <button type="button" class="chip" data-v="khac">Lỗi khác</button>
       </div>
     </div>
@@ -159,12 +168,22 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
   const sb = window.sb;
   const $ = (id) => document.getElementById(id);
   const MAX_FILES = 6, MAX_BYTES = 50 * 1024 * 1024;
-  let defect = "", files = [], orders = [], chosenOrder = "", lookupT = 0;
+  let brand = "", defect = "", files = [], orders = [], chosenOrder = "", lookupT = 0;
 
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const d = (x) => x ? new Date(x).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "";
   const normPhone = (p) => { let s = String(p || "").replace(/\D/g, ""); if (/^84\d{9}$/.test(s)) s = "0" + s.slice(2); if (/^[35789]\d{8}$/.test(s)) s = "0" + s; return /^0[35789]\d{8}$/.test(s) ? s : ""; };
 
+  function setBrand(v) {
+    brand = v || "";
+    document.querySelectorAll("#brands .chip").forEach((c) => c.classList.toggle("on", c.dataset.v === brand));
+  }
+  $("brands").addEventListener("click", (e) => {
+    const b = e.target.closest(".chip"); if (!b) return;
+    // đã chọn đơn trên web thì hãng theo đơn, không đổi tay
+    if (orders.some((o) => o.order_code === chosenOrder)) return;
+    setBrand(b.dataset.v);
+  });
   $("defects").addEventListener("click", (e) => {
     const b = e.target.closest(".chip"); if (!b) return;
     defect = b.dataset.v;
@@ -181,6 +200,7 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
     $("productField").hidden = !!orders.length;
     // 02/12 (anh Nam): đơn đã hết hạn bảo hành → không cho gửi, báo luôn
     const ch = orders.find((o) => o.order_code === chosenOrder);
+    if (ch) setBrand(ch.brand);
     const expired = !!(ch && !ch.in_warranty);
     $("expiredMsg").hidden = !expired;
     if (expired) $("expiredMsg").textContent = `Vợt đơn ${ch.order_code} đã hết hạn bảo hành từ ${d(ch.warranty_until)}. PickDee rất tiếc không thể nhận bảo hành. Cần hỗ trợ anh/chị gọi 0926 629 966.`;
@@ -244,6 +264,7 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
     err("");
     const phone = normPhone($("phone").value);
     if (!phone) return err("Số điện thoại chưa đúng.");
+    if (!brand) return err("Vui lòng chọn hãng vợt.");
     if ($("name").value.trim().length < 2) return err("Vui lòng nhập họ tên.");
     if ($("address").value.trim().length < 10) return err("Vui lòng nhập đủ địa chỉ nhận vợt.");
     if (!defect) return err("Vui lòng chọn lỗi gặp phải.");
@@ -257,7 +278,7 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
       const { data: c, error } = await sb.rpc("shop_warranty_create", {
         p_name: $("name").value.trim(), p_phone: phone, p_address: $("address").value.trim(),
         p_order_code: chosenOrder || "", p_product: orders.length ? "" : $("product").value.trim(),
-        p_defect: defect, p_description: $("desc").value.trim(), p_not_impact: true,
+        p_defect: defect, p_description: $("desc").value.trim(), p_not_impact: true, p_brand: brand,
       });
       if (error) throw new Error(error.message);
       for (let i = 0; i < files.length; i++) {
