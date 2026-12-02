@@ -938,6 +938,20 @@
 
         <div style="display:flex;flex-wrap:wrap;gap:8px">
 
+          ${
+            String(o?.balance_proof_path || "").trim()
+              ?
+                `<button
+                   type="button"
+                   onclick="pdOpenBalanceBill()"
+                   style="flex:1 1 100%;padding:11px 14px;border-radius:11px;border:0;font-weight:900;background:#ffc934;color:#111"
+                 >
+                   🧾 XEM BILL THU NỐT (khách gửi ${o?.balance_proof_uploaded_at ? new Date(o.balance_proof_uploaded_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : ""})
+                 </button>`
+              :
+                ""
+          }
+
           <button
             type="button"
             onclick="pdCopyBalanceMessage()"
@@ -1177,6 +1191,63 @@
     if (box) {
       box.className = "message success";
       box.textContent = "✓ Đã copy tin nhắn thu nốt — dán vào Zalo/SMS gửi khách.";
+    }
+
+  };
+
+
+  /* 02/12/2026 — mở ảnh bill THU NỐT (balance_proof_path); trước đó trang chỉ có link bill cọc. */
+  window.pdOpenBalanceBill = async function () {
+
+    const path =
+      String(currentOrder?.balance_proof_path || "").trim();
+
+    const box =
+      balanceMessageBox();
+
+    if (!path) {
+      if (box) {
+        box.className = "message error";
+        box.textContent = "Khách chưa gửi bill thu nốt trên web.";
+      }
+      return;
+    }
+
+    // Mở tab ngay khi bấm để iPhone không chặn popup, rồi mới gắn link.
+    const win =
+      window.open("", "_blank");
+
+    try {
+
+      const { data, error } =
+        await sb
+          .storage
+          .from("shop-payment-proofs")
+          .createSignedUrl(path, 3600);
+
+      if (error || !data?.signedUrl) {
+        throw error || new Error("Không tạo được link xem bill.");
+      }
+
+      if (win) {
+        win.location.href = data.signedUrl;
+      }
+      else {
+        window.location.href = data.signedUrl;
+      }
+
+    }
+    catch (err) {
+
+      if (win) {
+        win.close();
+      }
+
+      if (box) {
+        box.className = "message error";
+        box.textContent = "Không mở được bill thu nốt: " + (err?.message || err);
+      }
+
     }
 
   };
