@@ -28,6 +28,7 @@ h1{font-size:24px;margin:6px 0 12px}
 .media{display:flex;flex-direction:column;gap:12px}
 .media img,.media video{width:100%;border-radius:12px;background:#000;display:block}
 .media a{color:#ffc934;font-size:13px}
+.ship{border-color:#ffc934;font-size:14px;line-height:1.6}.ship b{color:#ffc934}.hint{color:#9a9a9a;font-size:13px}
 .msg{color:#bdbdbd;text-align:center;padding:40px 0}
 .contact{font-size:13px;color:#9a9a9a;text-align:center;margin-top:16px}
 .contact a{color:#ffc934;text-decoration:none;font-weight:700}
@@ -49,7 +50,7 @@ h1{font-size:24px;margin:6px 0 12px}
   if (!/^[0-9a-f-]{36}$/i.test(t)) { box.innerHTML = '<div class="msg">Link không đúng.</div>'; return; }
   const { data: c, error } = await window.sb.rpc("shop_warranty_public_view", { p_token: t });
   if (error || !c) { box.innerHTML = '<div class="msg">Không tìm thấy yêu cầu bảo hành.</div>'; return; }
-  const ST = { new: ["new", "Đang kiểm tra"], approved: ["approved", "Đã chuyển hãng ESS/ON xử lý"], rejected: ["rejected", "Không thuộc diện bảo hành"] };
+  const ST = { new: ["new", "Đang kiểm tra"], approved: ["approved", "Đã duyệt bảo hành"], rejected: ["rejected", "Không thuộc diện bảo hành"] };
   const [cls, label] = ST[c.status] || ["", c.status];
   document.getElementById("title").textContent = "Yêu cầu bảo hành " + c.code;
   const media = (c.media || []).map((m) => {
@@ -72,6 +73,7 @@ h1{font-size:24px;margin:6px 0 12px}
       ${c.purchase_at ? `<div class="row"><span class="k">Ngày mua</span><span>${d(c.purchase_at)} · bảo hành đến ${d(c.warranty_until)}</span></div>` : ""}
       <div class="row"><span class="k">Gửi lúc</span><span>${new Date(c.created_at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</span></div>
     </div>
+    ${c.ship_to ? `<div class="card ship"><b>Gửi vợt về hãng ESS/ON để bảo hành:</b><br>${esc(c.ship_to)}<br><span class="hint">Ghi ngoài gói: "Bảo hành ${esc(c.code)} - PickDee". Hãng xử lý xong sẽ gửi vợt về địa chỉ anh/chị đã đăng ký.</span></div>` : ""}
     <div class="card media">${media || '<div class="msg">Chưa có ảnh/video.</div>'}</div>`;
 })();
 </script>
