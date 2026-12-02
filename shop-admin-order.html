@@ -1642,6 +1642,20 @@
 
   }
 
+  /* Nhãn tổng tiền: nói rõ ĐÃ trả hay CHƯA (trước đây "Khách thanh toán" dễ đọc nhầm là đã CK) */
+  function payTotalLabel(o) {
+    if (!o) return "Tổng khách phải trả";
+    const total = Number(o.total_amount || 0);
+    const got = Number(o.amount_received || 0);
+    if (o.payment_status === "paid") {
+      if (got > 0 && got < total) return "Tổng đơn · khách đã cọc " + got.toLocaleString("vi-VN") + "đ";
+      return "Khách ĐÃ trả";
+    }
+    if (o.payment_status === "refunded") return "Đã hoàn tiền";
+    if (o.payment_method === "cod") return "Thu khi giao (COD)";
+    return "Khách CẦN trả · CHƯA CK";
+  }
+
   function statusLabel(status) {
 
     const map = {
@@ -2612,7 +2626,7 @@
                 ?
                   "Tạm tính tiền hàng"
                 :
-                  "Khách thanh toán"
+                  payTotalLabel(o)
             }
           </div>
 
@@ -2969,7 +2983,7 @@
                   ?
                     "Tạm tính tiền hàng"
                   :
-                    "Khách thanh toán"
+                    payTotalLabel(o)
               }
             </div>
 
@@ -4209,7 +4223,7 @@
                     ?
                       "Tạm tính tiền hàng"
                     :
-                      "Khách thanh toán"
+                      payTotalLabel(o)
                 }
               </span>
 
@@ -6473,7 +6487,7 @@
       ) {
 
         shippingCustomerTotalLabel.textContent =
-          "Khách thanh toán";
+          payTotalLabel(currentOrder);
 
       }
 
@@ -6495,7 +6509,7 @@
       ) {
 
         orderCustomerTotalLabel.textContent =
-          "Khách thanh toán";
+          payTotalLabel(currentOrder);
 
       }
 
@@ -6539,7 +6553,7 @@
       ) {
 
         paymentCustomerTotalLabel.textContent =
-          "Khách thanh toán";
+          payTotalLabel(currentOrder);
 
       }
 
