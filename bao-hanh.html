@@ -89,6 +89,7 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
       <div class="label">Số điện thoại đặt mua vợt</div>
       <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 0912 345 678">
       <div id="orders" class="orders"></div>
+      <div id="expiredMsg" class="err" hidden></div>
       <div id="noOrder" class="hint" hidden>Không thấy đơn vợt ESS/ON của số này trên web PickDee. Anh/chị vẫn gửi được, ghi rõ mua lúc nào để PickDee kiểm tra.</div>
     </div>
 
@@ -178,18 +179,24 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
         ${o.in_warranty ? `<span class="ok">Còn bảo hành đến ${d(o.warranty_until)}</span>` : `<span class="exp">Đã hết hạn bảo hành (${d(o.warranty_until)})</span>`}</span></label>`).join("");
     $("noOrder").hidden = !!orders.length || !normPhone($("phone").value);
     $("productField").hidden = !!orders.length;
+    // 02/12 (anh Nam): đơn đã hết hạn bảo hành → không cho gửi, báo luôn
+    const ch = orders.find((o) => o.order_code === chosenOrder);
+    const expired = !!(ch && !ch.in_warranty);
+    $("expiredMsg").hidden = !expired;
+    if (expired) $("expiredMsg").textContent = `Vợt đơn ${ch.order_code} đã hết hạn bảo hành từ ${d(ch.warranty_until)}. PickDee rất tiếc không thể nhận bảo hành. Cần hỗ trợ anh/chị gọi 0926 629 966.`;
+    $("submitBtn").disabled = expired;
   }
   $("orders").addEventListener("change", (e) => { chosenOrder = e.target.value; renderOrders(); });
 
   $("phone").addEventListener("input", () => {
     clearTimeout(lookupT);
     const p = normPhone($("phone").value);
-    if (!p) { orders = []; chosenOrder = ""; $("orders").innerHTML = ""; $("noOrder").hidden = true; $("productField").hidden = true; return; }
+    if (!p) { orders = []; chosenOrder = ""; $("orders").innerHTML = ""; $("expiredMsg").hidden = true; $("submitBtn").disabled = false; $("noOrder").hidden = true; $("productField").hidden = true; return; }
     lookupT = setTimeout(async () => {
       const { data } = await sb.rpc("shop_warranty_lookup", { p_phone: p });
       if (normPhone($("phone").value) !== p) return;
       orders = Array.isArray(data) ? data : [];
-      chosenOrder = orders[0]?.order_code || "";
+      chosenOrder = (orders.find((o) => o.in_warranty) || orders[0])?.order_code || "";
       renderOrders();
     }, 350);
   });
@@ -270,7 +277,7 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (ex) {
       err(String(ex.message || ex)); st.hidden = true;
-    } finally { btn.disabled = false; }
+    } finally { btn.disabled = !$("expiredMsg").hidden; }
   });
 })();
 </script>
