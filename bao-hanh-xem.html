@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<style id="pdVT">@view-transition{navigation:auto}::view-transition-old(root),::view-transition-new(root){animation-duration:.16s;animation-timing-function:cubic-bezier(.23,1,.32,1)}</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover, maximum-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f0f0f">
+<title>Yêu cầu bảo hành vợt | PickDee</title>
+<script src="/supabase-js.js?v=20261104-self1"></script>
+<script src="./config.js?v=20261119s-keep30"></script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link id="pdFont" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap"><style id="pdFontCss">html body{font-family:'Be Vietnam Pro',ui-sans-serif,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}:where(button,input,select){font-family:inherit}h1,h2,h3{text-wrap:balance}</style>
+<script src="/pd-motion.js?v=20261020-gold2"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#0f0f0f;color:#fff;-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:0 auto;padding:18px 16px 80px}
+.eyebrow{color:#ffc934;font-weight:800;font-size:12px;letter-spacing:.12em}
+h1{font-size:24px;margin:6px 0 12px}
+.card{background:#181818;border:1px solid #2a2a2a;border-radius:16px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #242424;font-size:14px;line-height:1.5}
+.row:last-child{border-bottom:0}
+.row .k{color:#9a9a9a;width:110px;flex:none}
+.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:700;background:#2a2a2a}
+.badge.new{background:#ffc934;color:#111}
+.badge.approved{background:#1d3b1b;color:#8fe388}
+.badge.rejected{background:#3b1b1b;color:#ff8a80}
+.media{display:flex;flex-direction:column;gap:12px}
+.media img,.media video{width:100%;border-radius:12px;background:#000;display:block}
+.media a{color:#ffc934;font-size:13px}
+.msg{color:#bdbdbd;text-align:center;padding:40px 0}
+.contact{font-size:13px;color:#9a9a9a;text-align:center;margin-top:16px}
+.contact a{color:#ffc934;text-decoration:none;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">PICKDEE · BẢO HÀNH VỢT</div>
+  <h1 id="title">Yêu cầu bảo hành</h1>
+  <div id="box"><div class="msg">Đang tải…</div></div>
+  <div class="contact">PickDee: <a href="tel:0926629966">0926 629 966</a> · <a href="/bao-hanh">Gửi yêu cầu mới</a></div>
+</main>
+<script>
+(async function () {
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const d = (x) => x ? new Date(x).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "";
+  const box = document.getElementById("box");
+  const t = new URLSearchParams(location.search).get("t") || "";
+  if (!/^[0-9a-f-]{36}$/i.test(t)) { box.innerHTML = '<div class="msg">Link không đúng.</div>'; return; }
+  const { data: c, error } = await window.sb.rpc("shop_warranty_public_view", { p_token: t });
+  if (error || !c) { box.innerHTML = '<div class="msg">Không tìm thấy yêu cầu bảo hành.</div>'; return; }
+  const ST = { new: ["new", "Đang kiểm tra"], approved: ["approved", "Đã chuyển hãng ESS/ON xử lý"], rejected: ["rejected", "Không thuộc diện bảo hành"] };
+  const [cls, label] = ST[c.status] || ["", c.status];
+  document.getElementById("title").textContent = "Yêu cầu bảo hành " + c.code;
+  const media = (c.media || []).map((m) => {
+    const isVid = /^video\//.test(m.type) || /\.(mov|mp4|m4v|webm|3gp)$/i.test(m.path);
+    // video lấy thẳng Supabase (cần Range cho iPhone; lớp đệm /sb không chuyển Range), ảnh qua lớp đệm
+    const url = isVid
+      ? (window.PICKDEE_CONFIG?.SUPABASE_URL || "") + "/storage/v1/object/public/warranty-media/" + m.path.split("/").map(encodeURIComponent).join("/")
+      : window.sb.storage.from("warranty-media").getPublicUrl(m.path).data.publicUrl;
+    return isVid
+      ? `<video src="${esc(url)}" controls playsinline preload="metadata"></video><a href="${esc(url)}" target="_blank" rel="noopener">Mở video ở tab mới</a>`
+      : `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="Ảnh lỗi vợt" loading="lazy"></a>`;
+  }).join("");
+  box.innerHTML = `
+    <div class="card">
+      <div class="row"><span class="k">Trạng thái</span><span><span class="badge ${cls}">${esc(label)}</span></span></div>
+      <div class="row"><span class="k">Khách</span><span>${esc(c.customer)} · ${esc(c.phone)}</span></div>
+      <div class="row"><span class="k">Vợt</span><span>${esc(c.product || "—")}</span></div>
+      <div class="row"><span class="k">Lỗi</span><span><b>${esc(c.defect)}</b></span></div>
+      <div class="row"><span class="k">Mô tả</span><span>${esc(c.description)}</span></div>
+      ${c.purchase_at ? `<div class="row"><span class="k">Ngày mua</span><span>${d(c.purchase_at)} · bảo hành đến ${d(c.warranty_until)}</span></div>` : ""}
+      <div class="row"><span class="k">Gửi lúc</span><span>${new Date(c.created_at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</span></div>
+    </div>
+    <div class="card media">${media || '<div class="msg">Chưa có ảnh/video.</div>'}</div>`;
+})();
+</script>
+</body>
+</html>
