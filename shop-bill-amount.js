@@ -58,16 +58,24 @@
     var lines = String(text || "").split(/\r?\n/);
     var hinted = [];
     var all = [];
+    /* 02/12: dòng có đơn vị tiền (VND / 749.000đ / ₫) là số tiền thật —
+       ca PD-000241: số TK "9933 6299 66" bị đọc thành 933.629đ. */
+    var money = [];
+    var CURRENCY = /vn[dđ]|\d\s*[đ₫](?![a-zà-ỹ])/i;
 
     lines.forEach(function (line) {
       var plain = stripAccents(line);
       var isHint = HINTS.some(function (h) {
         return plain.indexOf(stripAccents(h)) >= 0;
       });
+      var isMoney = CURRENCY.test(line);
       numbersIn(line).forEach(function (value) {
         all.push(value);
         if (isHint) {
           hinted.push(value);
+        }
+        if (isMoney) {
+          money.push(value);
         }
       });
     });
@@ -87,7 +95,7 @@
        kỳ không vượt tổng đơn → dòng có chữ "số tiền" → số lớn nhất.
        (Số lớn hơn tổng đơn thường là số tài khoản / mã GD bị đọc nhầm.) */
     var pool =
-      [fit(hinted), fit(all), hinted, all].find(function (list) {
+      [fit(money), fit(hinted), fit(all), hinted, all].find(function (list) {
         return list.length > 0;
       }) || all;
 
