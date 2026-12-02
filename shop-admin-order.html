@@ -755,6 +755,22 @@
 
   }
 
+  /* 02/12: link tra hành trình 1 chạm (khớp SQL shop_tracking_lookup_url) — J&T điền sẵn mã + 4 số cuối SĐT */
+  function trackingLookupUrl(order) {
+    const code = String(order?.tracking_code || "").trim();
+    if (!/^[A-Za-z0-9-]{6,40}$/.test(code)) return "";
+    const p4 = String(order?.phone || "").replace(/\D/g, "").slice(-4);
+    const jt = "https://jtexpress.vn/vi/tracking?type=track&billcode=" + code + (/^\d{4}$/.test(p4) ? "&cellphone=" + p4 : "");
+    return ({
+      jt, jnt: jt,
+      spx: "https://spx.vn/m/tracking-detail/" + code,
+      ghn: "https://donhang.ghn.vn/?order_code=" + code,
+      ghtk: "https://i.ghtk.vn/" + code,
+      viettel_post: "https://viettelpost.com.vn/tra-cuu-hanh-trinh-don/",
+      vnpost: "https://vnpost.vn/vi-vn/dinh-vi/buu-pham?key=" + code
+    })[String(order?.shipping_provider || "").toLowerCase()] || "";
+  }
+
   // 14/11/2026: đơn ĐẶT TRƯỚC — hiện rõ số tiền cọc cần nhận (cùng công thức DB shop_order_preorder_info:
   // cọc 70% = làm tròn lên 1.000đ của 70% tổng đơn; số tiền tự tính, không đọc con số trong ghi chú).
   /* Thông tin cọc của đơn đặt trước (dùng chung cho khung cảnh báo + khối
@@ -7029,6 +7045,11 @@
             autoTrackedProvider
               ? "🚚 Đang giao – hệ thống tự hoàn tất khi khách nhận."
               : "🚚 " + String(currentOrder.shipping_provider || "Hãng vận chuyển").toUpperCase() + " chưa tra cứu tự động được – anh bấm \"Khách đã nhận\" (hoặc \"Hủy\") khi biết kết quả giao hàng."
+          }
+          ${
+            trackingLookupUrl(currentOrder)
+              ? `<a href="${escapeHtml(trackingLookupUrl(currentOrder))}" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;padding:8px 14px;border-radius:10px;background:#ffc934;color:#111;font-weight:700;text-decoration:none;">🔎 Tra hành trình ${escapeHtml(String(currentOrder.shipping_provider || "").toUpperCase())}</a>`
+              : ""
           }
         </div>
 
