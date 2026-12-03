@@ -1122,6 +1122,108 @@
       white-space: pre-line;
     }
 
+    /* Mô tả SP dạng rõ ràng (3/12) */
+    .pd-desc-sec { margin-top: 18px; }
+    .pd-desc-sec:first-child { margin-top: 4px; }
+    .pd-desc-h {
+      margin: 0 0 10px;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.35;
+      letter-spacing: .01em;
+      color: #fff;
+    }
+    .pd-desc-p {
+      margin: 0 0 8px;
+      color: rgba(255,255,255,.72);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .pd-desc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 12px;
+    }
+    .pd-desc-list li {
+      display: grid;
+      grid-template-columns: 24px 1fr;
+      gap: 10px;
+      align-items: start;
+      font-size: 14px;
+      line-height: 1.55;
+      color: rgba(255,255,255,.72);
+    }
+    .pd-desc-list b {
+      display: block;
+      color: #fff;
+      font-weight: 700;
+    }
+    .pd-desc-li-body { display: block; }
+    .pd-desc-tick {
+      width: 24px;
+      height: 24px;
+      margin-top: 1px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      background: rgba(255,201,52,.14);
+      color: #ffc934;
+    }
+    .pd-desc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .pd-desc-table tr { border-bottom: 1px solid rgba(255,255,255,.08); }
+    .pd-desc-table tr:nth-child(odd) { background: rgba(255,255,255,.04); }
+    .pd-desc-table th {
+      width: 40%;
+      padding: 10px;
+      text-align: left;
+      vertical-align: top;
+      font-weight: 500;
+      color: rgba(255,255,255,.55);
+    }
+    .pd-desc-table td {
+      padding: 10px;
+      vertical-align: top;
+      color: #fff;
+    }
+    .pd-desc-more {
+      margin-top: 18px;
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .pd-desc-more summary {
+      min-height: 48px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      list-style: none;
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffc934;
+    }
+    .pd-desc-more summary::-webkit-details-marker { display: none; }
+    .pd-desc-more summary::after {
+      content: "";
+      width: 8px;
+      height: 8px;
+      margin-left: auto;
+      border-right: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(45deg);
+      transition: transform .2s ease-out;
+    }
+    .pd-desc-more[open] summary::after { transform: rotate(-135deg); }
+    .pd-desc-more-body { padding: 0 16px 16px; }
+
 
     /* =====================================================
        MOBILE BOTTOM BUY BAR
@@ -2030,6 +2132,184 @@
   /* =====================================================
      HELPERS
   ====================================================== */
+
+  /* =====================================================
+     MÔ TẢ SẢN PHẨM DẠNG RÕ RÀNG (3/12)
+     Tách mô tả gốc (chữ thô) thành: Hiểu nhanh · các mục có tiêu đề
+     (danh sách tick / bảng thông số) · "Xem thêm chi tiết".
+     Không thêm/bớt nội dung: chỉ bỏ emoji + gạch phân cách.
+  ====================================================== */
+
+  function pdDescClean(s) {
+    return String(s || "")
+      .replace(/[0-9#*]️?⃣/g, "")
+      .replace(/\p{Extended_Pictographic}|️|‍/gu, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function pdDescIsUpperHeading(t) {
+    const letters = t.replace(/[^\p{L}]/gu, "");
+    if (letters.length < 4) return false;
+    const up = letters.replace(/[^\p{Lu}]/gu, "").length;
+    return up / letters.length >= 0.7;
+  }
+
+  const PD_DESC_KEY_HEAD =
+    /^(công dụng|hướng dẫn( sử dụng)?|thông tin( sản phẩm| chi tiết)?|đặc điểm( nổi bật)?|tính năng( nổi bật)?|lợi ích|giá bán|thông số( sản phẩm)?|tham khảo|bảo quản|lưu ý|thành phần|điểm nổi bật)/i;
+
+  function pdDescParse(raw) {
+    const lines = String(raw || "").replace(/\r/g, "").split("\n");
+    const out = [];
+    for (const rawLine of lines) {
+      const orig = rawLine.trim();
+      if (!orig) { out.push({ t: "blank" }); continue; }
+      if (/^[-–—_=~.·•\s]{4,}$/.test(orig)) { out.push({ t: "blank" }); continue; }
+      const startsEmoji = /^(\p{Extended_Pictographic}|[0-9]️?⃣)/u.test(orig);
+      const bulletSym = /^[•\-–✔✓✦◆▪●○➤►›»+]\s*/.test(orig);
+      const starHead = /^\*\s*\S/.test(orig) && !/^\*\s/.test(orig);
+      let text = pdDescClean(orig.replace(/^\*+/, "").replace(/^[•\-–✔✓✦◆▪●○➤►›»+]\s*/, ""));
+      if (!text) { out.push({ t: "blank" }); continue; }
+      const num = text.match(/^(\d{1,2})[.)]\s+(.+)$/);
+      const kv = text.match(/^([^:]{2,32}):\s+(.+)$/);
+      const endsColon = /:$/.test(text);
+      if (num && endsColon && num[2].length <= 90) {
+        out.push({ t: "item", title: num[2].replace(/:$/, "").trim() });
+        continue;
+      }
+      if (num && pdDescIsUpperHeading(num[2]) && num[2].length <= 80) {
+        out.push({ t: "head", text: num[2].replace(/:$/, "").trim() });
+        continue;
+      }
+      const shortish = text.length <= 80;
+      const capsLead = /^(\p{Lu}[\p{Lu}\d&/]*\s+){1,}\p{Lu}[\p{Lu}\d&/]*/u.test(text);
+      if (startsEmoji && capsLead && text.length <= 64 && !/\d[.,]\d{3}/.test(text) && !/\s[–—-]\s/.test(text)) {
+        out.push({ t: "head", text: text.replace(/:$/, "").trim() });
+        continue;
+      }
+      const isHead =
+        !bulletSym && !kv && shortish && (
+          starHead ||
+          pdDescIsUpperHeading(text) ||
+          (endsColon && text.length <= 60) ||
+          (PD_DESC_KEY_HEAD.test(text) && text.length <= 50 && !/[.!?]$/.test(text))
+        );
+      if (isHead) { out.push({ t: "head", text: text.replace(/:$/, "").trim() }); continue; }
+      if (bulletSym || num || (startsEmoji && text.length <= 160)) {
+        out.push({ t: "li", text: num ? num[2] : text });
+        continue;
+      }
+      if (kv && kv[1].split(" ").length <= 6) { out.push({ t: "kv", k: kv[1].trim(), v: kv[2].trim() }); continue; }
+      out.push({ t: "p", text });
+    }
+    // Gom thành mục
+    const intro = [];
+    const sections = [];
+    let cur = null;
+    let item = null;
+    const ensure = () => { if (!cur) { cur = { title: "", rows: [] }; sections.push(cur); } return cur; };
+    for (const l of out) {
+      if (l.t === "blank") { continue; }
+      if (l.t === "head") { cur = { title: l.text, rows: [] }; sections.push(cur); item = null; continue; }
+      if (l.t === "item") { item = { t: "li", title: l.title, text: "" }; ensure().rows.push(item); continue; }
+      if (l.t === "p" && item && !item.text) { item.text = l.text; continue; }
+      if (l.t === "p" && item) { item.text += " " + l.text; continue; }
+      item = null;
+      if (!cur && l.t === "p") { intro.push(l.text); continue; }
+      ensure().rows.push(l);
+    }
+    // Tiêu đề không có nội dung (vd tên SP lặp ở đầu) -> thành câu giới thiệu
+    const kept = [];
+    for (const s of sections) {
+      if (!s.rows.length) { if (s.title) intro.push(s.title); continue; }
+      kept.push(s);
+    }
+    return { intro, sections: kept };
+  }
+
+  function pdDescSplitTitle(text) {
+    const m = String(text).match(/^([^:–—]{2,48})\s*[:–—]\s+(.+)$/);
+    if (m && m[1].split(" ").length <= 8) return { title: m[1].trim(), body: m[2].trim() };
+    return { title: "", body: text };
+  }
+
+  function pdDescSectionHtml(sec, fallbackTitle) {
+    const rows = sec.rows;
+    const kvRows = rows.map(r => {
+      if (r.t === "kv") return { k: r.k, v: r.v };
+      if (r.t === "li" && !r.title) {
+        const m = r.text.match(/^([^:]{2,32}):\s+(.+)$/);
+        if (m && m[1].split(" ").length <= 6 && m[2].length <= 90) return { k: m[1], v: m[2] };
+      }
+      return null;
+    });
+    const isTable = rows.length >= 2 && kvRows.every(Boolean);
+    const title = sec.title || fallbackTitle || "";
+    let body = "";
+    if (isTable) {
+      body =
+        '<table class="pd-desc-table"><tbody>' +
+        kvRows.map(r => `<tr><th>${escapeHtml(r.k)}</th><td>${escapeHtml(r.v)}</td></tr>`).join("") +
+        "</tbody></table>";
+    } else {
+      let open = false;
+      for (const r of rows) {
+        if (r.t === "li" || r.t === "kv") {
+          if (!open) { body += '<ul class="pd-desc-list">'; open = true; }
+          let t, b;
+          if (r.t === "kv") { t = r.k; b = r.v; }
+          else if (r.title) { t = r.title; b = r.text; }
+          else { const s = pdDescSplitTitle(r.text); t = s.title; b = s.body; }
+          body +=
+            '<li><span class="pd-desc-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span>' +
+            (t ? `<b>${escapeHtml(t)}</b>` : "") +
+            (b ? `<span class="pd-desc-li-body">${escapeHtml(b)}</span>` : "") +
+            "</span></li>";
+        } else {
+          if (open) { body += "</ul>"; open = false; }
+          body += `<p class="pd-desc-p">${escapeHtml(r.text)}</p>`;
+        }
+      }
+      if (open) body += "</ul>";
+    }
+    return (
+      '<section class="pd-desc-sec">' +
+      (title ? `<h3 class="pd-desc-h">${escapeHtml(title)}</h3>` : "") +
+      body +
+      "</section>"
+    );
+  }
+
+  function pdDescHtml(raw) {
+    const { intro, sections } = pdDescParse(raw);
+    if (!sections.length) {
+      return (
+        '<section class="pd-desc-sec"><h3 class="pd-desc-h">Thông tin sản phẩm</h3>' +
+        intro.map(p => `<p class="pd-desc-p">${escapeHtml(p)}</p>`).join("") +
+        "</section>"
+      );
+    }
+    let html = "";
+    if (intro.length) {
+      html +=
+        '<section class="pd-desc-sec"><h3 class="pd-desc-h">Hiểu nhanh sản phẩm</h3>' +
+        intro.map(p => `<p class="pd-desc-p">${escapeHtml(p)}</p>`).join("") +
+        "</section>";
+    }
+    const OPEN = 2;
+    sections.slice(0, OPEN).forEach((s, i) => {
+      html += pdDescSectionHtml(s, i === 0 && !intro.length ? "Thông tin sản phẩm" : "");
+    });
+    const rest = sections.slice(OPEN);
+    if (rest.length) {
+      html +=
+        '<details class="pd-desc-more"><summary>Xem thêm chi tiết</summary><div class="pd-desc-more-body">' +
+        rest.map(s => pdDescSectionHtml(s, "")).join("") +
+        "</div></details>";
+    }
+    return html;
+  }
+
 
   function escapeHtml(value) {
 
@@ -3590,15 +3870,9 @@ function updateCartCount() {
             `
               <div class="description">
 
-                <div class="description-title">
-                  Thông tin sản phẩm
-                </div>
-
-                <div class="description-text">
-                  ${escapeHtml(
-                    product.description
-                  )}
-                </div>
+                ${pdDescHtml(
+                  product.description
+                )}
 
               </div>
             `
