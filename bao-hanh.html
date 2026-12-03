@@ -197,7 +197,11 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
     box.innerHTML = orders.map((o, i) =>
       `<label class="ord ${chosenOrder === o.order_code ? "on" : ""}"><input type="radio" name="ord" value="${esc(o.order_code)}" ${chosenOrder === o.order_code ? "checked" : ""}>
         <span><b>${esc(o.product)}</b><br>Đơn ${esc(o.order_code)} · ${d(o.purchase_at)}<br>
-        ${o.in_warranty ? `<span class="ok">Còn bảo hành đến ${d(o.warranty_until)}</span>` : `<span class="exp">Đã hết hạn bảo hành (${d(o.warranty_until)})</span>`}</span></label>`).join("");
+        ${o.in_warranty
+          ? (o.warranty_until
+              ? `<span class="ok">Còn bảo hành đến ${d(o.warranty_until)}</span>`
+              : `<span class="ok">Còn bảo hành — 3 tháng kể từ ngày anh/chị nhận vợt</span>`)
+          : `<span class="exp">Đã hết hạn bảo hành (${d(o.warranty_until)})</span>`}</span></label>`).join("");
     $("noOrder").hidden = !!orders.length || !normPhone($("phone").value);
     $("productField").hidden = !!orders.length;
     // 02/12 (anh Nam): đơn đã hết hạn bảo hành → không cho gửi, báo luôn
@@ -267,6 +271,8 @@ textarea{min-height:90px;resize:vertical;font-family:inherit}
     const phone = normPhone($("phone").value);
     if (!phone) return err("Số điện thoại chưa đúng.");
     if (!brand) return err("Vui lòng chọn hãng vợt.");
+    // Không thấy đơn trên web thì tên vợt là thứ duy nhất nhận ra cây vợt — bắt buộc nhập
+    if (!orders.length && $("product").value.trim().length < 3) return err("Vui lòng nhập tên vợt (dáng, màu) để PickDee nhận ra cây vợt.");
     if ($("name").value.trim().length < 2) return err("Vui lòng nhập họ tên.");
     if ($("address").value.trim().length < 10) return err("Vui lòng nhập đủ địa chỉ nhận vợt.");
     if (!defect) return err("Vui lòng chọn lỗi gặp phải.");
