@@ -136,6 +136,7 @@
     round_shoulder: { name: "Vai tròn / gù lưng trên", ex: ["Wall angel (thiên thần dựa tường) 3×10", "Giãn cơ ngực ở khung cửa 2×30s", "Band pull-apart 3×15", "Xoay ngoài vai với dây 2×15"] },
     hip_forward: { name: "Hông đẩy ra trước (sway-back)", ex: ["Dead bug 3×8 mỗi bên", "Glute bridge 3×12", "Giãn cơ gấp hông quỳ 1 gối 2×40s"] },
     lordosis: { name: "Ưỡn thắt lưng (mông chổng, bụng đẩy ra)", ex: ["Nghiêng chậu sau (posterior pelvic tilt) nằm ngửa 3×12, giữ 3s", "Giãn cơ gấp hông quỳ 1 gối, siết mông 2×40s mỗi bên", "Dead bug 3×8 mỗi bên — lưng dưới ép sàn", "Glute bridge 3×12", "Giãn lưng dưới: ôm gối vào ngực 2×30s"] },
+    flat_back: { name: "Nghi lưng phẳng (mất đường cong thắt lưng)", ex: ["Cat–cow 2×10", "Nâng gối nằm ngửa 3×10/bên", "Giãn đùi sau 2×40s"] },
     hip_back: { name: "Hông lùi ra sau / ưỡn thắt lưng", ex: ["Giãn cơ gấp hông 2×40s", "Dead bug 3×8", "Cat–cow 2×10", "Plank 3×30s (siết mông)"] },
     knee_hyper: { name: "Gối duỗi quá (khoá gối)", ex: ["Tập đứng hơi chùng gối (micro-bend)", "Nhón gót + RDL nhẹ 3×12", "Đứng 1 chân hơi chùng gối 3×30s"] },
     knee_flex: { name: "Gối khuỵu khi đứng", ex: ["Giãn đùi sau + bắp chân 2×40s", "Duỗi gối với dây (TKE) 3×15", "Glute bridge 3×12"] },
@@ -213,5 +214,54 @@
     ["Pizza", "2 miếng", 220, 560, 24, 66, 22, 4]
   ];
 
-  window.HT_DATA = { PARQ, CONDITIONS, EX, CORRECTIVE, FOODS };
+  /* ---------- Bộ não PT trong máy: lỗi tư thế → vùng, cơ căng/yếu, rủi ro, bài sửa (có cách làm) ----------
+     Chạy hoàn toàn trên điện thoại, không giới hạn lượt. Kiến thức: Kendall (4 kiểu đứng), Janda (chéo trên/chéo dưới). */
+  const FIX = {
+    chin_tuck: { name: "Thu cằm (chin tuck)", dose: "3×10, giữ 3 giây", how: "Đứng/ngồi thẳng, kéo cằm lùi thẳng ra sau như tạo \"cằm đôi\", mắt vẫn nhìn ngang. Không cúi gật đầu xuống.", why: "Đưa đầu về trên vai, kích hoạt cơ gập cổ sâu" },
+    neck_stretch: { name: "Giãn cơ cổ bên – sau", dose: "2×30 giây mỗi bên", how: "Nghiêng tai về vai, tay cùng bên kéo nhẹ đầu, vai bên kia thả xuống. Xoay mũi về nách để giãn phía sau cổ.", why: "Nhả cơ thang trên, cơ dưới chẩm đang căng" },
+    wall_angel: { name: "Thiên thần dựa tường (wall angel)", dose: "3×10, chậm", how: "Gót, mông, lưng, đầu chạm tường; tay hình chữ W rồi trượt lên chữ Y, giữ cổ tay và khuỷu chạm tường. Không ưỡn lưng dưới để bù.", why: "Mở ngực, tăng sức cơ thang giữa – dưới" },
+    doorway_stretch: { name: "Giãn ngực ở khung cửa", dose: "2×40 giây", how: "Cẳng tay đặt lên khung cửa, khuỷu ngang vai, bước 1 chân lên trước tới khi căng ngực. Siết nhẹ bụng, không ưỡn lưng.", why: "Nhả cơ ngực kéo vai tròn ra trước" },
+    band_pull: { name: "Kéo dây kháng lực (band pull-apart)", dose: "3×15", how: "Tay duỗi trước ngực cầm dây, kéo dây sang 2 bên tới ngực bằng cách khép 2 bả vai. Vai không nhún lên tai.", why: "Tăng sức cơ giữa lưng giữ vai về sau" },
+    thoracic_ext: { name: "Duỗi lưng trên trên con lăn/khăn cuộn", dose: "2×10 lần", how: "Nằm ngửa, đặt con lăn (hoặc khăn cuộn) ngang lưng trên dưới bả vai, tay đỡ đầu, ngả ra sau nhẹ rồi về. Không đặt dưới thắt lưng.", why: "Giảm gù, lấy lại độ duỗi lưng trên" },
+    face_pull: { name: "Face pull với dây", dose: "3×15", how: "Buộc dây ngang mặt, kéo về phía trán, khuỷu mở cao, cuối động tác xoay tay ra sau như khoe cơ tay. Giữ 1 giây.", why: "Tăng sức xoay ngoài vai và cơ lưng trên" },
+    ppt: { name: "Nghiêng chậu sau nằm ngửa", dose: "3×12, giữ 3 giây", how: "Nằm ngửa co gối, siết bụng dưới + mông để ép lưng dưới sát sàn, thở đều. Không nhấc mông lên, không nín thở.", why: "Học đưa chậu về trung tính, giảm ưỡn" },
+    hip_flexor: { name: "Giãn cơ gấp hông quỳ 1 gối", dose: "2×40 giây mỗi bên", how: "Quỳ 1 gối, siết mông bên gối quỳ, đẩy hông nhẹ ra trước tới khi căng trước đùi/háng. Không ưỡn lưng – thân giữ thẳng đứng.", why: "Nhả cơ gấp hông đang kéo chậu nghiêng trước" },
+    dead_bug: { name: "Dead bug (bọ ngửa)", dose: "3×8 mỗi bên", how: "Nằm ngửa, tay chỉ trần, gối 90°. Duỗi tay – chân đối bên xuống gần sàn rồi về. Lưng dưới luôn ép sàn; lưng bị bật lên thì giảm biên độ.", why: "Tăng cơ bụng sâu giữ chậu và thắt lưng" },
+    glute_bridge: { name: "Cầu mông (glute bridge)", dose: "3×12, giữ 2 giây trên cùng", how: "Nằm ngửa co gối, siết mông đẩy hông lên tới khi vai – hông – gối thẳng. Dùng mông, không ưỡn lưng để đẩy cao hơn.", why: "Tăng sức cơ mông – cơ đối kháng với ưỡn và gối khoá" },
+    knee_chest: { name: "Ôm gối vào ngực", dose: "2×30 giây", how: "Nằm ngửa, ôm 2 gối vào ngực, thở chậm cho lưng dưới duỗi ra.", why: "Giãn cơ dựng sống thắt lưng đang căng" },
+    cat_cow: { name: "Mèo – bò (cat–cow)", dose: "2×10 nhịp chậm", how: "Chống tay gối, hít vào võng lưng ngẩng đầu, thở ra cong tròn lưng cúi đầu. Chuyển động từng đốt.", why: "Lấy lại độ linh hoạt cột sống" },
+    hamstring: { name: "Giãn đùi sau", dose: "2×40 giây mỗi bên", how: "Gác gót lên ghế thấp, lưng thẳng, gập ở hông nghiêng thân ra trước tới khi căng sau đùi. Không cong lưng để với.", why: "Nhả đùi sau đang kéo chậu nghiêng sau" },
+    march: { name: "Nâng gối đứng/nằm (marching)", dose: "3×10 mỗi bên", how: "Nằm ngửa lưng dưới áp sàn (hoặc đứng tựa tường), nâng gối lên 90° chậm rồi hạ, giữ chậu không lệch.", why: "Tăng sức cơ gấp hông, kéo chậu về trung tính" },
+    wall_stand: { name: "Đứng tập dựa tường", dose: "3 lần × 1 phút / ngày", how: "Gót cách tường 5 cm; mông, lưng trên, đầu chạm tường; luồn được bàn tay sau thắt lưng là vừa. Ghi nhớ cảm giác rồi bước ra giữ nguyên.", why: "Tập lại cảm giác đứng thẳng trên đường dọi" },
+    side_plank: { name: "Plank nghiêng", dose: "3×20–30 giây mỗi bên", how: "Chống khuỷu dưới vai, người thẳng từ đầu tới gót, hông không xệ.", why: "Tăng cơ chéo bụng giữ thân trên không ngả" },
+    micro_bend: { name: "Đứng chùng gối nhẹ", dose: "Nhắc mình suốt ngày", how: "Khi đứng lâu, mở khoá gối một chút (gối hơi mềm), dồn trọng tâm giữa bàn chân.", why: "Bỏ thói quen khoá gối ra sau" },
+    rdl: { name: "Gập hông giữ lưng thẳng (RDL nhẹ)", dose: "3×12", how: "Đứng, gối hơi chùng, đẩy mông ra sau, thân đổ trước lưng thẳng tới khi căng đùi sau rồi đứng lên bằng mông.", why: "Tăng sức đùi sau – mông giữ gối không khoá" },
+    calf: { name: "Giãn bắp chân vào tường", dose: "2×40 giây mỗi bên", how: "Tay chống tường, chân sau thẳng gót bám sàn, đẩy hông ra trước tới khi căng bắp chân.", why: "Nhả bắp chân đang căng" },
+    tke: { name: "Duỗi gối với dây (TKE)", dose: "3×15", how: "Dây vòng sau gối buộc trước mặt, gối hơi gập rồi duỗi thẳng chống lại dây, siết đùi trước 1 giây.", why: "Tăng sức cơ đùi trước giữ gối duỗi đủ" },
+    sit_reset: { name: "Đặt lại tư thế ngồi", dose: "Mỗi 30 phút", how: "Lùi mông sát lưng ghế, hai bàn chân phẳng sàn, thu cằm nhẹ, vai thả xuống, màn hình ngang mắt.", why: "Thói quen ngồi đúng thay vì sửa một lần" },
+    seated_ext: { name: "Duỗi lưng trên trên ghế", dose: "2×10", how: "Ngồi sát lưng ghế, tay đan sau đầu, ngả lưng trên ra sau qua mép ghế, mắt nhìn lên. Lưng dưới giữ tựa ghế.", why: "Ngược lại tư thế gù khi ngồi lâu" },
+    stand_break: { name: "Đứng dậy vận động", dose: "1–2 phút mỗi 30–45 phút", how: "Đứng dậy, vươn tay qua đầu, 5 lần thu cằm, 5 lần xoay vai ra sau, đi lại vài bước.", why: "Ngồi lâu một tư thế là nguyên nhân chính gây gù" }
+  };
+  const ISSUE = {
+    forward_head: { area: "Đầu – cổ", tight: "Cơ dưới chẩm, cơ ức đòn chũm, cơ thang trên", weak: "Cơ gập cổ sâu, cơ thang giữa – dưới", risk: "đau cổ vai gáy, mỏi đầu, tê tay khi để lâu", fix: ["chin_tuck", "neck_stretch", "face_pull"] },
+    round_shoulder: { area: "Lưng trên – vai", tight: "Cơ ngực lớn/bé, cơ lưng xô, cơ thang trên", weak: "Cơ thang giữa – dưới, cơ trám, cơ xoay ngoài vai", risk: "gù tăng dần, đau giữa hai bả vai, vai dễ bị chèn ép khi vung vợt qua đầu", fix: ["thoracic_ext", "wall_angel", "doorway_stretch", "band_pull"] },
+    lordosis: { area: "Thắt lưng – chậu", tight: "Cơ gấp hông (thắt lưng chậu, thẳng đùi), cơ dựng sống thắt lưng", weak: "Cơ bụng sâu, cơ mông lớn, cơ đùi sau", risk: "đau mỏi thắt lưng khi đứng lâu, dồn lực vào lưng dưới khi đập bóng/smash", fix: ["ppt", "hip_flexor", "dead_bug", "glute_bridge", "knee_chest"] },
+    hip_back: { area: "Thắt lưng – chậu", tight: "Cơ gấp hông, cơ dựng sống thắt lưng", weak: "Cơ bụng sâu, cơ mông", risk: "mỏi thắt lưng khi đứng lâu", fix: ["ppt", "hip_flexor", "dead_bug", "glute_bridge"] },
+    hip_forward: { area: "Chậu – hông", tight: "Cơ đùi sau, cơ bụng trên (chéo trong)", weak: "Cơ gấp hông, cơ chéo ngoài bụng, cơ mông nhỡ", risk: "dồn tải lên khớp háng và thắt lưng dưới, gối hay bị khoá", fix: ["wall_stand", "march", "dead_bug", "hamstring", "side_plank"] },
+    flat_back: { area: "Thắt lưng – chậu", tight: "Cơ đùi sau, cơ bụng", weak: "Cơ gấp hông, cơ dựng sống thắt lưng", risk: "lưng dưới mất độ đàn hồi, đĩa đệm chịu lực kém khi bật nhảy", fix: ["cat_cow", "march", "hamstring", "wall_stand"] },
+    knee_hyper: { area: "Gối", tight: "Cơ bắp chân, cơ tứ đầu", weak: "Cơ đùi sau, cơ mông", risk: "dây chằng sau gối bị kéo giãn, đau gối khi đứng lâu và khi tiếp đất", fix: ["micro_bend", "rdl", "glute_bridge"] },
+    knee_flex: { area: "Gối", tight: "Cơ đùi sau, cơ bắp chân, cơ gấp hông", weak: "Cơ tứ đầu, cơ mông", risk: "mỏi đùi trước, đau bánh chè khi đứng lâu", fix: ["hamstring", "calf", "tke", "glute_bridge"] },
+    lean_forward: { area: "Toàn thân", tight: "Cơ bắp chân, cơ gấp hông", weak: "Cơ mông, cơ dựng sống", risk: "dồn trọng tâm lên mũi chân, mỏi lưng và bắp chân", fix: ["wall_stand", "calf", "rdl"] },
+    lean_back: { area: "Toàn thân", tight: "Cơ dựng sống, cơ bụng trên", weak: "Cơ bụng sâu, cơ gấp hông", risk: "dồn trọng tâm về gót, mỏi lưng dưới", fix: ["wall_stand", "dead_bug", "side_plank"] },
+    sit_slouch: { area: "Lưng – thân khi ngồi", tight: "Cơ ngực, cơ bụng trên, cơ đùi sau", weak: "Cơ dựng sống ngực, cơ thang giữa – dưới", risk: "gù lưng trên, đau cổ vai gáy và thắt lưng sau giờ làm việc", fix: ["sit_reset", "seated_ext", "stand_break", "chin_tuck"] },
+    sit_lean_back: { area: "Lưng – thân khi ngồi", tight: "Cơ dưới chẩm, cơ gấp hông", weak: "Cơ bụng sâu, cơ gập cổ sâu", risk: "trượt mông ra mép ghế làm lưng dưới tròn, đầu chúi về màn hình", fix: ["sit_reset", "chin_tuck", "stand_break"] }
+  };
+  const DESK_Q = [
+    { id: "screen", q: "Mép trên màn hình ngang hoặc hơi thấp hơn tầm mắt?", fix: "Kê màn hình/laptop cao lên (giá đỡ hoặc chồng sách) để mép trên ngang mắt; laptop thì dùng thêm bàn phím rời.", area: "Màn hình" },
+    { id: "feet", q: "Hai bàn chân đặt phẳng sàn, gối khoảng 90°?", fix: "Chỉnh ghế để đùi song song sàn; chân không chạm sàn thì kê một cái hộp/bục để chân.", area: "Ghế – chân" },
+    { id: "back", q: "Lưng tựa được vào ghế, có đỡ thắt lưng?", fix: "Ngồi lùi sát lưng ghế; ghế không có đỡ thắt lưng thì kê một gối nhỏ/khăn cuộn sau eo.", area: "Tựa lưng" }
+  ];
+  const PT = { FIX, ISSUE, DESK_Q };
+
+  window.HT_DATA = { PARQ, CONDITIONS, EX, CORRECTIVE, FOODS, PT };
 })();

@@ -108,8 +108,6 @@ export async function analyze(img, mode /* stand | sit */) {
     if (L2) L = L2.map((p) => ({ ...p, x: (p.x * S - ox) / W, y: (p.y * S - oy) / H }));
   }
   if (!L) return { ok: false, error: "Không thấy người trong ảnh. Chụp rõ toàn thân, nền gọn, đủ sáng." };
-  // Đi bộ / chạy / bê vật: máy chỉ dò khung xương để vẽ, phần đánh giá do PT-AI làm
-  if (mode === "ai") return { ok: true, mode, score: null, pass: null, metrics: [], issues: [], low: [], notSide: false, points: [], base: null, W, H, contour: null, skeleton: L.map((q) => ({ x: q.x, y: q.y, v: q.visibility ?? 1 })) };
 
   const P = (i) => ({ x: L[i].x * W, y: L[i].y * H, v: L[i].visibility ?? 1 });
   const keys = mode === "sit" ? ["ear", "shoulder", "hip"] : ["ear", "shoulder", "hip", "knee", "ankle"];
@@ -182,6 +180,8 @@ export async function analyze(img, mode /* stand | sit */) {
       if (st2("lumbar") !== "ok") { const i = issues.findIndex((x) => x.key === "hip_back"); if (i >= 0) issues.splice(i, 1); add("lordosis", st2("lumbar")); }
       if (st2("upper") !== "ok") add("round_shoulder", st2("upper"));
       if (st2("sway") !== "ok") add("hip_forward", st2("sway"));
+      // thắt lưng gần như thẳng, không sway, không gù → nghi lưng phẳng (chuẩn ≈ 10–11%)
+      else if (lum < 5 && st2("upper") === "ok") add("flat_back", "mild");
     }
     const whole = (dev.ear + dev.shoulder + dev.hip) / 3;
     if (Math.abs(whole) > 4 && issues.length === 0) issues.push(issue(whole > 0 ? "lean_forward" : "lean_back", Math.abs(whole) > 7 ? "bad" : "mild"));
@@ -196,6 +196,12 @@ export async function analyze(img, mode /* stand | sit */) {
     if (trunk > 8 || (st("shoulder") !== "ok" && dev.shoulder > 0)) issues.push(issue("sit_slouch", worst(st("trunk"), st("shoulder"))));
     else if (trunk < -8 && head > 10) issues.push(issue("sit_lean_back", worst(st("trunk"), st("head"))));
     if (st("head") !== "ok") issues.push(issue("forward_head", st("head")));
+    // góc gối khi ngồi (nếu thấy rõ gối + mắt cá): chuẩn ~90° (80–110)
+    const kn = P(IDX.knee[side]), an = P(IDX.ankle[side]), hp2 = P(IDX.hip[side]);
+    if (kn.v > 0.5 && an.v > 0.5 && an.y < H && kn.y < H) {
+      const kA = Math.abs(angle3(hp2, kn, an));
+      metrics.push({ key: "knee_sit", label: "Góc gối", value: Math.round(kA), unit: "°", state: band(kA - 95, 15, 28), hint: kA < 80 ? "co chân nhiều, ghế thấp/chân gập dưới ghế" : kA > 110 ? "duỗi chân xa, ghế cao/ngồi trượt" : "khoảng 90° là chuẩn" });
+    }
   }
 
   const pen = { ok: 0, mild: 8, bad: 18 };
@@ -236,7 +242,6 @@ export function draw(canvas, img, r) {
   const u = canvas.width / 400;
   const COL = { ok: "#30d158", mild: "#ffc934", bad: "#ff453a" };
 
-  if (r.skeleton) { drawSkeleton(c, r.skeleton, X, Y, u); return; }
   // đường dọi chuẩn
   c.save();
   c.setLineDash([8 * u, 6 * u]);
@@ -273,15 +278,6 @@ export function draw(canvas, img, r) {
     roundRect(c, tx - 4 * u, ty - 13 * u, w, 18 * u, 6 * u); c.fill();
     c.fillStyle = "#fff"; c.fillText(p.label, tx + 1 * u, ty);
   });
-}
-const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32], [7, 11], [8, 12]];
-function drawSkeleton(c, L, X, Y, u) {
-  c.save(); c.lineCap = "round"; c.shadowColor = "rgba(0,0,0,.5)"; c.shadowBlur = 3 * u;
-  c.lineWidth = 3 * u; c.strokeStyle = "rgba(255,201,52,.9)";
-  BONES.forEach(([a, b]) => { if (L[a].v < 0.3 || L[b].v < 0.3) return; c.beginPath(); c.moveTo(X(L[a].x), Y(L[a].y)); c.lineTo(X(L[b].x), Y(L[b].y)); c.stroke(); });
-  c.fillStyle = "#fff";
-  [7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].forEach((i) => { if (L[i].v < 0.3) return; c.beginPath(); c.arc(X(L[i].x), Y(L[i].y), 4 * u, 0, Math.PI * 2); c.fill(); });
-  c.restore();
 }
 function roundRect(c, x, y, w, h, r) {
   c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
