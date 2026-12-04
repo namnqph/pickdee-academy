@@ -108,6 +108,8 @@ export async function analyze(img, mode /* stand | sit */) {
     if (L2) L = L2.map((p) => ({ ...p, x: (p.x * S - ox) / W, y: (p.y * S - oy) / H }));
   }
   if (!L) return { ok: false, error: "Không thấy người trong ảnh. Chụp rõ toàn thân, nền gọn, đủ sáng." };
+  // Đi bộ / chạy / bê vật: máy chỉ dò khung xương để vẽ, phần đánh giá do PT-AI làm
+  if (mode === "ai") return { ok: true, mode, score: null, pass: null, metrics: [], issues: [], low: [], notSide: false, points: [], base: null, W, H, contour: null, skeleton: L.map((q) => ({ x: q.x, y: q.y, v: q.visibility ?? 1 })) };
 
   const P = (i) => ({ x: L[i].x * W, y: L[i].y * H, v: L[i].visibility ?? 1 });
   const keys = mode === "sit" ? ["ear", "shoulder", "hip"] : ["ear", "shoulder", "hip", "knee", "ankle"];
@@ -234,6 +236,7 @@ export function draw(canvas, img, r) {
   const u = canvas.width / 400;
   const COL = { ok: "#30d158", mild: "#ffc934", bad: "#ff453a" };
 
+  if (r.skeleton) { drawSkeleton(c, r.skeleton, X, Y, u); return; }
   // đường dọi chuẩn
   c.save();
   c.setLineDash([8 * u, 6 * u]);
@@ -270,6 +273,15 @@ export function draw(canvas, img, r) {
     roundRect(c, tx - 4 * u, ty - 13 * u, w, 18 * u, 6 * u); c.fill();
     c.fillStyle = "#fff"; c.fillText(p.label, tx + 1 * u, ty);
   });
+}
+const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32], [7, 11], [8, 12]];
+function drawSkeleton(c, L, X, Y, u) {
+  c.save(); c.lineCap = "round"; c.shadowColor = "rgba(0,0,0,.5)"; c.shadowBlur = 3 * u;
+  c.lineWidth = 3 * u; c.strokeStyle = "rgba(255,201,52,.9)";
+  BONES.forEach(([a, b]) => { if (L[a].v < 0.3 || L[b].v < 0.3) return; c.beginPath(); c.moveTo(X(L[a].x), Y(L[a].y)); c.lineTo(X(L[b].x), Y(L[b].y)); c.stroke(); });
+  c.fillStyle = "#fff";
+  [7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].forEach((i) => { if (L[i].v < 0.3) return; c.beginPath(); c.arc(X(L[i].x), Y(L[i].y), 4 * u, 0, Math.PI * 2); c.fill(); });
+  c.restore();
 }
 function roundRect(c, x, y, w, h, r) {
   c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);

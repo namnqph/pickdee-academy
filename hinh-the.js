@@ -458,7 +458,7 @@
     const issues = postureIssues();
     return { kind: "rest", title: "Nghỉ / hồi phục chủ động", items: [
       { name: `Đi bộ ${n0(calc()?.steps || 8000)} bước`, rx: "Rải đều trong ngày" },
-      ...(issues.length ? [{ name: "Bài sửa tư thế (10')", rx: issues.slice(0, 2).map((k) => D.CORRECTIVE[k].ex[0]).join(" · ") }] : []),
+      ...(issues.length || aiFixes().length ? [{ name: "Bài sửa tư thế (10')", rx: [...aiFixes().slice(0, 2).map((f) => f.name), ...issues.slice(0, 2).map((k) => D.CORRECTIVE[k].ex[0])].slice(0, 3).join(" · ") }] : []),
       { name: "Giãn cơ / mobility 10'", rx: "Hông, ngực, bắp chân, cột sống ngực" }] };
   }
   function postureIssues() {
@@ -468,7 +468,7 @@
   }
   function warmup() {
     const iss = postureIssues();
-    const corr = iss.slice(0, 3).map((k) => D.CORRECTIVE[k].ex[0]);
+    const corr = [...aiFixes().slice(0, 2).map((f) => `${f.name} ${f.dose}`), ...iss.slice(0, 3).map((k) => D.CORRECTIVE[k].ex[0])].slice(0, 4);
     return ["5' đạp xe/đi bộ nhanh", "Cat–cow 8, World's greatest stretch 4/bên, Glute bridge 10", ...corr, "1–2 hiệp làm quen nhẹ cho bài đầu"];
   }
   function sessionKcal(s) {
@@ -706,16 +706,50 @@
 
   /* ----- Tư thế ----- */
   const PMODES = [
-    { k: "stand_attn", t: "Đứng nghiêm", d: "5 điểm: tai – vai – hông – gối – mắt cá", mode: "stand" },
-    { k: "stand_relax", t: "Đứng thả lỏng", d: "Đứng tự nhiên như khi chờ xếp hàng", mode: "stand" },
-    { k: "sit", t: "Ngồi", d: "3 điểm: tai – vai – hông", mode: "sit" }
+    { k: "stand_attn", t: "Đứng nghiêm", d: "Đứng nghiêng 90°, thấy trọn từ đầu tới bàn chân", mode: "stand", ai: "stand" },
+    { k: "stand_relax", t: "Đứng thả lỏng", d: "Đứng tự nhiên như khi chờ xếp hàng", mode: "stand", ai: "stand" },
+    { k: "sit", t: "Ngồi máy tính", d: "Chụp nghiêng thấy cả ghế, bàn, màn hình — ngồi như lúc làm việc", mode: "sit", ai: "sit" },
+    { k: "walk", t: "Đi bộ", d: "Nhờ người quay nghiêng lúc đang đi, chọn khung hình bước giữa", mode: "ai", ai: "walk" },
+    { k: "run", t: "Chạy bộ", d: "Quay nghiêng lúc chạy, chọn khung chân vừa chạm đất", mode: "ai", ai: "run" },
+    { k: "lift", t: "Bê vật từ dưới đất", d: "Chụp nghiêng lúc đang cúi nhấc thùng/túi lên", mode: "ai", ai: "lift" }
   ];
+  const SEVT = { ok: "Tốt", mild: "Lệch nhẹ", bad: "Lệch rõ" };
+  // Kết quả hiển thị: ưu tiên đánh giá PT-AI (nhìn cả ảnh), máy đo là số liệu phụ
+  const pView = (r) => r.ai && r.ai.usable ? { pass: r.ai.overall === "ok", score: r.ai.score } : { pass: r.pass, score: r.score };
+  function aiFixes() {
+    const seen = new Set(), out = [];
+    Object.values(S.posture || {}).forEach((r) => (r.ai && r.ai.usable ? r.ai.fixes : []).forEach((f) => { const k = f.name.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(f); } }));
+    return out;
+  }
+  function aiHtml(a, full) {
+    if (!a.usable) return `<div class="warn y">${ICON.info}<div><b>PT chưa chấm được ảnh này.</b> ${esc(a.retake_tip || "Chụp lại rõ hơn.")}</div></div>`;
+    const f = a.findings || [];
+    let h = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><p class="hint">Đánh giá của PT</p><h3>${esc(a.posture_type || "")}</h3></div><span class="tag ${a.overall}">${SEVT[a.overall]} · ${a.score}</span></div><p class="small mt8">${esc(a.summary)}</p>${a.confidence < 0.55 ? `<p class="hint mt8">Ảnh khó nhìn — kết quả mang tính tham khảo, nên chụp lại rõ hơn.</p>` : ""}</div>`;
+    if (!full) return h;
+    if (f.length) h += `<div class="list">${f.map((x) => `<div class="ex"><div style="display:flex;justify-content:space-between;gap:8px"><h4>${esc(x.area)}: ${esc(x.finding)}</h4><span class="tag ${x.severity}">${SEVT[x.severity]}</span></div><p class="rx">👁 ${esc(x.evidence)}</p>${x.tight ? `<p class="rx">Cơ căng: ${esc(x.tight)}</p>` : ""}${x.weak ? `<p class="rx">Cơ yếu: ${esc(x.weak)}</p>` : ""}</div>`).join("")}</div>`;
+    if (a.good_points.length) h += `<div class="warn g">${ICON.ok}<div><b>Làm tốt:</b> ${a.good_points.map(esc).join(" · ")}</div></div>`;
+    if (a.risk) h += `<div class="card"><h3>Nếu để lâu</h3><p class="small mt8">${esc(a.risk)}</p></div>`;
+    if (a.fixes.length) h += `<div class="card"><h3>Bài sửa cho bạn</h3><p class="hint">Đã thêm vào khởi động mỗi buổi</p>${a.fixes.map((x) => `<p class="small mt8">• <b>${esc(x.name)}</b> — ${esc(x.dose)}<br><span class="muted">${esc(x.why)}</span></p>`).join("")}</div>`;
+    if (a.habits.length) h += `<div class="card"><h3>Thói quen hằng ngày</h3>${a.habits.map((x) => `<p class="small mt8">• ${esc(x)}</p>`).join("")}</div>`;
+    if (a.see_doctor) h += `<div class="warn">${ICON.warn}<div>${esc(a.see_doctor)}</div></div>`;
+    if (a.machine_check) h += `<p class="hint">Đối chiếu số đo máy: ${esc(a.machine_check)}</p>`;
+    return h;
+  }
+  async function askPT(m, dataUrl, r) {
+    const c = calc(), p = S.profile;
+    const ctx = `${p.sex === "f" ? "Nữ" : p.sex === "m" ? "Nam" : "Chưa rõ giới"}, ${p.age || "?"} tuổi, cao ${p.height || "?"} cm, nặng ${p.weight || "?"} kg. Chơi pickleball. Bệnh lý: ${c ? c.conds.map((x) => x.name).join(", ") || "không" : "không rõ"}. Chấn thương/đau: ${S.health.injuries || "không"}.`;
+    const metrics = r && r.ok && r.metrics.length ? r.metrics.map((x) => `${x.label}: ${x.value}${x.unit} (${SEVT[x.state]}; ${x.hint})`).join("\n") + (r.issues.length ? "\nMáy kết luận: " + r.issues.map((i) => D.CORRECTIVE[i.key].name).join(", ") : "\nMáy kết luận: thẳng hàng") : (r && !r.ok ? "Máy không đo được: " + r.error : "");
+    const res = await fetch(SB_URL + "/functions/v1/body-posture-scan", { method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image: dataUrl, mode: m.ai, metrics, context: ctx, note: m.t }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.ok) throw new Error(d.error || "PT-AI không phản hồi");
+    return d;
+  }
   function vPosture() {
-    let h = head("Tư thế", "Chụp nghiêng 90° — máy tự đo các điểm trên đường dọi. Ảnh xử lý ngay trên máy bạn.");
+    let h = head("Tư thế", "Chụp nghiêng 90° — máy đo đường dọi, PT-AI nhìn ảnh chỉ ra lệch ở đâu và cách sửa. Ảnh gửi AI chấm xong là bỏ, không lưu; kết quả chỉ lưu trên máy bạn.");
     PMODES.forEach((m) => {
       const r = S.posture[m.k];
-      h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div><h3>${m.t}</h3><p class="hint">${m.d}</p></div>${r ? `<span class="tag ${r.pass ? "ok" : r.score >= 70 ? "mild" : "bad"}">${r.pass ? "Đạt" : "Chưa đạt"} · ${r.score}</span>` : ""}</div>
-        ${r ? `<div class="pose-shot mt12"><img src="${r.img}" alt="Kết quả ${m.t}" loading="lazy"></div><div class="chips">${r.metrics.map((x) => `<span class="tag ${x.state}">${x.label} ${x.value > 0 && x.unit === "%" ? "+" : ""}${n1(x.value)}${x.unit}</span>`).join("")}</div>${r.issues.length ? `<p class="small mt8">${r.issues.map((i) => `• <b>${D.CORRECTIVE[i.key].name}</b>`).join("<br>")}</p>` : `<p class="small mt8">✓ Các điểm nằm trên một đường thẳng — tư thế cơ bản tốt.</p>`}<p class="hint mt8">Ngày ${fmtDate(r.date)}</p>` : ""}
+      h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div><h3>${m.t}</h3><p class="hint">${m.d}</p></div>${r && pView(r).score != null ? `<span class="tag ${pView(r).pass ? "ok" : pView(r).score >= 70 ? "mild" : "bad"}">${pView(r).pass ? "Đạt" : "Chưa đạt"} · ${pView(r).score}</span>` : ""}</div>
+        ${r ? `<div class="pose-shot mt12"><img src="${r.img}" alt="Kết quả ${m.t}" loading="lazy"></div>${r.ai && r.ai.usable ? `<p class="small mt8"><b>${esc(r.ai.posture_type)}.</b> ${esc(r.ai.summary)}</p>${r.ai.findings.length ? `<p class="small mt8">${r.ai.findings.map((f) => `• <b>${esc(f.area)}:</b> ${esc(f.finding)}`).join("<br>")}</p>` : ""}` : ""}${r.metrics.length ? `<div class="chips">${r.metrics.map((x) => `<span class="tag ${x.state}">${x.label} ${x.value > 0 && x.unit === "%" ? "+" : ""}${n1(x.value)}${x.unit}</span>`).join("")}</div>` : ""}${!(r.ai && r.ai.usable) && r.metrics.length ? (r.issues.length ? `<p class="small mt8">${r.issues.map((i) => `• <b>${D.CORRECTIVE[i.key].name}</b>`).join("<br>")}</p>` : `<p class="small mt8">✓ Các điểm nằm trên một đường thẳng — tư thế cơ bản tốt.</p>`) : ""}<p class="hint mt8">Ngày ${fmtDate(r.date)}</p>` : ""}
         <div class="btns mt12"><button class="btn small" data-act="poseCam:${m.k}">${ICON.cam} Chụp hẹn giờ</button><button class="btn small sec" data-act="poseFile:${m.k}">Chọn ảnh</button></div></div>`;
     });
     const a = S.posture.stand_attn, b = S.posture.stand_relax;
@@ -725,11 +759,11 @@
       h += `<div class="card"><h3>Nghiêm vs thả lỏng</h3><p class="hint">Độ lệch so với đường dọi (% chiều cao tai→mắt cá; + là ra trước)</p><table class="tbl mt8"><tr><th>Điểm</th><th>Nghiêm</th><th>Thả lỏng</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td><td>${n1(r[1])}%</td><td>${n1(r[2])}%</td></tr>`).join("")}</table>
         <p class="small mt8">${a.pass && !b.pass ? "Bạn <b>biết đứng đúng</b> nhưng khi thả lỏng thì lệch → đây là <b>thói quen</b>, sửa được nhanh bằng nhắc nhở + bài tập bên dưới." : !a.pass ? "Cả khi cố đứng nghiêm vẫn lệch → có thể do <b>cơ bị co ngắn / yếu</b>; cần bài giãn + tăng sức mạnh đều đặn 4–6 tuần rồi chụp lại." : "Cả hai tư thế đều tốt. Duy trì!"}${Math.abs(dHead) > 2 ? ` Khi thả lỏng đầu ${dHead > 0 ? "đưa ra trước" : "lùi sau"} thêm ${n1(Math.abs(dHead))}%.` : ""}</p></div>`;
     }
-    const iss = postureIssues();
-    if (iss.length) {
-      h += `<h2 class="sect-h">Chương trình sửa tư thế</h2><p class="sub">Đã tự thêm vào phần khởi động mỗi buổi tập. Làm 10–15' mỗi ngày, chụp lại sau 4 tuần.</p><div class="list">${iss.map((k) => `<div class="ex"><h4>${D.CORRECTIVE[k].name}</h4>${D.CORRECTIVE[k].ex.map((e) => `<p class="rx">• ${e}</p>`).join("")}</div>`).join("")}</div>`;
+    const iss = postureIssues(), af = aiFixes();
+    if (iss.length || af.length) {
+      h += `<h2 class="sect-h">Chương trình sửa tư thế</h2><p class="sub">Đã tự thêm vào phần khởi động mỗi buổi tập. Làm 10–15' mỗi ngày, chụp lại sau 4 tuần.</p><div class="list">${af.length ? `<div class="ex"><h4>Bài PT chọn theo ảnh của bạn</h4>${af.slice(0, 8).map((f) => `<p class="rx">• <b>${esc(f.name)}</b> — ${esc(f.dose)}</p>`).join("")}</div>` : ""}${iss.map((k) => `<div class="ex"><h4>${D.CORRECTIVE[k].name}</h4>${D.CORRECTIVE[k].ex.map((e) => `<p class="rx">• ${e}</p>`).join("")}</div>`).join("")}</div>`;
     }
-    h += `<div class="card"><h3>Cách chụp cho chuẩn</h3><div class="guide"><b>1</b><span>Đặt điện thoại thẳng đứng, cao ngang hông, cách 2,5–3 m (dựa vào ghế/kệ).</span><b>2</b><span>Đứng <b>nghiêng 90°</b> so với máy, thấy trọn người từ đầu đến bàn chân.</span><b>3</b><span>Mặc đồ gọn, vén tóc để thấy tai, nền trơn, đủ sáng.</span><b>4</b><span>Đứng nghiêm: gót chụm, mắt nhìn thẳng. Thả lỏng: đứng tự nhiên. Ngồi: ghế cứng, nghiêng 90°.</span><b>5</b><span>Dùng "Chụp hẹn giờ" 10 giây — máy kêu bíp rồi tự chụp.</span></div></div>`;
+    h += `<div class="card"><h3>Cách chụp cho chuẩn</h3><div class="guide"><b>1</b><span>Đặt điện thoại thẳng đứng, cao ngang hông, cách 2,5–3 m (dựa vào ghế/kệ).</span><b>2</b><span>Đứng <b>nghiêng 90°</b> so với máy, thấy trọn người từ đầu đến bàn chân.</span><b>3</b><span>Mặc đồ gọn, vén tóc để thấy tai, nền trơn, đủ sáng.</span><b>4</b><span>Đứng nghiêm: gót chụm, mắt nhìn thẳng. Thả lỏng: đứng tự nhiên. Ngồi máy tính: ngồi như lúc làm việc, thấy cả ghế và màn hình.</span><b>•</b><span>Đi bộ / chạy: nhờ người quay video nghiêng, dừng ở khung đẹp rồi chụp màn hình, chọn ảnh đó. Bê vật: chụp lúc đang cúi nhấc.</span><b>5</b><span>Dùng "Chụp hẹn giờ" 10 giây — máy kêu bíp rồi tự chụp.</span></div></div>`;
     return h;
   }
 
@@ -954,7 +988,7 @@
 
   /* =============== Tư thế: camera hẹn giờ + phân tích =============== */
   let poseMod = null;
-  const loadPose = () => (poseMod ||= import("/hinh-the-pose.js?v=20261204-3"));
+  const loadPose = () => (poseMod ||= import("/hinh-the-pose.js?v=20261204-4"));
   const Cam = {
     stream: null, facing: "environment",
     async start(video) {
@@ -1006,29 +1040,41 @@
   async function analyzePose(k, img) {
     const m = PMODES.find((x) => x.k === k);
     let body = Sheet.body(); if (!body) body = Sheet.open(m.t, "");
-    body.innerHTML = `<div class="pose-shot"><img src="${img.src}" alt=""></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Đang dò 33 điểm cơ thể…</b></div><p class="hint mt8">Lần đầu tải mô hình AI (~9 MB, ảnh đứng thêm ~16 MB để đo đường cong lưng), các lần sau nhanh hơn.</p></div>`;
+    body.innerHTML = `<div class="pose-shot"><img src="${img.src}" alt=""></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Đang dò 33 điểm cơ thể…</b></div><p class="hint mt8">Lần đầu tải mô hình AI (~9 MB${m.mode === "stand" ? ", ảnh đứng thêm ~16 MB để đo đường cong lưng" : ""}), các lần sau nhanh hơn.</p></div>`;
     let r;
     try { const P = await loadPose(); r = await P.analyze(img, m.mode); if (r.ok) { const cv = document.createElement("canvas"); P.draw(cv, img, r); r.canvas = cv; } }
-    catch (e) { r = { ok: false, error: "Không tải được bộ chấm tư thế (" + (e.message || e) + "). Kiểm tra mạng và thử lại." }; }
+    catch (e) { r = { ok: false, error: "Không tải được bộ đo tư thế (" + (e.message || e) + ")." }; }
     if (!Sheet.el) return;
+    // ảnh gửi PT-AI: ảnh gốc thu nhỏ 1024
+    const send = document.createElement("canvas"); { const s = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight)); send.width = Math.round(img.naturalWidth * s); send.height = Math.round(img.naturalHeight * s); send.getContext("2d").drawImage(img, 0, 0, send.width, send.height); }
     body = Sheet.body();
-    if (!r.ok) { body.innerHTML = `<div class="pose-shot"><img src="${img.src}" alt=""></div><div class="warn">${ICON.warn}<div>${esc(r.error)}</div></div><div class="btns"><button class="btn sec" data-act="poseFile:${k}">Chọn ảnh khác</button><button class="btn" data-act="poseCam:${k}">Chụp lại</button></div>`; return; }
-    // lưu bản thu nhỏ
-    const sm = document.createElement("canvas"); const s = Math.min(1, 520 / r.canvas.width); sm.width = r.canvas.width * s; sm.height = r.canvas.height * s; sm.getContext("2d").drawImage(r.canvas, 0, 0, sm.width, sm.height);
-    S.posture[k] = { date: dk(), score: r.score, pass: r.pass, metrics: r.metrics, issues: r.issues, img: sm.toDataURL("image/jpeg", 0.72) };
-    save();
-    const msg = r.pass ? `<div class="warn g">${ICON.ok}<div><b>Đạt tư thế cơ bản.</b> ${m.mode === "sit" ? "Tai – vai – hông" : "Tai – vai – hông – gối – mắt cá"} nằm trên một đường thẳng.</div></div>` : `<div class="warn y">${ICON.info}<div><b>Chưa đạt tư thế cơ bản.</b> ${r.issues.map((i) => D.CORRECTIVE[i.key].name).join(", ") || "Một số điểm lệch khỏi đường dọi"}.</div></div>`;
-    body.innerHTML = `<div class="pose-shot" id="poseOut"></div>
-      <div class="card"><div class="score"><span class="big-num">${r.score}</span><span class="muted">/100 điểm thẳng hàng</span></div></div>
-      ${r.notSide ? `<div class="warn y">${ICON.info}<div>Ảnh có vẻ chưa nghiêng đủ 90° (thấy cả 2 vai). Kết quả kém chính xác — nên chụp lại.</div></div>` : ""}
-      ${r.low.length ? `<div class="warn y">${ICON.info}<div>Khó thấy: ${r.low.join(", ")}. Mặc đồ gọn, vén tóc, đủ sáng.</div></div>` : ""}
+    const mOK = r.ok && m.mode !== "ai";
+    const msg = !mOK ? "" : r.pass ? `<div class="warn g">${ICON.ok}<div><b>Máy đo: thẳng hàng.</b> ${m.mode === "sit" ? "Tai – vai – hông" : "Tai – vai – hông – gối – mắt cá"} nằm trên một đường thẳng.</div></div>` : `<div class="warn y">${ICON.info}<div><b>Máy đo: chưa thẳng hàng.</b> ${r.issues.map((i) => D.CORRECTIVE[i.key].name).join(", ") || "Một số điểm lệch khỏi đường dọi"}.</div></div>`;
+    const machine = mOK ? `<details class="card"><summary><b>Số đo máy · ${r.score}/100 thẳng hàng</b></summary>
+      ${r.notSide ? `<div class="warn y mt8">${ICON.info}<div>Ảnh có vẻ chưa nghiêng đủ 90° (thấy cả 2 vai). Số đo kém chính xác.</div></div>` : ""}
+      ${r.low.length ? `<div class="warn y mt8">${ICON.info}<div>Khó thấy: ${r.low.join(", ")}. Mặc đồ gọn, vén tóc, đủ sáng.</div></div>` : ""}
       ${msg}
-      <div class="list">${r.metrics.map((x) => `<div class="row"><span class="t"><b>${x.label}</b><small>${x.hint}</small></span><span class="v">${x.value > 0 && x.unit === "%" ? "+" : ""}${n1(x.value)}${x.unit}</span><span class="tag ${x.state}">${{ ok: "Tốt", mild: "Lệch nhẹ", bad: "Lệch rõ" }[x.state]}</span></div>`).join("")}</div>
-      ${r.issues.map((i) => `<div class="card"><h3>${D.CORRECTIVE[i.key].name}</h3><p class="hint">Bài sửa — đã thêm vào khởi động mỗi buổi</p>${D.CORRECTIVE[i.key].ex.map((e) => `<p class="small mt8">• ${e}</p>`).join("")}</div>`).join("")}
-      <p class="hint">% = độ lệch ngang so với đường dọi, tính theo chiều cao ${m.mode === "sit" ? "tai→hông" : "tai→mắt cá"}. Dấu + là lệch ra trước.${r.contour ? " Đường xanh là viền lưng máy đo được: 3 chấm = lưng trên, eo lưng, mông." : m.mode === "stand" ? " Chưa đo được đường cong lưng (ảnh nền rối/thiếu sáng) — nên chụp nền trơn để máy bắt cả ưỡn/gù lưng." : ""}</p>
-      <button class="btn" data-act="sheetClose">Xong</button>`;
-    $("#poseOut").appendChild(r.canvas);
-    toast(r.pass ? "Đạt tư thế cơ bản" : "Đã lưu kết quả tư thế");
+      <div class="list">${r.metrics.map((x) => `<div class="row"><span class="t"><b>${x.label}</b><small>${x.hint}</small></span><span class="v">${x.value > 0 && x.unit === "%" ? "+" : ""}${n1(x.value)}${x.unit}</span><span class="tag ${x.state}">${SEVT[x.state]}</span></div>`).join("")}</div>
+      <p class="hint">% = độ lệch ngang so với đường dọi, tính theo chiều cao ${m.mode === "sit" ? "tai→hông" : "tai→mắt cá"}. Dấu + là lệch ra trước.${r.contour ? " Đường xanh là viền lưng máy đo được: 3 chấm = lưng trên, eo lưng, mông." : m.mode === "stand" ? " Chưa đo được đường cong lưng (ảnh nền rối/đồ rộng)." : ""}</p></details>`
+      : r.ok ? "" : `<div class="warn y">${ICON.info}<div>Máy đo: ${esc(r.error)}</div></div>`;
+    body.innerHTML = `<div class="pose-shot" id="poseOut">${r.ok ? "" : `<img src="${img.src}" alt="">`}</div>
+      <div id="aiOut"><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>PT đang xem ảnh của bạn…</b></div><p class="hint mt8">Soi đầu–cổ, vai, lưng, chậu, gối, bàn chân (10–25 giây)</p><div class="sk mt12" style="height:14px"></div><div class="sk mt8" style="height:14px;width:70%"></div></div></div>
+      ${machine}
+      <div class="btns"><button class="btn sec" data-act="poseFile:${k}">Chọn ảnh khác</button><button class="btn" data-act="sheetClose">Xong</button></div>`;
+    if (r.ok) $("#poseOut").appendChild(r.canvas);
+    let ai = null;
+    try { ai = await askPT(m, send.toDataURL("image/jpeg", 0.85), r); }
+    catch (e) { ai = null; if (Sheet.el && $("#aiOut")) $("#aiOut").innerHTML = `<div class="warn y">${ICON.info}<div>PT-AI chưa phản hồi (${esc(e.message)}). ${mOK ? "Đã lưu kết quả máy đo." : "Thử lại sau ít phút."}</div></div>`; }
+    if (!mOK && !(ai && ai.usable)) { if (ai && Sheet.el && $("#aiOut")) $("#aiOut").innerHTML = aiHtml(ai, true); return; }
+    // lưu bản thu nhỏ
+    const src = r.ok ? r.canvas : send;
+    const sm = document.createElement("canvas"); const sc = Math.min(1, 520 / src.width); sm.width = src.width * sc; sm.height = src.height * sc; sm.getContext("2d").drawImage(src, 0, 0, sm.width, sm.height);
+    S.posture[k] = { date: dk(), score: mOK ? r.score : null, pass: mOK ? r.pass : null, metrics: mOK ? r.metrics : [], issues: mOK ? r.issues : [], img: sm.toDataURL("image/jpeg", 0.72),
+      ai: ai ? { usable: ai.usable, retake_tip: ai.retake_tip, posture_type: ai.posture_type, overall: ai.overall, score: ai.score, summary: ai.summary, findings: ai.findings, good_points: ai.good_points, risk: ai.risk, fixes: ai.fixes, habits: ai.habits, see_doctor: ai.see_doctor, machine_check: ai.machine_check, confidence: ai.confidence } : null };
+    save();
+    if (ai && Sheet.el && $("#aiOut")) $("#aiOut").innerHTML = aiHtml(ai, true);
+    const v = pView(S.posture[k]);
+    toast(v.pass ? "Đạt tư thế chuẩn" : "Đã lưu kết quả tư thế");
   }
 
   /* =============== Sự kiện =============== */
