@@ -39,7 +39,8 @@
     profile: { sex: "m", age: "", height: "", weight: "", waist: "", neck: "", hip: "", bf: "", rhr: "", sleep: "7", job: "sit", afMode: "auto", af: 1.375 },
     health: { parq: {}, conds: [], injuries: "", meds: "", allergy: "", diet: "all" },
     goal: { type: "fat_loss", targetW: "", targetWaist: "", deadline: "", why: "", startW: "", startDate: "" },
-    train: { sports: ["strength", "cardio", "pickleball"], days: 4, minutes: 60, place: "gym", level: 0, pbLevel: 1, steps: "" },
+    train: { sports: ["strength", "cardio", "pickleball"], days: 4, minutes: 60, place: "gym", level: 0, pbLevel: 1, steps: "", week: null },
+    dayOv: {},
     posture: {}, food: {}, water: {}, weights: [], waists: [], log: {}, kcalAdj: 0, adjLog: [], seen: {}
   };
   let S = load();
@@ -170,13 +171,26 @@
     recomp: { t: "Siết cơ", d: "Vừa giảm mỡ vừa tăng cơ (giữ cân)" },
     maintain: { t: "Duy trì", d: "Giữ cân, cải thiện sức khoẻ, thể lực" }
   };
-  function autoAF() {
-    const p = S.profile, t = S.train;
-    const mins = (t.days || 0) * (t.minutes || 60);
-    let i = mins < 60 ? 0 : mins < 200 ? 1 : mins < 330 ? 2 : 3;
-    i += p.job === "stand" ? 1 : p.job === "labor" ? 2 : 0;
-    return AF[clamp(i, 0, 4)].v;
+  /* Calo buổi tập = phần đốt THÊM so với ngồi yên: (MET − 1) × kg × giờ.
+     TDEE đã có BMR nên không cộng MET gộp (sẽ trùng phần nghỉ). MET theo Compendium of Physical Activities 2024 (ước tính ±20%). */
+  const NEAT = { sit: 1.2, stand: 1.35, labor: 1.55 }; // hệ số sinh hoạt KHÔNG gồm buổi tập
+  function metOf(kind, o = {}) {
+    if (kind === "strength") return (+S.train.level || 0) === 0 ? 3.5 : 5;
+    if (kind === "cardio") return o.interval ? 7 : 5.5;
+    if (kind === "pb") return [4, 4.5, 5.5][+S.train.pbLevel || 0] || 4.5;
+    return 1;
   }
+  const kindMin = (kind) => kind === "pb" ? Math.max(60, +S.train.minutes || 60) : kind === "cardio" ? clamp(+S.train.minutes || 45, 30, 60) : +S.train.minutes || 60;
+  const exKcal = (kind, min, w, o) => Math.round(Math.max(0, metOf(kind, o) - 1) * w * (min / 60));
+  // số đo đồng hồ → calo đốt thêm: Garmin/“tổng calo” gồm cả phần nghỉ → trừ BMR theo phút
+  function watchNet(L, bmr) { const W = L && L.watch; if (!W) return null; return Math.max(0, Math.round(W.type === "total" ? W.kcal - (bmr / 1440) * W.min : W.kcal)); }
+  // đồng hồ hiệu chỉnh ước tính: ≥3 buổi có số đo trong 6 tuần → nhân hệ số thật/ước tính
+  function watchRatio(bmr) {
+    const from = dk(addDays(new Date(), -42)); let a = 0, b = 0, n = 0;
+    Object.entries(S.log).forEach(([d, L]) => { if (d >= from && L && L.watch && L.est > 0) { a += watchNet(L, bmr); b += L.est; n++; } });
+    return n >= 3 && b > 0 ? { r: clamp(a / b, 0.6, 1.6), n } : null;
+  }
+
   function condObjs() { return D.CONDITIONS.filter((c) => S.health.conds.includes(c.id)); }
   function parqYes() { return D.PARQ.filter((q) => S.health.parq[q.id] === "y"); }
 
@@ -219,8 +233,14 @@
     const mifflin = 10 * w + 6.25 * h - 5 * a + (male ? 5 : -161);
     const katch = lbm ? 370 + 21.6 * lbm : null;
     const bmr = Math.round(katch ? (mifflin + katch) / 2 : mifflin);
-    const af = p.afMode === "auto" ? autoAF() : +p.af || 1.375;
-    const tdeeF = Math.round(bmr * af);
+    const manual = p.afMode !== "auto";
+    const neat = NEAT[p.job] || 1.2;
+    const wk = baseWeek();
+    const exWeekEst = wk.reduce((a, k) => a + (k === "rest" ? 0 : exKcal(k, kindMin(k), w)), 0);
+    const wr = watchRatio(bmr);
+    const exDay = Math.round((exWeekEst * (wr ? wr.r : 1)) / 7);
+    const af = manual ? +p.af || 1.375 : Math.round(((bmr * neat + exDay) / bmr) * 100) / 100;
+    const tdeeF = Math.round(manual ? bmr * af : bmr * neat + exDay);
     const ad = adaptive(tdeeF);
     const tdee = ad ? Math.round(tdeeF * (1 - 0.7 * ad.conf) + ad.obs * 0.7 * ad.conf) : tdeeF;
     const conds = condObjs();
@@ -285,7 +305,7 @@
     let carbs = Math.round((kcal - protein * 4 - fat * 9) / 4);
     if (carbs < 80) { fat = Math.round(Math.max(0.6 * refW, (kcal - protein * 4 - 80 * 4) / 9)); carbs = Math.round((kcal - protein * 4 - fat * 9) / 4); }
     const fiber = Math.round((14 * kcal) / 1000);
-    const trainH = ((S.train.days || 0) * (S.train.minutes || 60)) / 60 / 7;
+    const trainH = wk.reduce((a, k) => a + (k === "rest" ? 0 : kindMin(k)), 0) / 60 / 7;
     const water = Math.round((35 * w + 600 * trainH) / 50) * 50;
     const hrmax = Math.round(208 - 0.7 * a);
     const rhr = num(p.rhr);
@@ -314,7 +334,7 @@
     if (bmi >= 23 && type === "muscle") flags.push({ lv: "y", t: `BMI ${n1(bmi)} (chuẩn châu Á ≥ 23 là thừa cân). Cân nhắc "Siết cơ" trước để giảm mỡ rồi mới tăng cơ.` });
     if (bmi < 18.5 && (type === "fat_loss" || type === "weight_loss")) flags.push({ lv: "r", t: `BMI ${n1(bmi)} đang thiếu cân — KHÔNG nên giảm cân. Đề xuất "Tăng cơ".` });
 
-    return { w, h, a, male, bmi, bf, bfNavy, lbm, mifflin: Math.round(mifflin), katch: katch && Math.round(katch), bmr, af, tdeeF, tdee, ad, kcal, delta: kcal - tdee, rate: realRate,
+    return { w, h, a, male, bmi, bf, bfNavy, lbm, mifflin: Math.round(mifflin), katch: katch && Math.round(katch), bmr, af, neat, exDay, exWeekEst, wr, manual, tdeeF, tdee, ad, kcal, delta: kcal - tdee, rate: realRate,
       protein, fat, carbs, fiber, water, hrmax, zones, deadline, suggestDeadline, weeksTotal, milestones, flags, steps, refW, pgk, conds, type, tw, wa };
   }
 
@@ -381,11 +401,12 @@
       items.push({ id: key + "-" + p, pattern: p, name: e.n, cue: e.cue, ...r, lower: ["squat", "hinge", "single"].includes(p), main: MAIN.includes(p) });
     });
     const cardioFinisher = (S.goal.type === "fat_loss" || S.goal.type === "weight_loss") && S.train.sports.includes("cardio");
-    return { kind: "strength", key, title: t.name, items, cardioFinisher };
+    return { kind: "strength", key, title: t.name, items, cardioFinisher, min: kindMin("strength") };
   }
 
-  function buildPlan() {
-    const t = S.train; let days = clamp(+t.days || 3, 2, 6);
+  // lịch tự động theo số buổi + bộ môn → mảng 7 ngày (CN=0): "strength" | "cardio" | "pb" | "rest"
+  function autoWeek() {
+    const t = S.train; const days = clamp(+t.days || 3, 2, 6);
     const sp = new Set(t.sports.length ? t.sports : ["strength", "cardio", "pickleball"]);
     const g = S.goal.type;
     let R = 0, P = 0, C = 0;
@@ -396,47 +417,55 @@
     rem -= P;
     if (sp.has("cardio")) C = rem; else if (sp.has("pickleball")) { P += rem; } else if (sp.has("strength") && R < 4) { R += Math.min(rem, 4 - R); }
     rem = days - R - P - C; C += Math.max(0, rem);
-    const strengthKeys = R >= 4 ? ["U1", "L1", "U2", "L2"].slice(0, R) : ["A", "B", "C"].slice(0, R);
-    // Xếp ngày: kháng lực xen kẽ, Pickleball ưu tiên cuối tuần
+    // Xếp ngày: kháng lực xen kẽ, Pickleball ưu tiên thứ 7
     const SLOTS = { 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 6], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6] }[days];
-    const seq = [];
-    const others = [...Array(P).fill("pb"), ...Array(C).fill("cardio")];
-    const rs = strengthKeys.slice();
-    while (rs.length || others.length) {
-      if (rs.length) seq.push(rs.shift());
-      if (others.length && (R >= 4 ? seq.length % 2 === 0 || !rs.length : true)) seq.push(others.shift());
+    const seq = [], others = [...Array(P).fill("pb"), ...Array(C).fill("cardio")];
+    let rs = R;
+    while (rs || others.length) {
+      if (rs) { seq.push("strength"); rs--; }
+      if (others.length && (R >= 4 ? seq.length % 2 === 0 || !rs : true)) seq.push(others.shift());
     }
-    // đưa 1 buổi Pickleball vào thứ 7 nếu có
-    const week = {}; // 0..6 (CN=0)
-    SLOTS.forEach((d, i) => (week[d % 7] = seq[i]));
-    if (P && week[6] !== "pb") { const k = Object.keys(week).find((x) => week[x] === "pb"); if (k != null) { const tmp = week[6]; week[6] = "pb"; week[k] = tmp; } }
-    const sess = {};
-    let rot = 0, ci = 0;
-    for (let d = 0; d < 7; d++) {
-      const v = week[d];
-      if (!v) sess[d] = restSession(d);
-      else if (v === "pb") sess[d] = pbSession();
-      else if (v === "cardio") sess[d] = cardioSession(ci++);
-      else sess[d] = strengthSession(v, rot++);
-    }
-    return { days, R, P, C, sess };
+    const week = Array(7).fill("rest");
+    SLOTS.forEach((d, i) => (week[d % 7] = seq[i] || "rest"));
+    if (P && week[6] !== "pb") { const k = week.indexOf("pb"); if (k >= 0) { week[k] = week[6]; week[6] = "pb"; } }
+    return week;
+  }
+  // lịch CỐ ĐỊNH của người dùng (nếu đã tự chỉnh), không thì lịch tự động
+  function baseWeek() { const w = S.train.week; return Array.isArray(w) && w.length === 7 ? w.slice() : autoWeek(); }
+  const mondayOf = (ref) => addDays(ref, -((ref.getDay() + 6) % 7));
+  const dateOfDay = (d, ref = new Date()) => addDays(mondayOf(ref), (d + 6) % 7);
+  // lịch tuần chứa ngày ref: lịch cố định + đổi riêng từng ngày (S.dayOv[yyyy-mm-dd])
+  function buildPlan(ref = new Date()) {
+    const base = baseWeek(), kinds = base.slice(), ov = S.dayOv || {};
+    for (let d = 0; d < 7; d++) { const k = ov[dk(dateOfDay(d, ref))]; if (k) kinds[d] = k; }
+    const order = [1, 2, 3, 4, 5, 6, 0];
+    const R = kinds.filter((k) => k === "strength").length;
+    const KEYS = R >= 4 ? ["U1", "L1", "U2", "L2"] : ["A", "B", "C"];
+    const sess = {}; let rot = 0, ci = 0;
+    order.forEach((d) => {
+      const v = kinds[d];
+      sess[d] = v === "pb" ? pbSession() : v === "cardio" ? cardioSession(ci++) : v === "strength" ? strengthSession(KEYS[rot % KEYS.length], rot++) : restSession(d);
+      sess[d].changed = kinds[d] !== base[d]; sess[d].baseKind = base[d];
+    });
+    const cnt = (k) => kinds.filter((x) => x === k).length;
+    return { days: 7 - cnt("rest"), R, P: cnt("pb"), C: cnt("cardio"), sess, kinds, base };
   }
 
   function cardioSession(i) {
     const c = calc(); const av = avoidTags(); const lvl = +S.train.level || 0;
     const z2 = c ? c.zones.z2 : [110, 130];
     const knee = av.has("nhay");
+    const min = kindMin("cardio");
     const mode = knee ? "Đạp xe / máy elliptical / bơi" : "Đi bộ dốc, chạy chậm hoặc đạp xe";
     const intervals = i % 2 === 1 && lvl >= 1 && !av.has("hiit") && !parqYes().length && (S.goal.type === "fat_loss" || S.goal.type === "weight_loss");
-    const min = clamp(+S.train.minutes || 45, 30, 60);
     return intervals
       ? { kind: "cardio", title: "Cardio ngắt quãng", items: [
           { name: "Khởi động vùng 1–2", rx: "8 phút tăng dần" },
           { name: "8 hiệp: 1 phút nhanh (vùng 4) / 2 phút chậm (vùng 2)", rx: c ? `Nhanh ${c.zones.z4[0]}–${c.zones.z4[1]} bpm · chậm ${z2[0]}–${z2[1]} bpm` : "" },
-          { name: "Thả lỏng + giãn cơ", rx: "6–8 phút" }], note: mode, min: 38, met: 8 }
+          { name: "Thả lỏng + giãn cơ", rx: "6–8 phút" }], note: mode, min: 38, interval: true }
       : { kind: "cardio", title: "Cardio vùng 2 (đốt mỡ, tim khoẻ)", items: [
           { name: mode, rx: `${min} phút ở nhịp tim ${z2[0]}–${z2[1]} bpm (vẫn nói chuyện được nhưng hơi hụt hơi)` },
-          { name: "Giãn cơ bắp chân, đùi sau, gập hông", rx: "5 phút" }], note: "", min, met: 6.5 };
+          { name: "Giãn cơ bắp chân, đùi sau, gập hông", rx: "5 phút" }], note: "", min };
   }
 
   function pbSession() {
@@ -447,7 +476,7 @@
         ? ["Third shot drop từ cuối sân: 8'", "Dink chéo có chủ đích (chân trái/phải đối thủ): 6'", "Reset bóng ở vùng chuyển tiếp: 6'"]
         : ["Đổi nhịp dink → speed-up có kiểm soát: 8'", "Phòng thủ tay nhanh (hand battle) 2 người: 6'", "Erne / ATP tình huống: 6'"];
     const av = avoidTags();
-    return { kind: "pb", title: "Pickleball", min: Math.max(60, +S.train.minutes || 60), met: 6, items: [
+    return { kind: "pb", title: "Pickleball", min: kindMin("pb"), items: [
       { name: "Khởi động động 10'", rx: "Xoay khớp, chạy ngang (lateral shuffle), lunge xoay thân, xoay cổ tay – vai, 10 nhón gót nhanh" },
       { name: "Kỹ thuật 20'", rx: drills.join(" · ") },
       { name: "Đánh trận 40–60'", rx: "Đánh đôi; giữ nhịp tim vùng 2–3, nghỉ uống nước giữa game" },
@@ -472,12 +501,14 @@
     const corr = af.length ? af.slice(0, 3).map((f) => `${f.name} ${f.dose}`) : iss.slice(0, 3).map((k) => D.CORRECTIVE[k].ex[0]);
     return ["5' đạp xe/đi bộ nhanh", "Cat–cow 8, World's greatest stretch 4/bên, Glute bridge 10", ...corr, "1–2 hiệp làm quen nhẹ cho bài đầu"];
   }
+  // ước tính calo đốt THÊM của buổi (đã hiệu chỉnh theo đồng hồ nếu có ≥3 buổi đo)
   function sessionKcal(s) {
-    const c = calc(); if (!c) return null;
-    const min = s.kind === "strength" ? +S.train.minutes || 60 : s.min || 45;
-    const met = s.kind === "strength" ? 5 : s.met || 6;
-    return s.kind === "rest" ? null : Math.round(met * c.w * (min / 60));
+    const c = calc(); if (!c || s.kind === "rest") return null;
+    const e = exKcal(s.kind, s.min || kindMin(s.kind), c.w, { interval: s.interval });
+    return Math.round(e * (c.wr ? c.wr.r : 1));
   }
+  // calo thật của buổi đã tập: số đồng hồ nếu có, không thì ước tính (chỉ khi đã bấm hoàn thành)
+  function doneKcal(dateKey, s) { const L = S.log[dateKey]; if (!L || !L.done || !s || s.kind === "rest") return 0; const c = calc(); const w = c ? watchNet(L, c.bmr) : null; return w != null ? w : sessionKcal(s) || 0; }
 
   /* lịch sử tạ để gợi ý tăng tiến */
   function lastLog(exName, before) {
@@ -513,7 +544,7 @@
     if (!lastW || (new Date(today) - new Date(lastW.d)) / 864e5 >= 3) out.push({ av: "⚖️", t: "<b>Cân sáng nay:</b> sau khi đi vệ sinh, trước khi ăn. Cân đều mỗi sáng giúp app tự hiệu chỉnh TDEE thật của bạn.", act: ["Nhập cân nặng", "weigh"] });
     const tt = dayTotals(today);
     const s = buildPlan().sess[new Date().getDay()];
-    if (s.kind !== "rest" && !(S.log[today] && S.log[today].done)) out.push({ av: "🏋️", t: `<b>Hôm nay: ${esc(s.title)}.</b> ${s.kind === "strength" ? s.items.length + " bài, ~" + S.train.minutes + " phút." : ""} Đốt ước tính ~${n0(sessionKcal(s))} kcal.`, act: ["Xem buổi tập", "session:" + new Date().getDay()] });
+    if (s.kind !== "rest" && !(S.log[today] && S.log[today].done)) out.push({ av: "🏋️", t: `<b>Hôm nay: ${esc(s.title)}.</b> ${s.kind === "strength" ? s.items.length + " bài, ~" + S.train.minutes + " phút." : ""} Đốt thêm ước tính ~${n0(sessionKcal(s))} kcal.`, act: ["Xem buổi tập", "session:" + new Date().getDay()] });
     if (hr >= 17 && tt.p < c.protein * 0.7) out.push({ av: "🥚", t: `<b>Còn thiếu ${n0(c.protein - tt.p)} g đạm.</b> Bữa tối thêm 150 g ức gà / cá + 2 lòng trắng trứng, hoặc 1 muỗng whey.` });
     if (tt.kcal > c.kcal + 150) out.push({ av: "🍽️", t: `<b>Đã vượt ${n0(tt.kcal - c.kcal)} kcal.</b> Không sao — đừng bỏ bữa. Ngày mai giữ đúng mục tiêu, tối nay đi bộ thêm 20–30 phút (~${n0(c.w * 3.5 * 0.4)} kcal).` });
     if (tt.kcal === 0 && hr >= 10) out.push({ av: "📸", t: "<b>Chưa ghi bữa nào hôm nay.</b> Chụp ảnh món ăn — mình tự nhận món và tính calo.", act: ["Chụp món ăn", "scanFood"] });
@@ -595,14 +626,14 @@
       h += `<div class="list">${[["1", "Hồ sơ cơ thể", "Tuổi, chiều cao, cân nặng, số đo → BMR, TDEE, % mỡ"], ["2", "Sức khoẻ & bệnh lý", "Sàng lọc PAR-Q+, bệnh lý, chấn thương"], ["3", "Mục tiêu cụ thể", "Tăng cơ · giảm mỡ · giảm cân — có ngày, có số"], ["4", "Bộ môn & lịch", "Kháng lực · cardio · Pickleball"], ["5", "Tư thế & món ăn", "Chụp ảnh — máy tự chấm và tính calo"]].map((r) => `<div class="row"><span class="ico" style="background:var(--label);color:var(--bg2);font-weight:700">${r[0]}</span><span class="t"><b>${r[1]}</b><small>${r[2]}</small></span></div>`).join("")}</div>`;
       return h;
     }
-    const today = dk(); const tt = dayTotals(today); const ex = S.log[today] && S.log[today].done ? sessionKcal(buildPlan().sess[new Date().getDay()]) || 0 : 0;
-    const left = c.kcal - tt.kcal + ex;
-    h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, c.kcal + ex, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
-      <div><span>Mục tiêu</span><b>${n0(c.kcal)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Tập luyện</span><b>+${n0(ex)}</b></div>
-      <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div></div>`;
+    const today = dk(); const tt = dayTotals(today); const ex = doneKcal(today, buildPlan().sess[new Date().getDay()]);
+    const left = c.kcal - tt.kcal;
+    h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, c.kcal, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
+      <div><span>Mục tiêu</span><b>${n0(c.kcal)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
+      <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p></div>`;
     h += `<div class="list">${coachMessages().map((m) => `<div class="coach"><span class="av" style="background:var(--fill)">${m.av}</span><div><p>${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.act[1] === "wizard" ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`;
     const s = buildPlan().sess[new Date().getDay()];
-    h += `<div class="sect">Buổi tập hôm nay</div><div class="list"><button class="row" data-act="session:${new Date().getDay()}"><span class="daybox today"><small>${WD[new Date().getDay()]}</small><b>${new Date().getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}</b><small>${s.kind === "rest" ? "Đi bộ + giãn cơ" : `${s.items.length} phần · ~${n0(sessionKcal(s))} kcal`}${S.log[today] && S.log[today].done ? " · ✓ đã xong" : ""}</small></span>${ICON.chev}</button></div>`;
+    h += `<div class="sect">Buổi tập hôm nay</div><div class="list"><button class="row" data-act="session:${new Date().getDay()}"><span class="daybox today"><small>${WD[new Date().getDay()]}</small><b>${new Date().getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}</b><small>${s.kind === "rest" ? "Đi bộ + giãn cơ" : `${s.items.length} phần · ${kcalLabel(today, s)}`}${S.log[today] && S.log[today].done ? " · ✓ đã xong" : ""}</small></span>${ICON.chev}</button></div>`;
     h += `<div class="grid2"><button class="stat press" data-act="scanFood"><small>Ghi bữa ăn</small><b style="display:flex;align-items:center;gap:8px;font-size:1.25rem;margin-top:6px">${ICON.cam} Chụp món</b></button><button class="stat press" data-act="weigh"><small>Cân nặng</small><b>${n1(latestW() ?? c.w)}<em>kg</em></b></button></div>`;
     const wt = S.water[today] || 0;
     h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div><h3>Nước</h3><p class="hint">${n0(wt)} / ${n0(c.water)} ml</p></div><button class="btn small sec" data-act="water:250">+250 ml</button></div><div class="water mt12">${Array.from({ length: Math.ceil(c.water / 250) }, (_, i) => `<i class="${i < wt / 250 ? "on" : ""}"></i>`).join("")}</div></div>`;
@@ -620,7 +651,7 @@
     const [bt, bs] = bmiTag(c.bmi);
     h += `<div class="grid2 w4">
       <div class="stat"><small>BMR</small><b>${n0(c.bmr)}<em>kcal</em></b><p>Năng lượng khi nằm yên</p></div>
-      <div class="stat"><small>TDEE</small><b>${n0(c.tdee)}<em>kcal</em></b><p>${c.ad ? "Đã hiệu chỉnh thực tế" : "Hệ số vận động ×" + c.af}</p></div>
+      <div class="stat"><small>TDEE</small><b>${n0(c.tdee)}<em>kcal</em></b><p>${c.ad ? "Đã hiệu chỉnh thực tế" : c.manual ? "Hệ số vận động ×" + c.af : `Sinh hoạt ${n0(c.bmr * c.neat)} + tập ~${n0(c.exDay)}/ngày`}</p></div>
       <div class="stat"><small>BMI</small><b>${n1(c.bmi)}</b><p><span class="tag ${bs}">${bt}</span></p></div>
       <div class="stat"><small>% mỡ ${S.profile.bf ? "" : "(US Navy)"}</small><b>${c.bf != null ? n1(c.bf) + "<em>%</em>" : "–"}</b><p>${c.bf != null ? `<span class="tag ${bfTag(c.bf, c.male)[1]}">${bfTag(c.bf, c.male)[0]}</span>` : "Nhập vòng eo, cổ" + (c.male ? "" : ", mông")}</p></div>
     </div>`;
@@ -915,6 +946,8 @@
   }
 
   /* ----- Tập luyện ----- */
+  // nhãn calo: đồng hồ đo (⌚) > ước tính (~)
+  function kcalLabel(dateKey, s) { const L = S.log[dateKey]; const c = calc(); const w = c && L ? watchNet(L, c.bmr) : null; return w != null ? `⌚ ${n0(w)} kcal` : `~${n0(sessionKcal(s))} kcal`; }
   function vTrain() {
     const c = calc();
     let h = head("Tập luyện", "Ưu tiên kháng lực · cardio · Pickleball — tự điều chỉnh theo bệnh lý và tư thế");
@@ -922,9 +955,12 @@
     if (parqYes().length || c.conds.some((x) => x.redFlag)) h += warnBox({ lv: "r", t: `Hồ sơ có dấu hiệu cần bác sĩ cho phép. Lịch đã giới hạn cường độ RPE ≤ ${rpeCap()} và bỏ bài nguy cơ.` });
     const pl = buildPlan();
     const order = [1, 2, 3, 4, 5, 6, 0];
-    const now = new Date(); const monday = addDays(now, -((now.getDay() + 6) % 7));
+    const now = new Date(); const monday = mondayOf(now);
+    const wkK = order.reduce((a, d) => a + (pl.sess[d].kind === "rest" ? 0 : sessionKcal(pl.sess[d]) || 0), 0);
+    h += `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3>Tuần này: ${pl.days} buổi tập · ${7 - pl.days} ngày nghỉ</h3><p class="small mt8">Đốt thêm ước tính ~${n0(wkK)} kcal/tuần${c.wr ? ` · đã hiệu chỉnh theo ${c.wr.n} buổi đồng hồ đo` : ""}</p></div></div>
+      <p class="hint mt8">Bấm vào từng ngày để đổi buổi tập hoặc nghỉ. Muốn đổi cố định mọi tuần thì bấm nút dưới.</p><button class="btn sec small mt8" data-act="weekEdit">Chỉnh lịch cố định hằng tuần</button></div>`;
     h += `<div class="list">${order.map((d, i) => { const s = pl.sess[d]; const date = addDays(monday, i); const isT = d === now.getDay(); const done = S.log[dk(date)] && S.log[dk(date)].done;
-      return `<button class="row" data-act="session:${d}"><span class="daybox ${isT ? "today" : ""}"><small>${WD[d]}</small><b>${date.getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}${done ? " ✓" : ""}</b><small>${s.kind === "strength" ? s.items.map((x) => x.name.split(" (")[0]).slice(0, 3).join(" · ") + "…" : s.kind === "rest" ? "Đi bộ + giãn cơ" : `~${s.min}' · ~${n0(sessionKcal(s))} kcal`}</small></span>${ICON.chev}</button>`; }).join("")}</div>`;
+      return `<button class="row" data-act="session:${d}"><span class="daybox ${isT ? "today" : ""}"><small>${WD[d]}</small><b>${date.getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}${done ? " ✓" : ""}</b><small>${s.changed ? "✎ Đã đổi riêng ngày này · " : ""}${s.kind === "rest" ? "Đi bộ + giãn cơ" : `~${s.min}' · ${kcalLabel(dk(date), s)}`}</small></span>${ICON.chev}</button>`; }).join("")}</div>`;
     h += `<div class="card"><h3>Vùng nhịp tim của bạn</h3><p class="hint">${num(S.profile.rhr) ? "Karvonen (có nhịp tim nghỉ)" : "Theo % nhịp tối đa — nhập nhịp tim nghỉ để chính xác hơn"}</p><table class="tbl mt8">${[["Vùng 1", "Hồi phục", "z1"], ["Vùng 2", "Đốt mỡ, nền tảng sức bền", "z2"], ["Vùng 3", "Pickleball đánh đôi", "z3"], ["Vùng 4", "Ngưỡng — ngắt quãng", "z4"], ["Vùng 5", "Tối đa", "z5"]].map((z) => `<tr><td><b>${z[0]}</b></td><td class="muted">${z[1]}</td><td style="text-align:right">${c.zones[z[2]][0]}–${c.zones[z[2]][1]}</td></tr>`).join("")}</table></div>`;
     h += `<div class="card"><h3>Nguyên tắc của Coach</h3><p class="small mt8"><b>RPE</b> = mức gắng sức 1–10. RPE 8 = còn khoảng 2 lần nữa mới kiệt.</p><p class="small mt8"><b>Tăng tiến kép:</b> đạt số lần cao nhất ở mọi hiệp → buổi sau tăng 2,5 kg (thân trên) / 5 kg (thân dưới). App tự nhắc dựa trên số bạn ghi.</p><p class="small mt8"><b>Pickleball:</b> khởi động 10' bắt buộc — chấn thương phổ biến nhất là gân Achilles, bắp chân, vai và khuỷu tay.</p><p class="small mt8"><b>Hít thở:</b> thở ra khi dùng lực, không nín thở${c.conds.some((x) => x.id === "hypertension") ? " (rất quan trọng với huyết áp cao)" : ""}.</p></div>`;
     h += `<button class="btn sec" data-act="wizard:3">Đổi số buổi / bộ môn / dụng cụ</button>`;
@@ -932,10 +968,11 @@
   }
   function sessionSheet(d) {
     const pl = buildPlan(); const s = pl.sess[d];
-    const now = new Date(); const monday = addDays(now, -((now.getDay() + 6) % 7)); const date = addDays(monday, (d + 6) % 7);
-    const key = dk(date);
+    const date = dateOfDay(d); const key = dk(date);
     const L = (S.log[key] ||= { sets: {} });
-    let h = `<p class="sub mt0">${WD[d]} ${fmtDate(date)} · <span class="kind k-${s.kind}">${kindName(s.kind)}</span>${sessionKcal(s) ? ` · ~${n0(sessionKcal(s))} kcal` : ""}</p>`;
+    const KOPT = [["strength", "Kháng lực"], ["cardio", "Cardio"], ["pb", "Pickleball"], ["rest", "Nghỉ"]];
+    let h = `<p class="sub mt0">${WD[d]} ${fmtDate(date)} · <span class="kind k-${s.kind}">${kindName(s.kind)}</span>${s.kind !== "rest" ? ` · ${kcalLabel(key, s)}` : ""}</p>`;
+    h += `<div class="card"><h3>Ngày này bạn muốn</h3><p class="hint">Bận, mệt hay muốn tập thêm — đổi riêng ngày ${fmtDM(key)}, lịch các tuần khác giữ nguyên</p><div class="chips mt8">${KOPT.map((o) => `<button class="chip ${s.kind === o[0] ? "on" : ""}" data-act="setDay:${d}:${o[0]}">${o[1]}</button>`).join("")}</div>${s.changed ? `<button class="btn sec small mt8" data-act="clearOv:${d}">Về lịch gốc (${kindName(s.baseKind)})</button>` : ""}<button class="btn sec small mt8" data-act="fixDay:${d}:${s.kind}">Giữ “${kindName(s.kind)}” cho mọi ${WD[d]}</button></div>`;
     if (s.kind === "strength") {
       h += `<div class="sect mt0">Khởi động 8–10'</div><div class="list"><div class="ex">${warmup().map((w) => `<p class="rx">• ${esc(w)}</p>`).join("")}</div></div><div class="sect">Bài chính</div><div class="list">`;
       s.items.forEach((it) => {
@@ -953,8 +990,33 @@
     }
     const cn = condObjs().filter((x) => x.train);
     if (cn.length && s.kind !== "rest") h += `<div class="warn y mt12">${ICON.info}<div>${cn.map((x) => `<b>${x.name}:</b> ${x.train}`).join("<br>")}</div></div>`;
+    if (s.kind !== "rest") {
+      const W = L.watch || {}; const c = calc();
+      h += `<div class="card mt12"><h3>⌚ Số đo từ đồng hồ</h3><p class="hint">Apple Watch, Garmin, Huawei, Xiaomi… — nhập sau buổi tập để app dùng số thật thay cho ước tính (~${n0(sessionKcal(s))} kcal)</p>
+        <div class="list mt8"><div class="field"><label>Đồng hồ ghi</label><select id="wType"><option value="active" ${W.type !== "total" ? "selected" : ""}>Calo vận động</option><option value="total" ${W.type === "total" ? "selected" : ""}>Tổng calo</option></select></div>
+        <p class="hint" style="padding:6px 16px">Apple Watch: lấy số <b>“Calo hoạt động”</b> (Active) → chọn Calo vận động. Garmin: số <b>“Calo”</b> của hoạt động đã gồm cả phần nghỉ → chọn Tổng calo, app tự trừ.</p>
+        <div class="field"><label>Calo</label><input id="wK" inputmode="numeric" placeholder="vd 420" value="${esc(W.kcal || "")}"><span class="muted">kcal</span></div>
+        <div class="field"><label>Thời gian</label><input id="wM" inputmode="numeric" placeholder="${s.min || 60}" value="${esc(W.min || "")}"><span class="muted">phút</span></div>
+        <div class="field"><label>Nhịp tim TB</label><input id="wH" inputmode="numeric" placeholder="không bắt buộc" value="${esc(W.hr || "")}"><span class="muted">bpm</span></div></div>
+        ${L.watch && c ? `<p class="small mt8">Tính vào app: <b>${n0(watchNet(L, c.bmr))} kcal đốt thêm</b>${W.type === "total" ? ` (đã trừ ${n0((c.bmr / 1440) * W.min)} kcal cơ thể tự đốt khi nghỉ)` : ""}</p>` : ""}
+        <div class="btns mt8"><button class="btn small" data-act="saveWatch:${key}:${d}">Lưu số đồng hồ</button>${L.watch ? `<button class="btn sec small" data-act="delWatch:${key}:${d}">Xoá</button>` : ""}</div></div>`;
+    }
     h += `<button class="btn mt12" data-act="doneSession:${key}">${L.done ? "✓ Đã hoàn thành — bỏ đánh dấu" : "Hoàn thành buổi tập"}</button>`;
     Sheet.open(s.title, h);
+  }
+
+  function weekSheet() {
+    const w = baseWeek(), custom = Array.isArray(S.train.week);
+    const KOPT = [["strength", "Tạ"], ["cardio", "Cardio"], ["pb", "Pickle"], ["rest", "Nghỉ"]];
+    const n = w.filter((k) => k !== "rest").length;
+    let h = `<p class="sub mt0">Chọn buổi cho từng thứ — áp dụng mọi tuần. ${custom ? "Đang dùng lịch bạn tự chỉnh." : "Đang dùng lịch app tự xếp."}</p><div class="list">`;
+    [1, 2, 3, 4, 5, 6, 0].forEach((d) => { h += `<div class="ex"><h4>${({ 0: "Chủ nhật", 1: "Thứ hai", 2: "Thứ ba", 3: "Thứ tư", 4: "Thứ năm", 5: "Thứ sáu", 6: "Thứ bảy" })[d]}</h4>${segLocal("weekSet:" + d, KOPT, w[d])}</div>`; });
+    h += `</div><p class="small mt8"><b>${n} buổi tập · ${7 - n} ngày nghỉ</b> mỗi tuần.</p>`;
+    if (n >= 7) h += `<div class="warn y">${ICON.info}<div>Không có ngày nghỉ nào. Cơ cần nghỉ để lớn và hồi phục — nên giữ ít nhất 1 ngày nghỉ, hoặc để 1 ngày đi bộ nhẹ.</div></div>`;
+    if (w.filter((k) => k === "strength").length > 4) h += `<div class="warn y">${ICON.info}<div>Hơn 4 buổi tạ/tuần: app sẽ xoay vòng thân trên/thân dưới, nhớ ngủ đủ 7–9 giờ.</div></div>`;
+    for (let d = 0; d < 7; d++) if (w[d] === "strength" && w[(d + 1) % 7] === "strength" && w.filter((k) => k === "strength").length < 4) { h += `<div class="warn y">${ICON.info}<div>Có 2 ngày tạ liền nhau — với lịch toàn thân, nên xen 1 ngày nghỉ/cardio để cơ kịp hồi.</div></div>`; break; }
+    h += `<div class="btns mt12">${custom ? `<button class="btn sec" data-act="weekAuto">Để app tự xếp lại</button>` : ""}<button class="btn" data-act="sheetClose">Xong</button></div>`;
+    Sheet.open("Lịch tập hằng tuần", h);
   }
 
   /* ----- Dinh dưỡng ----- */
@@ -1250,6 +1312,7 @@
         let v = el.dataset.val; const cur = getP(el.dataset.bind);
         if (typeof cur === "number") v = +v;
         setP(el.dataset.bind, v);
+        if (el.dataset.bind === "train.days" && Array.isArray(S.train.week)) { S.train.week = null; save(); toast("Đã xếp lại lịch theo số buổi mới"); }
         const segEl = el.parentElement; const btns = [...segEl.querySelectorAll("button")]; const i = btns.indexOf(el);
         btns.forEach((b) => { b.classList.toggle("on", b === el); b.setAttribute("aria-checked", b === el); });
         segEl.querySelector(".thumb").style.transform = `translateX(${i * 100}%)`;
@@ -1258,9 +1321,28 @@
       parq: () => { S.health.parq[a1] = a2; save(); el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el)); },
       cond: () => { const s = new Set(S.health.conds); s.has(a1) ? s.delete(a1) : s.add(a1); S.health.conds = [...s]; save(); el.classList.toggle("on"); },
       goal: () => { S.goal.type = a1; save(); const b = Sheet.body(); const st = b.scrollTop; b.innerHTML = wizHTML(); b.scrollTop = st; },
-      sport: () => { const s = new Set(S.train.sports); s.has(a1) ? s.delete(a1) : s.add(a1); S.train.sports = ["strength", "cardio", "pickleball"].filter((x) => s.has(x)); save(); const b = Sheet.body(); const st = b.scrollTop; b.innerHTML = wizHTML(); b.scrollTop = st; },
+      sport: () => { const s = new Set(S.train.sports); s.has(a1) ? s.delete(a1) : s.add(a1); S.train.sports = ["strength", "cardio", "pickleball"].filter((x) => s.has(x)); S.train.week = null; save(); const b = Sheet.body(); const st = b.scrollTop; b.innerHTML = wizHTML(); b.scrollTop = st; },
       tab: () => { tab = a1; history.replaceState(null, "", "#" + tab); render(); scrollTo(0, 0); },
       session: () => sessionSheet(+a1),
+      setDay: () => { const k = dk(dateOfDay(+a1)); S.dayOv ||= {}; if (baseWeek()[+a1] === a2) delete S.dayOv[k]; else S.dayOv[k] = a2; save(); render(); sessionSheet(+a1); toast(a2 === "rest" ? "Đã đổi ngày này thành nghỉ" : "Đã đổi sang " + kindName(a2)); },
+      clearOv: () => { delete S.dayOv[dk(dateOfDay(+a1))]; save(); render(); sessionSheet(+a1); toast("Đã về lịch gốc"); },
+      fixDay: () => { const w = baseWeek(); w[+a1] = a2; S.train.week = w; delete S.dayOv[dk(dateOfDay(+a1))]; S.train.days = w.filter((k) => k !== "rest").length; save(); render(); sessionSheet(+a1); toast(`Mọi ${WD[+a1]}: ${kindName(a2)}`); },
+      weekEdit: () => weekSheet(),
+      weekSet: () => { const w = baseWeek(); w[+a1] = a2; S.train.week = w; S.train.days = w.filter((k) => k !== "rest").length; save(); render(); const b = Sheet.body(); const st = b.scrollTop; weekSheet(); Sheet.body().scrollTop = st; },
+      weekAuto: () => { S.train.week = null; S.train.days = clamp(S.train.days, 2, 6); save(); render(); weekSheet(); toast("App đã tự xếp lại lịch"); },
+      saveWatch: () => {
+        const kc = num($("#wK").value), mi = num($("#wM").value), hr = num($("#wH").value), type = $("#wType").value;
+        if (!kc || kc < 10 || kc > 3000) { toast("Calo không hợp lệ (10–3.000)"); return; }
+        if (!mi || mi < 5 || mi > 400) { toast("Nhập số phút tập (5–400)"); return; }
+        if (hr && (hr < 50 || hr > 220)) { toast("Nhịp tim không hợp lệ"); return; }
+        const c = calc(); const L = (S.log[a1] ||= { sets: {} });
+        const tmp = { watch: { kcal: kc, min: mi, type } }; const net = c ? watchNet(tmp, c.bmr) : kc;
+        if (net / mi > 20) { toast("Số calo quá cao so với thời gian — kiểm tra lại loại calo"); return; }
+        const s = buildPlan(dateOfDay(+a2)).sess[+a2];
+        L.watch = { kcal: kc, min: mi, hr: hr || null, type }; L.est = s ? sessionKcal(s) : null; L.done = true;
+        save(); render(); sessionSheet(+a2); toast("Đã lưu số đồng hồ · tính " + n0(net) + " kcal");
+      },
+      delWatch: () => { if (S.log[a1]) delete S.log[a1].watch; save(); render(); sessionSheet(+a2); toast("Đã xoá số đồng hồ"); },
       doneSession: () => { const L = (S.log[a1] ||= { sets: {} }); L.done = !L.done; save(); Sheet.close(); render(); toast(L.done ? "Tuyệt vời! Đã ghi buổi tập" : "Đã bỏ đánh dấu"); },
       weigh: () => weighSheet(),
       saveWeight: () => { const v = num($("#wIn").value); const wa = num($("#waIn").value); if (!v || v < 30 || v > 250) { toast("Cân nặng không hợp lệ"); return; } logWeight(v); if (wa) { S.profile.waist = wa; save(); } Sheet.close(); render(); toast("Đã ghi " + n1(v) + " kg"); },
