@@ -511,6 +511,11 @@
   const nextSessionNo =
     document.getElementById("nextSessionNo");
 
+  /* Số buổi đã xếp (chưa huỷ) + gói đã xếp đủ chưa — chặn ngay trên web,
+     khớp gate SQL student_create_session_request. */
+  let scheduledSessionCount = 0;
+  let quotaFull = false;
+
   const coachName =
     document.getElementById("coachName");
 
@@ -1745,8 +1750,47 @@
         0;
 
 
-    nextSessionNo.textContent =
-      `Buổi ${last + 1}`;
+    scheduledSessionCount =
+      validSessionNumbers.length;
+
+
+    const purchased =
+      Number(
+        (bookableRegistrations.find(
+          item =>
+            Number(item.id)
+            ===
+            Number(registrationId)
+        ) || {}).purchased_sessions
+      ) || 0;
+
+
+    quotaFull =
+      purchased > 0
+      &&
+      scheduledSessionCount >= purchased;
+
+
+    if (quotaFull) {
+
+      nextSessionNo.textContent =
+        `Đã xếp đủ ${purchased} buổi`;
+
+
+      showMessage(
+        `Gói học đã xếp đủ ${purchased} buổi (tính cả buổi đang Chờ học). `
+        +
+        "Huỷ hoặc đổi buổi trước giờ học ít nhất 12 giờ nếu muốn đặt buổi khác.",
+        "error"
+      );
+
+    }
+    else {
+
+      nextSessionNo.textContent =
+        `Buổi ${last + 1}`;
+
+    }
 
   }
 
@@ -2197,6 +2241,22 @@
 
         showMessage(
           "Gói học chưa có Coach phụ trách.",
+          "error"
+        );
+
+        return;
+
+      }
+
+
+      if (quotaFull) {
+
+        showMessage(
+          `Gói học đã xếp đủ ${Number(registration.purchased_sessions) || 0} buổi `
+          +
+          "(tính cả buổi đang Chờ học). Huỷ hoặc đổi buổi trước giờ học ít nhất 12 giờ "
+          +
+          "nếu muốn đặt buổi khác.",
           "error"
         );
 
