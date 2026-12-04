@@ -1042,7 +1042,7 @@
       s.items.forEach((it, i) => {
         const lg = L.sets[it.name] || {};
         const sg = suggestion(it, key);
-        h += `<div class="ex"><h4>${esc(it.name)}</h4><p class="rx">${it.sets} hiệp × ${it.reps[0]}–${it.reps[1]}${it.unit ? " " + it.unit : " lần"}${it.per ? " " + it.per : ""} · ${it.note} · nghỉ ${it.rest}</p><p class="cue">${esc(it.cue)}</p>${window.PD_TECH && PD_TECH.has(it.name) ? `<button class="btn sec small mt8 techbtn" data-act="tech:${d}:${i}">▶ Cách tập đúng</button>` : ""}${sg ? `<p class="sugg">${sg}</p>` : ""}
+        h += `<div class="ex">${window.PD_TECH ? PD_TECH.thumb(it.name) : ""}<h4>${esc(it.name)}</h4><p class="rx">${it.sets} hiệp × ${it.reps[0]}–${it.reps[1]}${it.unit ? " " + it.unit : " lần"}${it.per ? " " + it.per : ""} · ${it.note} · nghỉ ${it.rest}</p><p class="cue">${esc(it.cue)}</p>${window.PD_TECH && PD_TECH.has(it.name) ? `<button class="btn sec small mt8 techbtn" data-act="tech:${d}:${i}">▶ Cách tập đúng</button>` : ""}${sg ? `<p class="sugg">${sg}</p>` : ""}
           <div class="logrow"><input inputmode="decimal" placeholder="kg" aria-label="Mức tạ" value="${esc(lg.kg || "")}" data-log="${esc(key)}|${esc(it.name)}|kg"><span class="muted">×</span><input inputmode="numeric" placeholder="lần" aria-label="Số lần hiệp cuối" value="${esc(lg.reps || "")}" data-log="${esc(key)}|${esc(it.name)}|reps"><span class="small muted">hiệp cuối</span></div></div>`;
       });
       h += `</div>`;
@@ -1076,7 +1076,7 @@
     const it = buildPlan().sess[d].items[i]; if (!it || !window.PD_TECH) return;
     const t = PD_TECH.T[it.name]; if (!t) return;
     const li = (a) => a.map((x) => `<li>${esc(x)}</li>`).join("");
-    let h = `<div class="techwrap">${PD_TECH.figure(it.name)}<p class="hint" style="text-align:center;margin:0">Hình động — chậm ở đoạn khó. Vòng đỏ: chỗ cần để ý.</p></div>`;
+    let h = `<div class="techwrap">${PD_TECH.photo(it.name)}<p class="hint" style="text-align:center;margin:8px 0 0">Ảnh tự chuyển: tư thế bắt đầu ↔ kết thúc. Đi xuống chậm, lên dứt khoát.</p></div>`;
     h += `<div class="card"><p class="mt0"><b>${esc(t.goal)}</b></p><p class="small mt8">Hôm nay: <b>${it.sets} hiệp × ${it.reps[0]}–${it.reps[1]}${it.unit ? " " + it.unit : " lần"}${it.per ? " " + it.per : ""}</b> · nghỉ ${it.rest}</p></div>`;
     h += `<div class="card"><h3>Chuẩn bị</h3><ul class="techl">${li(t.setup)}</ul><h3 class="mt12">Thực hiện</h3><ol class="techl">${li(t.steps)}</ol></div>`;
     h += `<div class="card"><p class="small mt0">🌬️ <b>Thở:</b> ${esc(t.breath)}</p><p class="small mt8">💪 <b>Phải thấy làm việc:</b> ${esc(t.feel)}</p></div>`;

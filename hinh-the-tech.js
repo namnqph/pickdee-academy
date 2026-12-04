@@ -128,6 +128,48 @@
     "Xoay ngoài vai với dây (External Rotation)": { goal: "Cơ chóp xoay — 'dây an toàn' của khớp vai khi đánh bóng.", setup: ["Neo dây ngang khuỷu, đứng nghiêng.", "Khuỷu kẹp sát sườn (kẹp khăn cuộn), gập 90°."], steps: ["Xoay cẳng tay ra ngoài, khuỷu không rời sườn.", "Giữ 1 giây, về chậm."], breath: "Thở đều.", feel: "Sau vai, sâu bên trong.", err: [["Khuỷu rời thân", "Kẹp khăn dưới nách."], ["Dây quá nặng", "Bài này luôn nhẹ, 15–20 lần."]], easy: "Không dây.", hard: "Dây cứng hơn.", stop: "Đau nhói vai." }
   };
 
+  /* ---------- ảnh người thật (AI vẽ, 2 khung đầu/cuối động tác) → img/hinh-the/ex/<id>-a|b.webp ---------- */
+  const PHOTO = {
+    "Back Squat (gánh tạ đòn)": "back_squat",
+    "Goblet Squat (ôm tạ đơn)": "goblet",
+    "Box Squat (ngồi chạm ghế)": "box_squat",
+    "Leg Press (biên độ không đau)": "leg_press",
+    "Romanian Deadlift (RDL)": "rdl",
+    "Trap-bar Deadlift": "trapbar",
+    "Hip Thrust (đẩy hông)": "hip_thrust",
+    "Glute Bridge (cầu mông)": "glute_bridge",
+    "Bench Press (đẩy ngực tạ đòn)": "bench",
+    "Dumbbell Bench Press": "db_bench",
+    "Hít đất (Push-up)": "pushup",
+    "Seated Cable Row": "cable_row",
+    "Chest-supported DB Row": "cs_row",
+    "Kéo dây kháng lực (Band Row)": "band_row",
+    "Dumbbell Shoulder Press": "db_ohp",
+    "Landmine Press (1 tay)": "landmine",
+    "Pike Push-up": "pike",
+    "Lat Pulldown (tay cầm trung tính)": "lat_pd",
+    "Pull-up có hỗ trợ": "pullup",
+    "Band Pulldown (dây kháng lực)": "band_pd",
+    "Bulgarian Split Squat": "bulgarian",
+    "Step-up (bước lên bục thấp)": "stepup",
+    "Reverse Lunge (lùi chân)": "rev_lunge",
+    "Dead Bug": "deadbug",
+    "Plank nghiêng (Side Plank)": "side_plank",
+    "Pallof Press (chống xoay)": "pallof",
+    "Bird-dog": "birddog",
+    "Farmer Carry (xách tạ đi bộ)": "farmer",
+    "Suitcase Carry (xách 1 bên)": "suitcase",
+    "Nhón gót lệch tâm (Calf Raise)": "calf",
+    "Face Pull": "facepull",
+    "Xoay ngoài vai với dây (External Rotation)": "ext_rot"
+  };
+  const IMG = (id, k) => `/img/hinh-the/ex/${id}-${k}.webp?v=1`;
+  function photo(name) {
+    const id = PHOTO[name]; if (!id) return figure(name);
+    return `<div class="techph" role="img" aria-label="Ảnh động bài ${name.replace(/"/g, "")}: tư thế đầu và cuối"><img src="${IMG(id, "a")}" alt="" decoding="async"><img class="b" src="${IMG(id, "b")}" alt="" decoding="async"><span class="tag a">Bắt đầu</span><span class="tag b">Kết thúc</span></div>`;
+  }
+  const thumb = (name) => (PHOTO[name] ? `<img class="techthumb" src="${IMG(PHOTO[name], "b")}" alt="" loading="lazy" decoding="async">` : "");
+
   /* ---------- hoạt hoạ ---------- */
   const live = new Set();
   let raf = 0;
@@ -160,5 +202,5 @@
     if (live.size && !raf) raf = requestAnimationFrame(tick);
   }
 
-  window.PD_TECH = { figure, start, POSE, T, has: (n) => !!T[n] };
+  window.PD_TECH = { figure, photo, thumb, start, POSE, PHOTO, T, has: (n) => !!T[n] };
 })();
