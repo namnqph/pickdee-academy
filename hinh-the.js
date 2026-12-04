@@ -954,7 +954,7 @@
 
   /* =============== Tư thế: camera hẹn giờ + phân tích =============== */
   let poseMod = null;
-  const loadPose = () => (poseMod ||= import("/hinh-the-pose.js?v=20261204-1"));
+  const loadPose = () => (poseMod ||= import("/hinh-the-pose.js?v=20261204-2"));
   const Cam = {
     stream: null, facing: "environment",
     async start(video) {
@@ -976,7 +976,7 @@
   async function poseCamera(k) {
     const m = PMODES.find((x) => x.k === k);
     loadPose().then((p) => p.preload()).catch(() => {});
-    const body = Sheet.open(m.t, `<div class="pose-shot" id="camBox"><video playsinline muted></video><svg class="ghost" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="50" y1="3" x2="50" y2="97" stroke="rgba(255,201,52,.85)" stroke-width=".5" stroke-dasharray="2 2"/></svg><div class="count" id="cnt"></div></div>
+    const body = Sheet.open(m.t, `<div class="pose-shot" id="camBox"><video playsinline muted></video><svg class="camguide" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="50" y1="3" x2="50" y2="97" stroke="rgba(255,201,52,.85)" stroke-width=".5" stroke-dasharray="2 2"/></svg><div class="count" id="cnt"></div></div>
       <p class="hint">Đứng/ngồi <b>nghiêng 90°</b>, toàn thân trong khung, đường vàng đi qua mắt cá chân${m.mode === "sit" ? " (ngồi: qua hông)" : ""}.</p>
       <div class="btns mt12"><button class="btn sec" data-act="camFlip">Đổi camera</button><button class="btn" data-act="camShoot:${k}">Chụp sau 10 giây</button></div>`);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { body.innerHTML = `<div class="warn y">${ICON.info}<div>Trình duyệt không mở được camera. Hãy chụp bằng app Camera rồi "Chọn ảnh".</div></div><button class="btn" data-act="poseFile:${k}">Chọn ảnh</button>`; return; }
