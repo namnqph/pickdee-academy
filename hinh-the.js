@@ -424,6 +424,8 @@
     if (!S.sync.token) { const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"; S.sync.token = [...crypto.getRandomValues(new Uint8Array(24))].map((x) => A[x % A.length]).join(""); save(); }
     return S.sync.token;
   }
+  // nút "Cập nhật từ đồng hồ": chạy Phím tắt, mã đồng bộ truyền thẳng vào Phím tắt → người dùng không phải chép/dán mã
+  const scRun = () => `shortcuts://run-shortcut?name=${encodeURIComponent(SC_NAME)}&input=text&text=${syncToken()}`;
   async function pullSync(force) {
     if (!syncOn() || !S.sync.token) return false;
     if (!force && Date.now() - (S.sync.pulled || 0) < 10 * 60e3) return false;
@@ -438,6 +440,12 @@
         newest = Math.max(newest, Date.parse(x.updated_at) || 0);
         // cân từ cân thông minh/Sức khoẻ: chỉ thêm ngày chưa tự ghi tay
         if (v.w && !S.weights.some((w) => w.d === x.day)) { S.weights.push({ d: x.day, kg: v.w, src: "dev" }); changed = true; }
+        // đồng hồ ghi có tập (≥20 phút tập hoặc ≥350 kcal vận động) vào ngày có lịch → tự đánh dấu buổi đã tập
+        try {
+          const sd = buildPlan().sess[new Date(x.day + "T12:00:00").getDay()];
+          const L = S.log[x.day];
+          if (sd && sd.kind !== "rest" && !(L && (L.done || L.undone)) && ((v.e || 0) >= 20 || (v.a || 0) >= 350)) { const N = (S.log[x.day] ||= { sets: {} }); N.done = true; N.auto = true; changed = true; }
+        } catch (_) {}
       });
       if (changed) { S.weights.sort((a, b) => a.d.localeCompare(b.d)); const lw = S.weights.at(-1); if (lw && lw.src === "dev") S.profile.weight = String(lw.kg); }
       if (newest) S.sync.last = newest;
@@ -682,6 +690,10 @@
     h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, c.kcal, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
       <div><span>Mục tiêu</span><b>${n0(c.kcal)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
       <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span></p>` : ""}</div>`;
+    if (syncOn()) {
+      if (!S.sync.last) h += `<button class="row card" style="width:100%" data-act="syncOpen"><span class="t"><b>⌚ Kết nối đồng hồ — làm 1 lần</b><small>Để app tự lấy calo, bước chân, cân nặng mỗi ngày</small></span>${ICON.chev}</button>`;
+      else if (Date.now() - S.sync.last > 2 * 3600e3) h += `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scRun()}">⌚ Cập nhật số từ đồng hồ</a><p class="hint" style="text-align:center">Bấm 1 lần — xong quay lại đây, số tự hiện.</p>`;
+    }
     h += `<div class="list">${coachMessages().map((m) => `<div class="coach"><span class="av" style="background:var(--fill)">${m.av}</span><div><p>${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.act[1] === "wizard" ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`;
     const s = buildPlan().sess[new Date().getDay()];
     h += `<div class="sect">Buổi tập hôm nay</div><div class="list"><button class="row" data-act="session:${new Date().getDay()}"><span class="daybox today"><small>${WD[new Date().getDay()]}</small><b>${new Date().getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}</b><small>${s.kind === "rest" ? "Đi bộ + giãn cơ" : `${s.items.length} phần · ${kcalLabel(today, s)}`}${S.log[today] && S.log[today].done ? " · ✓ đã xong" : ""}</small></span>${ICON.chev}</button></div>`;
@@ -1073,14 +1085,14 @@
       const step1 = { apple: "Apple Watch tự ghi vào app Sức khoẻ — không cần làm gì thêm.", garmin: "Mở app <b>Garmin Connect</b> → <b>Thêm</b> (≡) → <b>Cài đặt</b> → <b>Ứng dụng kết nối</b> → <b>Apple Sức khoẻ</b> → bật Calo hoạt động, Bước, Cân nặng.", other: "Mở app của đồng hồ (Huawei Sức khoẻ, Mi Fitness, Zepp, Amazfit…) → bật <b>đồng bộ sang Apple Sức khoẻ</b>. (Đồng hồ Samsung chưa hỗ trợ Apple Sức khoẻ — hãy nhập tay sau buổi tập.)" }[sy.device];
       h += `<div class="card"><h3>Cài 1 lần — 3 bước</h3>
         <p class="small mt8"><b>1.</b> ${step1}</p>
-        <p class="small mt12"><b>2.</b> Cài Phím tắt “${SC_NAME}”. Khi cài, iPhone hỏi <b>Mã đồng bộ</b> → dán mã này:</p>
-        <div class="field mt8" style="border-radius:12px;background:var(--fill,rgba(120,120,128,.08))"><code style="font-size:15px;letter-spacing:.03em;user-select:all">${esc(tk)}</code><button class="btn sec small" data-act="syncCopy">Chép</button></div>
-        ${SC_LINK ? `<a class="btn mt8" href="${SC_LINK}" target="_blank" rel="noopener">Cài Phím tắt ${SC_NAME}</a>` : `<p class="hint mt8">Phím tắt đang được chuẩn bị — có sẽ hiện nút cài ở đây.</p>`}
-        <p class="hint mt8">Lần chạy đầu, bấm “Cho phép” để Phím tắt đọc Sức khoẻ.</p>
-        <p class="small mt12"><b>3.</b> Cho chạy tự động mỗi tối: app <b>Phím tắt</b> → <b>Tự động hoá</b> → <b>+</b> → <b>Thời gian trong ngày</b> → 22:00, Hằng ngày → <b>Chạy ngay</b> → chọn “${SC_NAME}”.</p></div>`;
+        <p class="small mt12"><b>2.</b> Bấm cài Phím tắt “${SC_NAME}” → <b>Thêm phím tắt</b>.</p>
+        ${SC_LINK ? `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${SC_LINK}" target="_blank" rel="noopener">Cài Phím tắt ${SC_NAME}</a>` : `<p class="hint mt8">Phím tắt đang được chuẩn bị — có sẽ hiện nút cài ở đây.</p>`}
+        <p class="small mt12"><b>3.</b> Bấm nút dưới. Lần đầu iPhone hỏi quyền → bấm <b>Cho phép</b> (đọc Sức khoẻ, gửi PickDee). Xong quay lại app.</p>
+        <a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scRun()}">⌚ Lấy số từ đồng hồ</a>
+        <p class="hint mt8">Từ đó mỗi ngày chỉ cần bấm nút “Cập nhật số từ đồng hồ” ở trang Hôm nay. Buổi tập đồng hồ ghi được sẽ tự đánh dấu đã tập.</p></div>`;
       const days = Object.keys(S.dev).sort().reverse().slice(0, 7);
       h += `<div class="card"><h3>Dữ liệu đã nhận</h3><p class="hint">${sy.last ? "Lần cuối: " + new Date(sy.last).toLocaleString("vi-VN") : "Chưa nhận lần nào"}</p>${days.length ? `<table class="tbl mt8"><tr><th>Ngày</th><th>Vận động</th><th>Bước</th><th>Cân</th></tr>${days.map((d) => { const v = S.dev[d]; return `<tr><td>${fmtDM(d)}</td><td>${v.a != null ? n0(v.a) : "–"}</td><td>${v.s != null ? n0(v.s) : "–"}</td><td>${v.w != null ? n1(v.w) : "–"}</td></tr>`; }).join("")}</table>` : ""}
-        <div class="btns mt12"><a class="btn sec" style="text-decoration:none" href="shortcuts://run-shortcut?name=${encodeURIComponent(SC_NAME)}">Đồng bộ ngay</a><button class="btn sec" data-act="syncPull">Tải lại số</button></div>
+        <div class="btns mt12"><a class="btn sec" style="text-decoration:none" href="${scRun()}">Đồng bộ ngay</a><button class="btn sec" data-act="syncPull">Tải lại số</button></div>
         <p class="hint mt8">Chỉ gửi vài con số mỗi ngày (calo, bước, cân, phút tập) kèm mã ngẫu nhiên — không tên, không số điện thoại. Tự xoá sau 120 ngày.</p></div>`;
     }
     Sheet.open("Đồng hồ thông minh", h);
@@ -1432,7 +1444,7 @@
         save(); render(); sessionSheet(+a2); toast("Đã lưu số đồng hồ · tính " + n0(net) + " kcal");
       },
       delWatch: () => { if (S.log[a1]) delete S.log[a1].watch; save(); render(); sessionSheet(+a2); toast("Đã xoá số đồng hồ"); },
-      doneSession: () => { const L = (S.log[a1] ||= { sets: {} }); L.done = !L.done; save(); Sheet.close(); render(); toast(L.done ? "Tuyệt vời! Đã ghi buổi tập" : "Đã bỏ đánh dấu"); },
+      doneSession: () => { const L = (S.log[a1] ||= { sets: {} }); L.done = !L.done; if (!L.done) L.undone = true; save(); Sheet.close(); render(); toast(L.done ? "Tuyệt vời! Đã ghi buổi tập" : "Đã bỏ đánh dấu"); },
       weigh: () => weighSheet(),
       saveWeight: () => { const v = num($("#wIn").value); const wa = num($("#waIn").value); if (!v || v < 30 || v > 250) { toast("Cân nặng không hợp lệ"); return; } logWeight(v); if (wa) { S.profile.waist = wa; save(); } Sheet.close(); render(); toast("Đã ghi " + n1(v) + " kg"); },
       water: () => { const k = foodDay === dk() || tab === "today" ? dk() : foodDay; S.water[k] = Math.max(0, (S.water[k] || 0) + +a1); save(); render(); if (+a1 > 0) toast("+" + a1 + " ml nước"); },
