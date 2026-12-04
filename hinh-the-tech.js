@@ -170,7 +170,8 @@
   }
   const thumb = (name) => (PHOTO[name] ? `<img class="techthumb" src="${IMG(PHOTO[name], "b")}" alt="" loading="lazy" decoding="async">` : "");
   /* ảnh bài sửa tư thế: khoá = id trong HT_DATA.PT.FIX (có bài dùng lại ảnh bài tạ) */
-  const FIXPH = { chin_tuck: "chin_tuck", dead_bug: "deadbug", glute_bridge: "glute_bridge", side_plank: "side_plank", rdl: "rdl", face_pull: "facepull" };
+  const FIXPH = { chin_tuck: "chin_tuck", dead_bug: "deadbug", glute_bridge: "glute_bridge", side_plank: "side_plank", rdl: "rdl", face_pull: "facepull", calf: "calf_wall" };
+  "neck_stretch wall_angel doorway_stretch band_pull thoracic_ext ppt hip_flexor knee_chest cat_cow hamstring march wall_stand tke seated_ext".split(" ").forEach((k) => (FIXPH[k] = k));
   function fixId(f) {
     if (f.id) return f.id;
     const FIX = (window.HT_DATA && window.HT_DATA.PT && window.HT_DATA.PT.FIX) || {}, n = String(f.name || "").toLowerCase();
