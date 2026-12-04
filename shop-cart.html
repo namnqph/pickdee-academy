@@ -1657,10 +1657,18 @@
         cart
       );
 
-    // Khớp shop-checkout.html: có vợt → freeship (chuyển khoản trước); chỉ có giày → ship cố định 35.000đ
+    // Khớp shop-checkout.html + DB shop_order_has_paddle: tên sản phẩm hoặc biến thể
+    // BẮT ĐẦU bằng "vợt"/"paddle" → có vợt → freeship (chuyển khoản trước).
+    // KHÔNG dùng itemRequiresGiftShirtSize: hàm đó loại tên chứa "ball"/"áo"/"túi"…
+    // nên combo vợt (biến thể "Áo size M", tên có "Pickleball") bị coi là không có vợt
+    // → giỏ hàng thu ship trong khi trang thanh toán freeship (lệch tiền khách đọc).
     const cartHasPaddleItem =
       cart.some(function (item) {
-        return itemRequiresGiftShirtSize(item);
+        return [item.product_name, item.variant_name].some(function (n) {
+          return /^\s*(vợt|vot|paddle)/.test(
+            String(n || "").normalize("NFC").toLocaleLowerCase("vi-VN")
+          );
+        });
       });
     const cartHasShoeItem =
       cart.some(function (item) {
