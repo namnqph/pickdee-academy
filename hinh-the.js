@@ -1039,10 +1039,10 @@
     h += `<div class="card"><h3>Ngày này bạn muốn</h3><p class="hint">Bận, mệt hay muốn tập thêm — đổi riêng ngày ${fmtDM(key)}, lịch các tuần khác giữ nguyên</p><div class="chips mt8">${KOPT.map((o) => `<button class="chip ${s.kind === o[0] ? "on" : ""}" data-act="setDay:${d}:${o[0]}">${o[1]}</button>`).join("")}</div>${s.changed ? `<button class="btn sec small mt8" data-act="clearOv:${d}">Về lịch gốc (${kindName(s.baseKind)})</button>` : ""}<button class="btn sec small mt8" data-act="fixDay:${d}:${s.kind}">Giữ “${kindName(s.kind)}” cho mọi ${WD[d]}</button></div>`;
     if (s.kind === "strength") {
       h += `<div class="sect mt0">Khởi động 8–10'</div><div class="list"><div class="ex">${warmup().map((w) => `<p class="rx">• ${esc(w)}</p>`).join("")}</div></div><div class="sect">Bài chính</div><div class="list">`;
-      s.items.forEach((it) => {
+      s.items.forEach((it, i) => {
         const lg = L.sets[it.name] || {};
         const sg = suggestion(it, key);
-        h += `<div class="ex"><h4>${esc(it.name)}</h4><p class="rx">${it.sets} hiệp × ${it.reps[0]}–${it.reps[1]}${it.unit ? " " + it.unit : " lần"}${it.per ? " " + it.per : ""} · ${it.note} · nghỉ ${it.rest}</p><p class="cue">${esc(it.cue)}</p>${sg ? `<p class="sugg">${sg}</p>` : ""}
+        h += `<div class="ex"><h4>${esc(it.name)}</h4><p class="rx">${it.sets} hiệp × ${it.reps[0]}–${it.reps[1]}${it.unit ? " " + it.unit : " lần"}${it.per ? " " + it.per : ""} · ${it.note} · nghỉ ${it.rest}</p><p class="cue">${esc(it.cue)}</p>${window.PD_TECH && PD_TECH.has(it.name) ? `<button class="btn sec small mt8 techbtn" data-act="tech:${d}:${i}">▶ Cách tập đúng</button>` : ""}${sg ? `<p class="sugg">${sg}</p>` : ""}
           <div class="logrow"><input inputmode="decimal" placeholder="kg" aria-label="Mức tạ" value="${esc(lg.kg || "")}" data-log="${esc(key)}|${esc(it.name)}|kg"><span class="muted">×</span><input inputmode="numeric" placeholder="lần" aria-label="Số lần hiệp cuối" value="${esc(lg.reps || "")}" data-log="${esc(key)}|${esc(it.name)}|reps"><span class="small muted">hiệp cuối</span></div></div>`;
       });
       h += `</div>`;
@@ -1069,6 +1069,23 @@
     }
     h += `<button class="btn mt12" data-act="doneSession:${key}">${L.done ? "✓ Đã hoàn thành — bỏ đánh dấu" : "Hoàn thành buổi tập"}</button>`;
     Sheet.open(s.title, h);
+  }
+
+  // Kỹ thuật từng bài: hình động + cách làm bằng lời thường (dữ liệu ở hinh-the-tech.js)
+  function techSheet(d, i) {
+    const it = buildPlan().sess[d].items[i]; if (!it || !window.PD_TECH) return;
+    const t = PD_TECH.T[it.name]; if (!t) return;
+    const li = (a) => a.map((x) => `<li>${esc(x)}</li>`).join("");
+    let h = `<div class="techwrap">${PD_TECH.figure(it.name)}<p class="hint" style="text-align:center;margin:0">Hình động — chậm ở đoạn khó. Vòng đỏ: chỗ cần để ý.</p></div>`;
+    h += `<div class="card"><p class="mt0"><b>${esc(t.goal)}</b></p><p class="small mt8">Hôm nay: <b>${it.sets} hiệp × ${it.reps[0]}–${it.reps[1]}${it.unit ? " " + it.unit : " lần"}${it.per ? " " + it.per : ""}</b> · nghỉ ${it.rest}</p></div>`;
+    h += `<div class="card"><h3>Chuẩn bị</h3><ul class="techl">${li(t.setup)}</ul><h3 class="mt12">Thực hiện</h3><ol class="techl">${li(t.steps)}</ol></div>`;
+    h += `<div class="card"><p class="small mt0">🌬️ <b>Thở:</b> ${esc(t.breath)}</p><p class="small mt8">💪 <b>Phải thấy làm việc:</b> ${esc(t.feel)}</p></div>`;
+    h += `<div class="card"><h3>Lỗi hay mắc</h3><div class="list mt8">${t.err.map((e) => `<div class="ex"><p class="small mt0">❌ ${esc(e[0])}</p><p class="small mt0" style="color:var(--green,#1a9d55)">✓ ${esc(e[1])}</p></div>`).join("")}</div></div>`;
+    h += `<div class="card"><p class="small mt0">⬇️ <b>Dễ hơn:</b> ${esc(t.easy)}</p><p class="small mt8">⬆️ <b>Khó hơn:</b> ${esc(t.hard)}</p></div>`;
+    h += `<div class="warn y">${ICON.info}<div><b>Dừng ngay nếu:</b> ${esc(t.stop)}</div></div>`;
+    h += `<div class="btns mt12"><a class="btn sec" style="text-decoration:none" href="https://www.youtube.com/results?search_query=${encodeURIComponent(it.name.replace(/\s*\(.*\)/, "") + " hướng dẫn kỹ thuật")}" target="_blank" rel="noopener">Xem video mẫu</a><button class="btn" data-act="session:${d}">‹ Về buổi tập</button></div>`;
+    const body = Sheet.open(it.name, h);
+    PD_TECH.start(body);
   }
 
   function syncSheet() {
@@ -1420,6 +1437,7 @@
       sport: () => { const s = new Set(S.train.sports); s.has(a1) ? s.delete(a1) : s.add(a1); S.train.sports = ["strength", "cardio", "pickleball"].filter((x) => s.has(x)); S.train.week = null; save(); const b = Sheet.body(); const st = b.scrollTop; b.innerHTML = wizHTML(); b.scrollTop = st; },
       tab: () => { tab = a1; history.replaceState(null, "", "#" + tab); render(); scrollTo(0, 0); },
       session: () => sessionSheet(+a1),
+      tech: () => techSheet(+a1, +a2),
       setDay: () => { const k = dk(dateOfDay(+a1)); S.dayOv ||= {}; if (baseWeek()[+a1] === a2) delete S.dayOv[k]; else S.dayOv[k] = a2; save(); render(); sessionSheet(+a1); toast(a2 === "rest" ? "Đã đổi ngày này thành nghỉ" : "Đã đổi sang " + kindName(a2)); },
       clearOv: () => { delete S.dayOv[dk(dateOfDay(+a1))]; save(); render(); sessionSheet(+a1); toast("Đã về lịch gốc"); },
       fixDay: () => { const w = baseWeek(); w[+a1] = a2; S.train.week = w; delete S.dayOv[dk(dateOfDay(+a1))]; S.train.days = w.filter((k) => k !== "rest").length; save(); render(); sessionSheet(+a1); toast(`Mọi ${WD[+a1]}: ${kindName(a2)}`); },
