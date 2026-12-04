@@ -261,56 +261,80 @@
     { id: "feet", q: "Hai bàn chân đặt phẳng sàn, gối khoảng 90°?", fix: "Chỉnh ghế để đùi song song sàn; chân không chạm sàn thì kê một cái hộp/bục để chân.", area: "Ghế – chân" },
     { id: "back", q: "Lưng tựa được vào ghế, có đỡ thắt lưng?", fix: "Ngồi lùi sát lưng ghế; ghế không có đỡ thắt lưng thì kê một gối nhỏ/khăn cuộn sau eo.", area: "Tựa lưng" }
   ];
-  /* Bản đồ mất cân bằng cơ theo từng lỗi (Kendall/Janda): [vùng, cơ, nó đang làm gì]
-     short = co ngắn – căng (cần giãn, thả lỏng) · long = bị kéo dài – yếu/ức chế (cần kích hoạt, làm khoẻ) */
+  /* Bản đồ mất cân bằng cơ — viết cho NGƯỜI THƯỜNG đọc. Mỗi cơ: [vùng, tên dễ hiểu + chỗ nằm, tên chuyên môn, nó đang làm gì]
+     short = cơ bị co rút (căng, ngắn lại) → cần kéo giãn · long = cơ bị kéo dài ra, yếu, lười → cần tập khoẻ
+     story = kể chuyện gì đang xảy ra bằng lời thường */
+  const NECK_DEEP = ["Cổ", "Cơ sâu phía trước cổ", "cơ gập cổ sâu", "bị lười, yếu nên không giữ được cằm thu về"];
+  const MID_BACK = ["Lưng trên", "Cơ giữa hai bả vai", "cơ thang giữa – dưới, cơ trám", "bị kéo căng ra và yếu dần, bả vai bị banh rộng ra hai bên"];
+  const UP_ERECT = ["Lưng trên", "Cơ dọc hai bên sống lưng trên", "cơ dựng sống đoạn ngực", "bị kéo dài ra nên lưng trên gồ tròn"];
+  const HIP_FRONT = ["Trước hông", "Cơ trước hông (ở nếp gấp giữa bụng và đùi)", "cơ thắt lưng chậu – iliopsoas"];
+  const LOW_BACK = ["Lưng dưới", "Cơ lưng dưới (hai bên cột sống, ngang eo)", "cơ dựng sống thắt lưng, cơ vuông thắt lưng"];
+  const CORE = ["Bụng", "Cơ bụng lớp sâu (ôm quanh bụng như chiếc đai)", "cơ ngang bụng, cơ bụng dưới"];
+  const GLUTE = ["Mông", "Cơ mông", "cơ mông lớn, mông nhỡ"];
+  const HAM = ["Đùi sau", "Cơ đùi sau", "nhóm cơ đùi sau – hamstring"];
+  const CALF = ["Bắp chân", "Cơ bắp chân", "cơ bụng chân, cơ dép"];
+  const CHEST = ["Ngực", "Cơ ngực", "cơ ngực lớn, ngực bé", "bị co rút, kéo vai cuộn vào trong"];
+  const ABS_UP = ["Bụng", "Cơ bụng phần trên", "cơ bụng thẳng phần trên"];
   const MB = {
     forward_head: {
-      short: [["Cổ – gáy", "Cơ dưới chẩm", "co ngắn để ngửa đầu cho mắt nhìn thẳng khi đầu đã đưa ra trước"], ["Cổ – gáy", "Cơ ức đòn chũm", "co ngắn, kéo đầu ra trước đường vai"], ["Vai", "Cơ thang trên – cơ nâng vai", "gồng liên tục để gánh sức nặng đầu, dễ thành điểm đau"], ["Cổ – gáy", "Cơ bậc thang", "co ngắn ở hai bên cổ trước"]],
-      long: [["Cổ – gáy", "Cơ gập cổ sâu (dài cổ, dài đầu)", "bị kéo dài, yếu nên không giữ được cằm thu về"], ["Lưng trên", "Cơ thang giữa – dưới", "yếu, không kéo bả vai xuống – vào để đỡ cổ"]]
+      story: "Đầu của bạn đang chồm ra phía trước vai. Đầu người nặng khoảng 5 kg — cứ chồm ra trước vài phân là cổ và vai phải gồng gánh nặng gấp 2–3 lần, nên rất hay mỏi cổ, cứng gáy.",
+      short: [["Gáy", "Cơ sau gáy (sát chân tóc)", "cơ dưới chẩm", "bị co rút vì phải ngửa đầu lên cho mắt vẫn nhìn thẳng"], ["Cổ", "Cơ hai bên cổ phía trước", "cơ ức đòn chũm, cơ bậc thang", "bị co ngắn, kéo đầu chồm ra trước"], ["Vai", "Cơ trên vai (chỗ hay mỏi, hay phải bóp)", "cơ thang trên, cơ nâng vai", "phải gồng cả ngày để đỡ đầu nên cứng và hay đau"]],
+      long: [NECK_DEEP, MID_BACK]
     },
     round_shoulder: {
-      short: [["Ngực – vai", "Cơ ngực lớn", "co ngắn, kéo vai cuộn ra trước và xoay cánh tay vào trong"], ["Ngực – vai", "Cơ ngực bé", "co ngắn, kéo bả vai nghiêng ra trước"], ["Lưng – sườn", "Cơ lưng xô", "co ngắn, kéo cánh tay xoay trong, vai tụt"], ["Bụng", "Cơ bụng thẳng phần trên", "kéo lồng ngực xuống, giữ lưng trên ở thế gù"]],
-      long: [["Lưng trên", "Cơ thang giữa – dưới", "bị kéo dài khi bả vai tách xa cột sống"], ["Lưng trên", "Cơ trám", "bị kéo dài, không giữ bả vai sát vào"], ["Lưng trên", "Cơ dựng sống đoạn ngực", "bị kéo dài, lưng trên gồ ra sau"], ["Vai", "Cơ xoay ngoài vai (dưới gai, tròn bé)", "yếu, không kéo cánh tay xoay ra ngoài"]]
+      story: "Vai bạn đang cuộn về phía trước và lưng trên cong tròn (gù). Phía trước ngực bị co rút kéo vai vào, còn phía sau lưng bị kéo căng ra và yếu dần.",
+      short: [CHEST, ["Nách – sườn", "Cơ dưới nách (hai bên sườn lưng)", "cơ lưng xô", "bị co ngắn, kéo vai xuống và xoay tay vào trong"], [...ABS_UP, "kéo ngực trũng xuống, giữ lưng ở thế gù"]],
+      long: [MID_BACK, UP_ERECT, ["Vai", "Cơ phía sau vai", "cơ xoay ngoài vai", "yếu nên cánh tay cứ bị xoay vào trong"]]
     },
     lordosis: {
-      short: [["Hông", "Cơ thắt lưng chậu (iliopsoas)", "co ngắn, kéo xương chậu nghiêng ra trước"], ["Đùi trước", "Cơ thẳng đùi", "co ngắn, cùng kéo chậu nghiêng trước"], ["Thắt lưng", "Cơ dựng sống thắt lưng – cơ vuông thắt lưng", "co ngắn, kéo lưng dưới cong võng vào"]],
-      long: [["Bụng", "Cơ ngang bụng – cơ bụng thẳng phần dưới", "bị kéo dài, bụng đẩy ra trước, không giữ được chậu"], ["Mông", "Cơ mông lớn", "bị kéo dài và ức chế, ít tham gia khi đứng – đi"], ["Đùi sau", "Cơ đùi sau", "bị kéo dài khi chậu nghiêng trước"]]
+      story: "Xương chậu (phần hông) của bạn đang nghiêng đổ về phía trước — giống một chậu nước bị nghiêng làm nước đổ ra phía trước. Vì vậy lưng dưới cong võng vào nhiều, mông chổng ra sau, bụng bị đẩy ra trước.",
+      short: [[...HIP_FRONT, "bị co rút (rất hay gặp ở người ngồi nhiều), kéo chậu đổ ra trước"], ["Đùi trước", "Cơ đùi trước", "cơ thẳng đùi", "bị co ngắn, cùng kéo chậu đổ ra trước"], [...LOW_BACK, "bị co rút, kéo lưng dưới cong võng vào — hay mỏi lưng khi đứng lâu"]],
+      long: [[...CORE, "bị lười, yếu nên bụng bị đẩy ra trước, không giữ được chậu"], [...GLUTE, "bị “ngủ quên”, gần như không làm việc khi đứng và đi"], [...HAM, "bị kéo căng dài ra và yếu đi"]]
     },
     hip_back: {
-      short: [["Hông", "Cơ thắt lưng chậu (iliopsoas)", "co ngắn, kéo chậu nghiêng trước, hông lùi sau"], ["Thắt lưng", "Cơ dựng sống thắt lưng – cơ vuông thắt lưng", "co ngắn, kéo lưng dưới cong vào"]],
-      long: [["Bụng", "Cơ ngang bụng – cơ bụng thẳng phần dưới", "bị kéo dài, không giữ được chậu"], ["Mông", "Cơ mông lớn", "bị kéo dài, yếu"]]
+      story: "Hông của bạn hơi lùi ra sau, kéo lưng dưới cong vào nhiều hơn bình thường.",
+      short: [[...HIP_FRONT, "bị co rút, kéo chậu đổ ra trước"], [...LOW_BACK, "bị co rút, kéo lưng dưới cong vào"]],
+      long: [[...CORE, "yếu, không giữ được chậu"], [...GLUTE, "yếu, ít làm việc"]]
     },
     hip_forward: {
-      short: [["Đùi sau", "Cơ đùi sau", "co ngắn, kéo chậu nghiêng ra sau"], ["Bụng", "Cơ bụng thẳng phần trên – cơ chéo trong", "co ngắn, kéo lồng ngực xuống và ra sau"]],
-      long: [["Hông", "Cơ thắt lưng chậu (iliopsoas)", "bị kéo dài khi hông đẩy ra trước đường dọi"], ["Bụng", "Cơ chéo ngoài bụng", "bị kéo dài, không giữ thân trên thẳng trên chậu"], ["Lưng trên", "Cơ dựng sống đoạn ngực", "bị kéo dài, lưng trên gù dài"], ["Mông", "Cơ mông lớn", "yếu, để hông trôi ra trước thay vì duỗi hông giữ chậu"], ["Mông", "Cơ mông nhỡ", "yếu, không giữ chậu vững khi đứng"]]
+      story: "Hông của bạn đang đẩy ra phía trước, còn ngực và vai lại ngả ra sau — kiểu đứng “xõng hông”, dựa cả người vào khớp hông thay vì dùng cơ. Đứng vậy thấy đỡ mỏi nên rất dễ thành thói quen.",
+      short: [[...HAM, "bị co rút, kéo mông cụp xuống"], [...ABS_UP, "bị co ngắn, kéo ngực xẹp xuống và ngả ra sau"]],
+      long: [[...HIP_FRONT, "bị kéo căng vì hông cứ đẩy ra trước"], ["Bụng", "Cơ bụng hai bên eo", "cơ chéo bụng ngoài", "yếu nên không giữ được thân trên thẳng"], UP_ERECT, [...GLUTE, "yếu nên để hông trôi ra trước"]]
     },
     flat_back: {
-      short: [["Đùi sau", "Cơ đùi sau", "co ngắn, kéo chậu nghiêng sau, xoá đường cong lưng dưới"], ["Bụng", "Cơ bụng thẳng", "co ngắn, giữ chậu ở thế nghiêng sau"]],
-      long: [["Hông", "Cơ thắt lưng chậu (iliopsoas)", "bị kéo dài, yếu"], ["Thắt lưng", "Cơ dựng sống thắt lưng", "bị kéo dài, mất đường cong sinh lý"]]
+      story: "Lưng dưới của bạn gần như thẳng đuột, mất độ cong tự nhiên. Độ cong này như chiếc lò xo giúp giảm sốc khi đi, chạy, nhảy — mất nó thì lưng chịu lực kém hơn.",
+      short: [[...HAM, "bị co rút, kéo mông cụp xuống làm lưng dưới thẳng đuột"], ["Bụng", "Cơ bụng", "cơ bụng thẳng", "bị co ngắn, giữ hông ở thế cụp"]],
+      long: [[...HIP_FRONT, "yếu, không kéo lại được độ cong lưng"], [...LOW_BACK, "bị kéo dài ra, lưng dưới mất độ cong"]]
     },
     knee_hyper: {
-      short: [["Đùi trước", "Cơ tứ đầu đùi", "gồng đẩy gối ra sau, khoá gối"], ["Bắp chân", "Cơ bắp chân – cơ dép", "co ngắn, kéo cẳng chân ra sau"]],
-      long: [["Đùi sau", "Cơ đùi sau (đoạn gần gối) – cơ khoeo", "bị kéo dài, không giữ gối hơi mềm"], ["Mông", "Cơ mông lớn", "yếu, để khớp gối gánh thay"]]
+      story: "Gối của bạn đang bị “khoá” — duỗi thẳng quá mức, ưỡn ra sau. Đứng kiểu này là dựa vào khớp và dây chằng thay vì dùng cơ, lâu ngày dễ đau gối.",
+      short: [["Đùi trước", "Cơ đùi trước", "cơ tứ đầu đùi", "gồng đẩy gối ưỡn ra sau"], [...CALF, "bị co ngắn, kéo cẳng chân ra sau"]],
+      long: [["Đùi sau", "Cơ đùi sau (đoạn sát sau gối)", "cơ đùi sau, cơ khoeo", "yếu nên không giữ được gối hơi chùng"], [...GLUTE, "yếu nên để khớp gối gánh thay"]]
     },
     knee_flex: {
-      short: [["Đùi sau", "Cơ đùi sau", "co ngắn, kéo gối gập"], ["Bắp chân", "Cơ bắp chân – cơ dép", "co ngắn"], ["Hông", "Cơ thắt lưng chậu (iliopsoas)", "co ngắn, kéo hông gập theo"]],
-      long: [["Đùi trước", "Cơ tứ đầu đùi (đầu rộng trong)", "yếu, không duỗi hết gối"], ["Mông", "Cơ mông lớn", "yếu, không duỗi hết hông"]]
+      story: "Gối của bạn hơi khuỵu khi đứng, không duỗi hết. Cơ đùi trước phải gồng liên tục nên nhanh mỏi đùi, đau quanh xương bánh chè.",
+      short: [[...HAM, "bị co ngắn, kéo gối gập"], [...CALF, "bị co ngắn"], [...HIP_FRONT, "bị co ngắn, kéo hông gập theo"]],
+      long: [["Đùi trước", "Cơ đùi trước phía trong (ngay trên gối)", "cơ rộng trong", "yếu nên không duỗi thẳng được gối"], [...GLUTE, "yếu nên không duỗi thẳng được hông"]]
     },
     lean_forward: {
-      short: [["Bắp chân", "Cơ bắp chân – cơ dép", "co ngắn, đẩy trọng tâm lên mũi chân"], ["Hông", "Cơ thắt lưng chậu (iliopsoas)", "co ngắn, kéo thân ra trước"]],
-      long: [["Mông", "Cơ mông lớn", "yếu, không kéo thân về thẳng"], ["Thắt lưng", "Cơ dựng sống thắt lưng", "gồng dài để giữ thân đổ trước"]]
+      story: "Cả người bạn đang hơi đổ về phía trước, dồn trọng lượng lên mũi chân. Bắp chân và lưng phải gồng liên tục để bạn không ngã tới.",
+      short: [[...CALF, "bị co ngắn, đẩy trọng lượng lên mũi chân"], [...HIP_FRONT, "bị co ngắn, kéo thân ra trước"]],
+      long: [[...GLUTE, "yếu nên không kéo thân về thẳng"], [...LOW_BACK, "phải gồng níu người lại cả ngày nên mỏi và yếu dần"]]
     },
     lean_back: {
-      short: [["Thắt lưng", "Cơ dựng sống thắt lưng – cơ vuông thắt lưng", "co ngắn, kéo thân ngả sau"], ["Bụng", "Cơ bụng thẳng phần trên", "co ngắn"]],
-      long: [["Bụng", "Cơ ngang bụng – cơ chéo bụng", "yếu, không giữ thân thẳng trên chậu"], ["Hông", "Cơ thắt lưng chậu (iliopsoas)", "bị kéo dài"]]
+      story: "Cả người bạn đang hơi ngả về phía sau, dồn trọng lượng xuống gót chân.",
+      short: [[...LOW_BACK, "bị co ngắn, kéo thân ngả ra sau"], [...ABS_UP, "bị co ngắn"]],
+      long: [[...CORE, "yếu, không giữ thân thẳng trên hông"], [...HIP_FRONT, "bị kéo dài ra"]]
     },
     sit_slouch: {
-      short: [["Ngực – vai", "Cơ ngực lớn", "co ngắn, kéo vai cuộn vào"], ["Ngực – vai", "Cơ ngực bé", "co ngắn, kéo bả vai nghiêng ra trước"], ["Bụng", "Cơ bụng thẳng phần trên", "co ngắn, gập lồng ngực xuống"], ["Đùi sau", "Cơ đùi sau", "co ngắn, kéo chậu nghiêng sau khi ngồi, lưng dưới tròn"], ["Hông", "Cơ thắt lưng chậu (iliopsoas)", "ngồi lâu nên co ngắn"]],
-      long: [["Lưng trên", "Cơ dựng sống đoạn ngực", "bị kéo dài, lưng trên tròn"], ["Thắt lưng", "Cơ dựng sống thắt lưng", "bị kéo dài, lưng dưới tròn khi ngồi"], ["Lưng trên", "Cơ thang giữa – dưới", "bị kéo dài, bả vai tách xa cột sống"], ["Lưng trên", "Cơ trám", "bị kéo dài, không giữ bả vai sát vào"], ["Cổ – gáy", "Cơ gập cổ sâu (dài cổ, dài đầu)", "yếu, đầu chúi theo"]]
+      story: "Khi ngồi, bạn đổ người về trước và lưng cong tròn như con tôm. Ngồi vậy nhiều giờ mỗi ngày thì phía trước người (ngực, bụng, hông) co rút lại, còn phía sau lưng bị kéo căng và yếu dần — lâu thành gù, đau cổ vai gáy.",
+      short: [CHEST, [...ABS_UP, "bị co ngắn, gập ngực xuống"], [...HAM, "kéo mông cụp xuống khi ngồi làm lưng dưới tròn"], [...HIP_FRONT, "ngồi lâu nên co rút lại"]],
+      long: [UP_ERECT, [...LOW_BACK, "bị kéo dài ra, lưng dưới tròn khi ngồi"], MID_BACK, NECK_DEEP]
     },
     sit_lean_back: {
-      short: [["Cổ – gáy", "Cơ dưới chẩm", "co ngắn để ngửa đầu nhìn màn hình khi thân ngả sau"], ["Cổ – gáy", "Cơ ức đòn chũm", "co ngắn, kéo đầu ra trước"], ["Đùi sau", "Cơ đùi sau", "kéo chậu nghiêng sau khi trượt mông ra mép ghế"]],
-      long: [["Bụng", "Cơ ngang bụng – cơ chéo bụng", "thả lỏng, không giữ thân"], ["Cổ – gáy", "Cơ gập cổ sâu (dài cổ, dài đầu)", "yếu, không giữ cằm thu về"], ["Thắt lưng", "Cơ dựng sống thắt lưng", "bị kéo dài, lưng dưới tròn"]]
+      story: "Bạn ngồi ngả ra sau, trượt mông ra mép ghế rồi lại chồm đầu về phía màn hình. Lưng dưới bị tròn, còn cổ phải gập để gánh đầu.",
+      short: [["Gáy", "Cơ sau gáy (sát chân tóc)", "cơ dưới chẩm", "bị co rút vì phải ngửa đầu nhìn màn hình"], ["Cổ", "Cơ hai bên cổ phía trước", "cơ ức đòn chũm", "bị co ngắn, kéo đầu chồm ra trước"], [...HAM, "kéo mông cụp xuống khi trượt ra mép ghế"]],
+      long: [[...CORE, "thả lỏng hoàn toàn, không giữ thân"], NECK_DEEP, [...LOW_BACK, "bị kéo dài, lưng dưới tròn"]]
     }
   };
   const PT = { FIX, ISSUE, DESK_Q, MB };

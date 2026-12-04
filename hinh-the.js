@@ -728,27 +728,31 @@
     const met = (k) => r.metrics.find((m) => m.key === k);
     const f = (m) => (m ? `${m.value > 0 && m.unit === "%" ? "+" : ""}${n1(m.value)}${m.unit}` : "");
     const has = (k) => iss.some((i) => i.key === k);
+    const g = (k) => { const m = met(k); return m ? `${Math.abs(Math.round(m.value))}${m.unit}` : "?"; };
+    // bằng chứng viết bằng lời thường: thấy gì + 1 con số so với người chuẩn
     const ev = {
-      forward_head: () => `Tai lệch ${f(met("ear"))} so với ${mode === "sit" ? "hông" : "đường dọi"}, góc đầu–vai ${f(met("head"))} (chuẩn ≤ ${mode === "sit" ? 16 : 14}°)`,
-      round_shoulder: () => met("upper") && met("upper").state !== "ok" ? `Lưng trên gồ ${f(met("upper"))} chiều dài thân so với gáy (chuẩn ≤ 19%)` : `Vai lệch ra trước ${f(met("shoulder"))} so với đường dọi`,
-      lordosis: () => `Mông nhô sau so với eo lưng ${f(met("lumbar"))} chiều dài thân (chuẩn khoảng 10–14%)`,
-      hip_back: () => `Hông lùi sau đường dọi ${f(met("hip"))}`,
-      hip_forward: () => met("sway") && met("sway").state !== "ok" ? `Lưng trên lùi sau mông ${f(met("sway"))}, hông ${f(met("hip"))} so với đường dọi` : `Hông lệch trước đường dọi ${f(met("hip"))}`,
-      flat_back: () => `Đường cong thắt lưng chỉ ${f(met("lumbar"))} (chuẩn khoảng 10–14%)`,
-      knee_hyper: () => "Gối nằm sau đường nối hông – mắt cá: gối đang khoá/duỗi quá",
-      knee_flex: () => `Gối lệch trước ${f(met("knee"))} so với đường dọi: gối đang khuỵu`,
-      lean_forward: () => `Tai, vai, hông cùng lệch ra trước (${f(met("ear"))}, ${f(met("shoulder"))}, ${f(met("hip"))})`,
-      lean_back: () => `Tai, vai, hông cùng lệch ra sau (${f(met("ear"))}, ${f(met("shoulder"))}, ${f(met("hip"))})`,
-      sit_slouch: () => `Thân ${f(met("trunk"))} so với phương thẳng đứng (chuẩn ≤ 8°), vai trước hông ${f(met("shoulder"))}`,
-      sit_lean_back: () => `Thân ngả sau ${f(met("trunk"))} trong khi đầu chúi ${f(met("head"))}`
+      forward_head: () => `Tai nằm lệch ra trước vai — cổ chồm ${g("head")}, người ${mode === "sit" ? "ngồi" : "đứng"} chuẩn dưới ${mode === "sit" ? 16 : 14}°`,
+      round_shoulder: () => met("upper") && met("upper").state !== "ok" ? `Lưng trên cong gồ ra sau nhiều hơn bình thường (đo được ${g("upper")}, người chuẩn dưới 19%)` : "Vai nằm lệch ra trước so với đường thẳng đứng từ tai xuống mắt cá",
+      lordosis: () => `Lưng dưới cong võng vào, mông nhô ra sau nhiều (đo được ${g("lumbar")}, người chuẩn khoảng 10–14%)`,
+      hip_back: () => "Hông lùi ra sau so với đường thẳng đứng từ tai xuống mắt cá",
+      hip_forward: () => met("sway") && met("sway").state !== "ok" ? "Hông đẩy ra trước, còn lưng trên lại ngả ra sau mông" : "Hông đẩy ra trước so với đường thẳng đứng từ tai xuống mắt cá",
+      flat_back: () => `Lưng dưới gần như thẳng, độ cong chỉ ${g("lumbar")} (người chuẩn khoảng 10–14%)`,
+      knee_hyper: () => "Gối ưỡn ra sau đường thẳng từ hông xuống mắt cá — gối đang bị khoá",
+      knee_flex: () => "Gối nằm lệch ra trước — gối đang hơi khuỵu",
+      lean_forward: () => "Tai, vai, hông cùng lệch ra trước so với mắt cá — cả người đổ tới",
+      lean_back: () => "Tai, vai, hông cùng lệch ra sau so với mắt cá — cả người ngả ra sau",
+      sit_slouch: () => `Thân người đổ về trước ${g("trunk")} (ngồi chuẩn dưới 8°), vai nằm trước hông`,
+      sit_lean_back: () => "Thân ngả ra sau nhưng đầu lại chồm về phía trước"
     };
     const nm = (arr) => (arr || []).map((x) => x[1]).join(", ");
     const findings = iss.map((i) => { const K = PT.ISSUE[i.key] || {}, M = PT.MB[i.key] || {}; return { area: K.area || "", finding: D.CORRECTIVE[i.key].name, evidence: ev[i.key] ? ev[i.key]() : "", severity: i.sev, tight: nm(M.short) || K.tight || "", weak: nm(M.long) || K.weak || "" }; });
     // bản đồ mất cân bằng cơ: gộp mọi lỗi, lỗi nặng trước; 1 cơ chỉ nằm 1 phía (theo lỗi nặng hơn)
     const muscles = { short: [], long: [] }, seenM = new Set();
-    iss.forEach((i) => { const M = PT.MB[i.key]; if (!M) return; ["short", "long"].forEach((side) => (M[side] || []).forEach(([region, muscle, effect]) => {
+    const stories = [];
+    iss.forEach((i) => { const M = PT.MB[i.key]; if (!M) return; if (M.story) stories.push(M.story); ["short", "long"].forEach((side) => (M[side] || []).forEach(([region, muscle, sci, effect]) => {
       if (seenM.has(muscle)) { const o = muscles[side].find((x) => x.muscle === muscle); if (o && !o.from.includes(D.CORRECTIVE[i.key].name)) o.from.push(D.CORRECTIVE[i.key].name); return; }
-      seenM.add(muscle); muscles[side].push({ region, muscle, effect, sev: i.sev, from: [D.CORRECTIVE[i.key].name] }); })); });
+      seenM.add(muscle); muscles[side].push({ region, muscle, sci, effect, sev: i.sev, from: [D.CORRECTIVE[i.key].name] }); })); });
+    muscles.story = stories;
     const st = (...ks) => { const s = ks.map((k) => met(k)).filter(Boolean).map((m) => m.state); return s.length ? s.reduce((a, b) => (SEVW[b] > SEVW[a] ? b : a), "ok") : "na"; };
     const note = (s, ok, bad) => (s === "na" ? "Chưa đo được từ ảnh này" : s === "ok" ? ok : bad);
     let areas;
@@ -756,18 +760,18 @@
       const lean = iss.find((i) => i.key.startsWith("lean_"));
       areas = [
         { area: "Đầu – cổ", status: st("ear", "head"), note: note(st("ear", "head"), "Tai nằm trên vai, cổ thẳng", ev.forward_head()) },
-        { area: "Vai", status: st("shoulder"), note: note(st("shoulder"), "Vai nằm trên đường dọi, không nhô trước", `Vai lệch ${f(met("shoulder"))}`) },
-        { area: "Lưng trên", status: st("upper"), note: note(st("upper"), `Độ cong bình thường (${f(met("upper"))})`, ev.round_shoulder()) },
-        { area: "Thắt lưng", status: has("flat_back") ? "mild" : st("lumbar"), note: has("flat_back") ? ev.flat_back() : note(st("lumbar"), `Đường cong vừa phải (${f(met("lumbar"))})`, ev.lordosis()) },
-        { area: "Chậu – hông", status: st("hip", "sway"), note: note(st("hip", "sway"), "Hông nằm trên đường dọi", has("hip_forward") ? ev.hip_forward() : `Hông lệch ${f(met("hip"))}`) },
+        { area: "Vai", status: st("shoulder"), note: note(st("shoulder"), "Vai thẳng, không cuộn ra trước", "Vai nằm lệch ra trước") },
+        { area: "Lưng trên", status: st("upper"), note: note(st("upper"), "Lưng trên cong vừa phải, bình thường", ev.round_shoulder()) },
+        { area: "Thắt lưng", status: has("flat_back") ? "mild" : st("lumbar"), note: has("flat_back") ? ev.flat_back() : note(st("lumbar"), "Lưng dưới cong vừa phải, bình thường", ev.lordosis()) },
+        { area: "Chậu – hông", status: st("hip", "sway"), note: note(st("hip", "sway"), "Hông thẳng hàng với vai và mắt cá", has("hip_forward") ? ev.hip_forward() : "Hông lệch khỏi đường thẳng") },
         { area: "Gối", status: has("knee_hyper") ? iss.find((i) => i.key === "knee_hyper").sev : st("knee"), note: has("knee_hyper") ? ev.knee_hyper() : note(st("knee"), "Gối thẳng tự nhiên, không khoá", ev.knee_flex()) },
         { area: "Trọng tâm", status: lean ? lean.sev : "ok", note: lean ? ev[lean.key]() : "Dồn đều trên giữa bàn chân" }
       ];
     } else {
       areas = [
         { area: "Đầu – cổ", status: st("ear", "head"), note: note(st("ear", "head"), "Đầu nằm trên vai, không chúi về màn hình", ev.forward_head()) },
-        { area: "Vai", status: st("shoulder"), note: note(st("shoulder"), "Vai nằm trên hông", `Vai trước hông ${f(met("shoulder"))}`) },
-        { area: "Thân – lưng", status: st("trunk"), note: note(st("trunk"), `Thân gần thẳng đứng (${f(met("trunk"))})`, has("sit_lean_back") ? ev.sit_lean_back() : ev.sit_slouch()) },
+        { area: "Vai", status: st("shoulder"), note: note(st("shoulder"), "Vai nằm trên hông", "Vai nằm trước hông") },
+        { area: "Thân – lưng", status: st("trunk"), note: note(st("trunk"), "Thân người gần thẳng đứng", has("sit_lean_back") ? ev.sit_lean_back() : ev.sit_slouch()) },
         { area: "Gối", status: st("knee_sit"), note: met("knee_sit") ? `${f(met("knee_sit"))} — ${met("knee_sit").hint}` : "Không thấy rõ gối/mắt cá trong ảnh" },
         ...PT.DESK_Q.map((q) => ({ area: q.area, status: desk[q.id] === "y" ? "ok" : desk[q.id] === "n" ? "mild" : "na", note: desk[q.id] === "y" ? "Đã đúng" : desk[q.id] === "n" ? q.fix : "Trả lời câu hỏi bên trên" }))
       ];
@@ -791,12 +795,12 @@
     const deskNo = mode === "sit" ? PT.DESK_Q.filter((q) => desk[q.id] === "n").length : 0;
     const score = Math.max(0, Math.min(100, r.score - deskNo * 5));
     let type;
-    if (mode === "stand") type = has("lordosis") && (has("round_shoulder") || has("forward_head")) ? "Gù – ưỡn (kyphosis–lordosis)" : has("lordosis") ? "Ưỡn thắt lưng" : has("hip_forward") ? "Sway-back (hông đẩy trước, thân trên ngả sau)" : has("flat_back") ? "Nghi lưng phẳng" : has("round_shoulder") && has("forward_head") ? "Đầu đưa trước – gù lưng trên" : has("forward_head") ? "Đầu đưa trước" : has("round_shoulder") ? "Gù lưng trên / vai tròn" : iss.length ? "Lệch nhẹ khỏi đường dọi" : "Tư thế đứng chuẩn";
-    else type = has("sit_slouch") ? "Ngồi gù / đổ người về trước" : has("sit_lean_back") ? "Ngồi ngả sau, đầu chúi trước" : has("forward_head") ? "Ngồi đầu chúi trước" : deskNo ? "Ngồi đúng, cần chỉnh bàn ghế" : "Ngồi đúng tư thế";
+    if (mode === "stand") type = has("lordosis") && (has("round_shoulder") || has("forward_head")) ? "Vừa gù lưng trên vừa ưỡn lưng dưới" : has("lordosis") ? "Ưỡn lưng dưới, chổng mông" : has("hip_forward") ? "Đứng xõng hông (hông đẩy trước, ngực ngả sau)" : has("flat_back") ? "Lưng dưới thẳng đuột (mất độ cong)" : has("round_shoulder") && has("forward_head") ? "Đầu chồm trước – gù lưng trên" : has("forward_head") ? "Đầu chồm ra trước" : has("round_shoulder") ? "Gù lưng trên, vai cuộn" : iss.length ? "Hơi lệch khỏi tư thế thẳng" : "Tư thế đứng chuẩn";
+    else type = has("sit_slouch") ? "Ngồi gù, đổ người về trước" : has("sit_lean_back") ? "Ngồi ngả sau, đầu chồm trước" : has("forward_head") ? "Ngồi đầu chồm trước" : deskNo ? "Ngồi đúng, cần chỉnh bàn ghế" : "Ngồi đúng tư thế";
     const names = iss.slice(0, 2).map((i) => D.CORRECTIVE[i.key].name.toLowerCase());
     const summary = iss.length
-      ? `Lỗi chính: ${names.join(" và ")}. Nhóm cơ đang co ngắn – căng: ${muscles.short.slice(0, 3).map((x) => x.muscle.toLowerCase()).join(", ")}. Nhóm cơ bị kéo dài – yếu: ${muscles.long.slice(0, 3).map((x) => x.muscle.toLowerCase()).join(", ")}.`
-      : mode === "sit" ? `Tư thế ngồi của bạn gần chuẩn: tai – vai – hông gần thẳng đứng.${deskNo ? " Chỉ cần chỉnh lại bàn ghế theo gợi ý bên dưới." : " Giữ thói quen đứng dậy vận động định kỳ."}` : "Tư thế đứng của bạn nằm gần đường dọi chuẩn. Các nhóm cơ trước – sau đang cân bằng.";
+      ? `Bạn đang bị: ${names.join(" và ")}. Lý do: một số cơ bị co rút kéo người bạn lệch đi (${[...new Set(muscles.short.map((x) => x.region.toLowerCase()))].slice(0, 3).join(", ")}), còn các cơ phía đối diện bị yếu nên không kéo lại được (${[...new Set(muscles.long.map((x) => x.region.toLowerCase()))].slice(0, 3).join(", ")}). Xem giải thích chi tiết bên dưới.`
+      : mode === "sit" ? `Tư thế ngồi của bạn gần chuẩn: tai – vai – hông gần thẳng đứng.${deskNo ? " Chỉ cần chỉnh lại bàn ghế theo gợi ý bên dưới." : " Giữ thói quen đứng dậy vận động định kỳ."}` : "Tư thế đứng của bạn gần chuẩn: tai – vai – hông – mắt cá gần nằm trên một đường thẳng. Các nhóm cơ trước và sau đang giữ người cân bằng.";
     const good = areas.filter((a) => a.status === "ok").slice(0, 3).map((a) => `${a.area}: ${a.note.charAt(0).toLowerCase() + a.note.slice(1)}`);
     const risks = iss.slice(0, 2).map((i) => (PT.ISSUE[i.key] || {}).risk).filter(Boolean);
     const st1 = fixes.filter((x) => STRETCHY.has(x.id)), st2 = fixes.filter((x) => !STRETCHY.has(x.id));
@@ -812,18 +816,26 @@
     return { usable: true, src: "pt", posture_type: type, overall: worst, score, summary, findings, muscles, areas, good_points: good, risk: risks.length ? "Nếu để lâu: " + risks.join("; ") + "." : "", fixes, habits: habits.slice(0, 4), plan, see_doctor: doc, machine_check: "", confidence: conf };
   }
 
-  // Bản đồ mất cân bằng cơ: phía co ngắn (cần giãn) ↔ phía bị kéo dài (cần kích hoạt) — trọng tâm báo cáo
+  // Giải thích mất cân bằng cơ bằng lời thường — trọng tâm báo cáo, sau này gắn mục tiêu/bài tập vào đây
+  const RORD = ["Gáy", "Cổ", "Cổ – gáy", "Vai", "Ngực", "Nách – sườn", "Lưng trên", "Bụng", "Lưng dưới", "Trước hông", "Mông", "Đùi trước", "Đùi sau", "Gối", "Bắp chân"];
+  const roi = (r) => { const i = RORD.indexOf(r); return i < 0 ? 99 : i; };
   function muscleHtml(a) {
     const m = a.muscles;
-    if (!m || (!(m.short || []).length && !(m.long || []).length)) return (a.findings || []).length ? "" : `<div class="card"><h3>Cân bằng cơ</h3><p class="small mt8">Chưa thấy nhóm cơ nào co ngắn hay bị kéo dài rõ — các nhóm cơ trước – sau đang giữ tư thế cân bằng.</p></div>`;
-    const grp = (arr) => { const by = {}; arr.forEach((x) => (by[x.region || "Khác"] = by[x.region || "Khác"] || []).push(x)); const ORD = ["Cổ – gáy", "Vai", "Ngực – vai", "Lưng trên", "Lưng – sườn", "Bụng", "Thắt lưng", "Hông", "Mông", "Đùi trước", "Đùi sau", "Gối", "Bắp chân"], oi = (r) => { const i = ORD.indexOf(r); return i < 0 ? 99 : i; }; return Object.entries(by).sort((x, y) => oi(x[0]) - oi(y[0])).map(([r, xs]) => `<p class="hint mt8" style="text-transform:uppercase;letter-spacing:.04em">${esc(r)}</p>${xs.map((x) => `<p class="small" style="margin:4px 0 0"><b>${esc(x.muscle)}</b> — ${esc(x.effect)}${x.from && x.from.length > 1 ? ` <span class="muted">(${esc(x.from.join(", ").toLowerCase())})</span>` : ""}</p>`).join("")}`).join(""); };
-    const side = (arr, color, title, sub) => arr.length ? `<div style="border-left:3px solid var(${color});padding-left:12px;margin-top:14px"><h4 style="margin:0;color:var(${color})">${title}</h4><p class="hint">${sub}</p>${grp(arr)}</div>` : "";
-    const S1 = m.short || [], L1 = m.long || [];
-    return `<div class="card"><h3>Mất cân bằng cơ</h3><p class="hint">Cơ bên này co ngắn kéo khớp lệch đi, cơ bên kia bị kéo dài nên yếu, không kéo lại được</p>`
-      + side(S1, "--red", "Co ngắn – căng cứng", "Đang kéo tư thế lệch → hướng xử lý: giãn, thả lỏng")
-      + side(L1, "--blue", "Bị kéo dài – yếu", "Không đủ sức giữ tư thế → hướng xử lý: kích hoạt, làm khoẻ")
-      + (S1.length && L1.length ? `<div class="warn g mt12">${ICON.ok}<div><b>Hướng đưa về cân bằng:</b> giãn ${esc(S1.slice(0, 4).map((x) => x.muscle.toLowerCase()).join(", "))} trước; sau đó kích hoạt ${esc(L1.slice(0, 4).map((x) => x.muscle.toLowerCase()).join(", "))} để giữ vị trí mới.</div></div>` : "")
-      + `</div>`;
+    const S1 = (m && m.short) || [], L1 = (m && m.long) || [];
+    if (!S1.length && !L1.length) return (a.findings || []).length ? "" : `<div class="card"><h3>Cơ thể bạn đang cân bằng</h3><p class="small mt8">Không thấy nhóm cơ nào bị co rút hay yếu rõ. Các cơ phía trước và phía sau đang giữ người bạn thẳng đều — cứ giữ thói quen vận động hiện tại.</p></div>`;
+    const sort = (arr) => arr.slice().sort((x, y) => roi(x.region) - roi(y.region));
+    const item = (x) => `<div style="margin-top:10px"><p class="small" style="margin:0"><b>${esc(x.muscle)}</b></p><p class="small" style="margin:2px 0 0">${esc(x.effect.charAt(0).toUpperCase() + x.effect.slice(1))}.</p>${x.sci ? `<p class="hint" style="margin:2px 0 0">Tên chuyên môn: ${esc(x.sci)}</p>` : ""}</div>`;
+    const side = (arr, color, icon, title, sub) => arr.length ? `<div style="border-left:3px solid var(${color});padding-left:12px;margin-top:16px"><h4 style="margin:0;color:var(${color})">${icon} ${title}</h4><p class="hint" style="margin-top:2px">${sub}</p>${sort(arr).map(item).join("")}</div>` : "";
+    const regs = (arr) => [...new Set(sort(arr).map((x) => x.region.toLowerCase()))].join(", ");
+    const story = (m.story || []).length ? `<div class="mt12">${m.story.map((t) => `<p class="small" style="margin:6px 0 0">• ${esc(t)}</p>`).join("")}</div>` : "";
+    return `<div class="card"><h3>Chuyện gì đang xảy ra với cơ thể bạn?</h3>
+      <p class="small mt8" style="background:var(--fill,rgba(120,120,128,.08));border-radius:12px;padding:10px 12px">Hãy hình dung cơ thể như một cây cột được giữ bằng các sợi dây ở <b>phía trước</b> và <b>phía sau</b>. Dây bên nào bị <b>co rút, ngắn lại</b> sẽ kéo cột nghiêng về phía đó. Dây bên kia bị <b>kéo dài ra, chùng và yếu dần</b> nên không kéo lại được. Muốn đứng thẳng lại thì phải làm cả hai việc: <b>nới dây bị co</b> và <b>làm khoẻ dây bị yếu</b>.</p>${story}`
+      + side(S1, "--red", "🔴", "Cơ bị co rút (căng, ngắn lại)", "Đây là phần đang KÉO người bạn lệch đi → cần kéo giãn, thả lỏng")
+      + side(L1, "--blue", "🔵", "Cơ bị yếu, lười (bị kéo dài ra)", "Đây là phần KHÔNG ĐỦ SỨC giữ người bạn thẳng → cần tập cho khoẻ lại")
+      + `</div><div class="card"><h3>Mục tiêu của bạn</h3><p class="hint">Làm theo thứ tự — nới cơ co rút trước, rồi mới tập khoẻ cơ yếu</p>`
+      + (S1.length ? `<p class="small mt8"><b>1. Kéo giãn, thả lỏng:</b> ${esc(regs(S1))}.</p>` : "")
+      + (L1.length ? `<p class="small mt8"><b>${S1.length ? 2 : 1}. Tập khoẻ lại:</b> ${esc(regs(L1))}.</p>` : "")
+      + `<p class="small mt8"><b>${(S1.length ? 1 : 0) + (L1.length ? 1 : 0) + 1}. Kiểm tra lại:</b> chụp lại cùng góc sau 4 tuần để xem đã cân bằng hơn chưa.</p></div>`;
   }
 
   function aiHtml(a, full) {
@@ -831,8 +843,8 @@
     const f = a.findings || [];
     let h = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><p class="hint">${a.src === "pt" ? "Đánh giá của PT" : "PT-AI nhận xét thêm"}</p><h3>${esc(a.posture_type || "")}</h3></div><span class="tag ${a.overall}">${SEVT[a.overall]} · ${a.score}</span></div><p class="small mt8">${esc(a.summary)}</p>${a.confidence < 0.55 ? `<p class="hint mt8">${a.src === "pt" ? "Ảnh chưa đủ chuẩn (chưa nghiêng 90°, khó thấy điểm, hoặc chưa đo được đường cong lưng) — nên chụp lại nền trơn, đồ gọn." : "Ảnh khó nhìn — kết quả mang tính tham khảo."}</p>` : ""}</div>`;
     if (!full) return h;
+    if (f.length) h += `<p class="hint" style="margin:14px 4px 0">Nhìn thấy gì trong ảnh của bạn</p><div class="list">${f.map((x) => `<div class="ex"><div style="display:flex;justify-content:space-between;gap:8px"><h4>${esc(x.area)}: ${esc(x.finding)}</h4><span class="tag ${x.severity}">${SEVT[x.severity]}</span></div>${x.evidence ? `<p class="rx">${a.src === "pt" ? "📏" : "👁"} ${esc(x.evidence)}</p>` : ""}${a.src !== "pt" && x.tight ? `<p class="rx">🔴 Co rút: ${esc(x.tight)}</p>` : ""}${a.src !== "pt" && x.weak ? `<p class="rx">🔵 Yếu: ${esc(x.weak)}</p>` : ""}</div>`).join("")}</div>`;
     h += muscleHtml(a);
-    if (f.length) h += `<div class="list">${f.map((x) => `<div class="ex"><div style="display:flex;justify-content:space-between;gap:8px"><h4>${esc(x.area)}: ${esc(x.finding)}</h4><span class="tag ${x.severity}">${SEVT[x.severity]}</span></div>${x.evidence ? `<p class="rx">${a.src === "pt" ? "📏" : "👁"} ${esc(x.evidence)}</p>` : ""}${x.tight ? `<p class="rx"><b style="color:var(--red)">Co ngắn – căng:</b> ${esc(x.tight)}</p>` : ""}${x.weak ? `<p class="rx"><b style="color:var(--blue)">Bị kéo dài – yếu:</b> ${esc(x.weak)}</p>` : ""}</div>`).join("")}</div>`;
     if ((a.areas || []).length) h += `<div class="card"><h3>Soát từng vùng</h3><div class="list mt8">${a.areas.map((x) => `<div class="row"><span class="t"><b>${esc(x.area)}</b><small>${esc(x.note)}</small></span><span class="tag ${x.status === "na" ? "" : x.status}">${SEVT[x.status]}</span></div>`).join("")}</div></div>`;
     if (a.good_points.length) h += `<div class="warn g">${ICON.ok}<div><b>Làm tốt:</b> ${a.good_points.map(esc).join(" · ")}</div></div>`;
     if (a.risk) h += `<div class="card"><h3>Nếu để lâu</h3><p class="small mt8">${esc(a.risk)}</p></div>`;
