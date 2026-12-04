@@ -169,6 +169,17 @@
     return `<div class="techph" role="img" aria-label="Ảnh động bài ${name.replace(/"/g, "")}: tư thế đầu và cuối"><img src="${IMG(id, "a")}" alt="" decoding="async"><img class="b" src="${IMG(id, "b")}" alt="" decoding="async"><span class="tag a">Bắt đầu</span><span class="tag b">Kết thúc</span></div>`;
   }
   const thumb = (name) => (PHOTO[name] ? `<img class="techthumb" src="${IMG(PHOTO[name], "b")}" alt="" loading="lazy" decoding="async">` : "");
+  /* ảnh bài sửa tư thế: khoá = id trong HT_DATA.PT.FIX (có bài dùng lại ảnh bài tạ) */
+  const FIXPH = { chin_tuck: "chin_tuck", dead_bug: "deadbug", glute_bridge: "glute_bridge", side_plank: "side_plank", rdl: "rdl", face_pull: "facepull" };
+  function fixId(f) {
+    if (f.id) return f.id;
+    const FIX = (window.HT_DATA && window.HT_DATA.PT && window.HT_DATA.PT.FIX) || {}, n = String(f.name || "").toLowerCase();
+    return Object.keys(FIX).find((k) => FIX[k].name.toLowerCase() === n) || "";
+  }
+  function fixPhoto(f) {
+    const id = FIXPH[fixId(f)]; if (!id) return "";
+    return `<div class="techph fixph" role="img" aria-label="Ảnh bài ${String(f.name || "").replace(/"/g, "")}: tư thế đầu và cuối"><img src="${IMG(id, "a")}" alt="" loading="lazy" decoding="async"><img class="b" src="${IMG(id, "b")}" alt="" loading="lazy" decoding="async"><span class="tag a">Bắt đầu</span><span class="tag b">Kết thúc</span></div>`;
+  }
 
   /* ---------- hoạt hoạ ---------- */
   const live = new Set();
@@ -202,5 +213,5 @@
     if (live.size && !raf) raf = requestAnimationFrame(tick);
   }
 
-  window.PD_TECH = { figure, photo, thumb, start, POSE, PHOTO, T, has: (n) => !!T[n] };
+  window.PD_TECH = { figure, photo, thumb, fixPhoto, start, POSE, PHOTO, T, has: (n) => !!T[n] };
 })();
