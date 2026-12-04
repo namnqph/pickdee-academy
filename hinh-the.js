@@ -954,7 +954,7 @@
 
   /* =============== Tư thế: camera hẹn giờ + phân tích =============== */
   let poseMod = null;
-  const loadPose = () => (poseMod ||= import("/hinh-the-pose.js?v=20261204-2"));
+  const loadPose = () => (poseMod ||= import("/hinh-the-pose.js?v=20261204-3"));
   const Cam = {
     stream: null, facing: "environment",
     async start(video) {
@@ -1006,7 +1006,7 @@
   async function analyzePose(k, img) {
     const m = PMODES.find((x) => x.k === k);
     let body = Sheet.body(); if (!body) body = Sheet.open(m.t, "");
-    body.innerHTML = `<div class="pose-shot"><img src="${img.src}" alt=""></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Đang dò 33 điểm cơ thể…</b></div><p class="hint mt8">Lần đầu tải mô hình AI (~9 MB), các lần sau nhanh hơn.</p></div>`;
+    body.innerHTML = `<div class="pose-shot"><img src="${img.src}" alt=""></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Đang dò 33 điểm cơ thể…</b></div><p class="hint mt8">Lần đầu tải mô hình AI (~9 MB, ảnh đứng thêm ~16 MB để đo đường cong lưng), các lần sau nhanh hơn.</p></div>`;
     let r;
     try { const P = await loadPose(); r = await P.analyze(img, m.mode); if (r.ok) { const cv = document.createElement("canvas"); P.draw(cv, img, r); r.canvas = cv; } }
     catch (e) { r = { ok: false, error: "Không tải được bộ chấm tư thế (" + (e.message || e) + "). Kiểm tra mạng và thử lại." }; }
@@ -1025,7 +1025,7 @@
       ${msg}
       <div class="list">${r.metrics.map((x) => `<div class="row"><span class="t"><b>${x.label}</b><small>${x.hint}</small></span><span class="v">${x.value > 0 && x.unit === "%" ? "+" : ""}${n1(x.value)}${x.unit}</span><span class="tag ${x.state}">${{ ok: "Tốt", mild: "Lệch nhẹ", bad: "Lệch rõ" }[x.state]}</span></div>`).join("")}</div>
       ${r.issues.map((i) => `<div class="card"><h3>${D.CORRECTIVE[i.key].name}</h3><p class="hint">Bài sửa — đã thêm vào khởi động mỗi buổi</p>${D.CORRECTIVE[i.key].ex.map((e) => `<p class="small mt8">• ${e}</p>`).join("")}</div>`).join("")}
-      <p class="hint">% = độ lệch ngang so với đường dọi, tính theo chiều cao ${m.mode === "sit" ? "tai→hông" : "tai→mắt cá"}. Dấu + là lệch ra trước.</p>
+      <p class="hint">% = độ lệch ngang so với đường dọi, tính theo chiều cao ${m.mode === "sit" ? "tai→hông" : "tai→mắt cá"}. Dấu + là lệch ra trước.${r.contour ? " Đường xanh là viền lưng máy đo được: 3 chấm = lưng trên, eo lưng, mông." : m.mode === "stand" ? " Chưa đo được đường cong lưng (ảnh nền rối/thiếu sáng) — nên chụp nền trơn để máy bắt cả ưỡn/gù lưng." : ""}</p>
       <button class="btn" data-act="sheetClose">Xong</button>`;
     $("#poseOut").appendChild(r.canvas);
     toast(r.pass ? "Đạt tư thế cơ bản" : "Đã lưu kết quả tư thế");

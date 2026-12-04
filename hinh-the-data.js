@@ -135,6 +135,7 @@
     forward_head: { name: "Đầu đưa ra trước", ex: ["Chin tuck (thu cằm) 3×10, giữ 3s", "Kéo giãn cơ ức đòn chũm 2×30s mỗi bên", "Face pull 3×15"] },
     round_shoulder: { name: "Vai tròn / gù lưng trên", ex: ["Wall angel (thiên thần dựa tường) 3×10", "Giãn cơ ngực ở khung cửa 2×30s", "Band pull-apart 3×15", "Xoay ngoài vai với dây 2×15"] },
     hip_forward: { name: "Hông đẩy ra trước (sway-back)", ex: ["Dead bug 3×8 mỗi bên", "Glute bridge 3×12", "Giãn cơ gấp hông quỳ 1 gối 2×40s"] },
+    lordosis: { name: "Ưỡn thắt lưng (mông chổng, bụng đẩy ra)", ex: ["Nghiêng chậu sau (posterior pelvic tilt) nằm ngửa 3×12, giữ 3s", "Giãn cơ gấp hông quỳ 1 gối, siết mông 2×40s mỗi bên", "Dead bug 3×8 mỗi bên — lưng dưới ép sàn", "Glute bridge 3×12", "Giãn lưng dưới: ôm gối vào ngực 2×30s"] },
     hip_back: { name: "Hông lùi ra sau / ưỡn thắt lưng", ex: ["Giãn cơ gấp hông 2×40s", "Dead bug 3×8", "Cat–cow 2×10", "Plank 3×30s (siết mông)"] },
     knee_hyper: { name: "Gối duỗi quá (khoá gối)", ex: ["Tập đứng hơi chùng gối (micro-bend)", "Nhón gót + RDL nhẹ 3×12", "Đứng 1 chân hơi chùng gối 3×30s"] },
     knee_flex: { name: "Gối khuỵu khi đứng", ex: ["Giãn đùi sau + bắp chân 2×40s", "Duỗi gối với dây (TKE) 3×15", "Glute bridge 3×12"] },

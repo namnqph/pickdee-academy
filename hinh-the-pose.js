@@ -5,13 +5,25 @@ const VER = "1.3.0";
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
 const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task";
 
-let landmarkerP = null;
+const SEG_MODEL = "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite";
+
+let landmarkerP = null, segP = null, visionP = null;
+const vision = () => (visionP ||= import(`${CDN}/vision_bundle.mjs`).then(async (v) => ({ v, files: await v.FilesetResolver.forVisionTasks(`${CDN}/wasm`) })));
+// Tách hình người (đường viền lưng/mông/bụng) — chạy CPU vì đọc mask từ GPU hỏng trên nhiều máy
+function getSegmenter() {
+  if (!segP) {
+    segP = vision().then(({ v, files }) => v.ImageSegmenter.createFromOptions(files, {
+      baseOptions: { modelAssetPath: SEG_MODEL, delegate: "CPU" }, runningMode: "IMAGE", outputCategoryMask: true, outputConfidenceMasks: false
+    }));
+    segP.catch(() => { segP = null; });
+  }
+  return segP;
+}
 function getLandmarker() {
   if (!landmarkerP) {
     landmarkerP = (async () => {
-      const vision = await import(`${CDN}/vision_bundle.mjs`);
-      const files = await vision.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
-      const make = (delegate) => vision.PoseLandmarker.createFromOptions(files, {
+      const { v, files } = await vision();
+      const make = (delegate) => v.PoseLandmarker.createFromOptions(files, {
         baseOptions: { modelAssetPath: MODEL, delegate },
         runningMode: "IMAGE",
         numPoses: 1,
@@ -27,6 +39,50 @@ function getLandmarker() {
 }
 
 export function preload() { getLandmarker().catch(() => {}); }
+
+/* Đường viền lưng từ mask người (ảnh nghiêng). Trả về các tỉ lệ theo chiều dài thân (vai→hông):
+   lumbar = mông nhô sau so với chỗ lõm thắt lưng · glute = mông so với lưng trên · upper = lưng trên gồ so với gáy
+   Kiểm trên 5 kiểu đứng Kendall: chuẩn lumbar≈0,11 · ưỡn 0,24 | gù upper 0,26 vs ≤0,17 | sway-back lưng trên sau mông 0,12 */
+async function backContour(img, pt, fwd, W, H) {
+  const seg = await getSegmenter();
+  let mask = null, mw = 0, mh = 0;
+  seg.segment(img, (r) => { const m = r.categoryMask; mw = m.width; mh = m.height; mask = m.getAsUint8Array().slice(); });
+  if (!mask || !mw) return null;
+  const sx = mw / W, sy = mh / H;
+  const sh = { x: pt.shoulder.x * sx, y: pt.shoulder.y * sy }, hp = { x: pt.hip.x * sx, y: pt.hip.y * sy }, kn = { x: pt.knee.x * sx, y: pt.knee.y * sy };
+  const T = hp.y - sh.y;
+  if (T < 40) return null;
+  const cx = (y) => y < hp.y ? sh.x + (hp.x - sh.x) * (y - sh.y) / T : hp.x + (kn.x - hp.x) * (y - hp.y) / ((kn.y - hp.y) || 1);
+  const run = (y) => {
+    y = Math.round(y); const c = Math.round(cx(y)); if (y < 0 || y >= mh || c < 0 || c >= mw) return null;
+    const row = y * mw; if (!mask[row + c]) return null;
+    let a = c, b = c; while (a > 0 && mask[row + a - 1]) a--; while (b < mw - 1 && mask[row + b + 1]) b++;
+    return { a, b };
+  };
+  const back = (y) => { const e = run(y); return e ? (hp.x - (fwd > 0 ? e.a : e.b)) * fwd / T : NaN; };
+  // Kiểm chất lượng mask: đủ hàng liền, bề rộng hợp lý, không nhảy cóc
+  let good = 0, tot = 0, prev = null, jumps = 0;
+  for (let y = sh.y - 0.2 * T; y <= kn.y; y += T / 60) {
+    tot++; const e = run(y); if (!e) { prev = null; continue; }
+    const w = (e.b - e.a) / T; if (w < 0.15 || w > 1.4) { prev = null; continue; }
+    good++; const v = back(y); if (prev !== null && Math.abs(v - prev) > 0.09) jumps++; prev = v;
+  }
+  if (good / tot < 0.9 || jumps > 2) return null;
+  const arg = (y0, y1, better) => { let best = null; for (let y = Math.round(y0); y <= y1; y++) { const v = back(y); if (!isNaN(v) && (!best || better(v, best.v))) best = { y, v }; } return best; };
+  const U = arg(sh.y, sh.y + 0.5 * T, (a, b) => a > b);
+  const G = arg(hp.y - 0.15 * T, hp.y + 0.5 * T, (a, b) => a > b);
+  if (!U || !G || G.y <= U.y) return null;
+  // Mông phải là đỉnh thật gần ngang hông (mẫu chuẩn: −0,02…+0,06 thân). Đỉnh dính mép vùng tìm = quần áo rộng/váy xoè → bỏ đo
+  const gpos = (G.y - hp.y) / T;
+  if (gpos < -0.12 || gpos > 0.3) return null;
+  const Lw = arg(U.y, G.y, (a, b) => a < b);
+  const Nv = back(sh.y - 0.18 * T);
+  if (!Lw || isNaN(Nv)) return null;
+  const line = [];
+  for (let y = sh.y - 0.18 * T; y <= hp.y + 0.6 * T; y += T / 40) { const e = run(y); if (e) line.push({ x: (fwd > 0 ? e.a : e.b) / mw, y: y / mh }); }
+  const P = (o) => { const e = run(o.y); return e ? { x: (fwd > 0 ? e.a : e.b) / mw, y: o.y / mh } : null; };
+  return { lumbar: G.v - Lw.v, glute: G.v - U.v, upper: U.v - Nv, line, marks: { U: P(U), L: P(Lw), G: P(G) } };
+}
 
 const IDX = { nose: 0, ear: [7, 8], shoulder: [11, 12], hip: [23, 24], knee: [25, 26], ankle: [27, 28] };
 
@@ -89,6 +145,7 @@ export async function analyze(img, mode /* stand | sit */) {
 
   const metrics = [];
   const issues = [];
+  let ct = null;
   const NAME = { ear: "Tai", shoulder: "Vai", hip: "Hông", knee: "Đầu gối", ankle: "Mắt cá chân" };
 
   if (mode === "stand") {
@@ -111,6 +168,19 @@ export async function analyze(img, mode /* stand | sit */) {
     if (st("hip") !== "ok") issues.push(issue(dev.hip > 0 ? "hip_forward" : "hip_back", st("hip")));
     if (kneeSide < 0 && kneeA > 4) issues.push(issue("knee_hyper", kneeA > 8 ? "bad" : "mild"));
     else if (dev.knee > 5) issues.push(issue("knee_flex", dev.knee > 8 ? "bad" : "mild"));
+    // Đường viền lưng: ưỡn thắt lưng / gù lưng trên / sway-back (5 điểm thẳng hàng không thấy được)
+    try { ct = await backContour(img, pt, fwd, W, H); } catch (_) { ct = null; }
+    if (ct) {
+      const lum = ct.lumbar * 100, glu = ct.glute * 100, up = ct.upper * 100, sway = -glu;
+      metrics.push({ key: "lumbar", label: "Cong thắt lưng", value: r1(lum), unit: "%", state: glu > 5 ? band(lum, 14, 19) : "ok", hint: "mông nhô sau so với eo lưng" });
+      metrics.push({ key: "upper", label: "Lưng trên", value: r1(up), unit: "%", state: band(Math.max(0, up), 19, 23), hint: "độ gồ lưng trên so với gáy" });
+      metrics.push({ key: "sway", label: "Lưng trên – mông", value: r1(sway), unit: "%", state: band(Math.max(0, sway), 7, 12), hint: sway > 0 ? "lưng trên lùi sau mông" : "mông sau lưng trên" });
+      const st2 = (k) => metrics.find((m) => m.key === k).state;
+      const add = (key, sev) => { const o = issues.find((i) => i.key === key); if (o) o.sev = worst(o.sev, sev); else issues.push(issue(key, sev)); };
+      if (st2("lumbar") !== "ok") { const i = issues.findIndex((x) => x.key === "hip_back"); if (i >= 0) issues.splice(i, 1); add("lordosis", st2("lumbar")); }
+      if (st2("upper") !== "ok") add("round_shoulder", st2("upper"));
+      if (st2("sway") !== "ok") add("hip_forward", st2("sway"));
+    }
     const whole = (dev.ear + dev.shoulder + dev.hip) / 3;
     if (Math.abs(whole) > 4 && issues.length === 0) issues.push(issue(whole > 0 ? "lean_forward" : "lean_back", Math.abs(whole) > 7 ? "bad" : "mild"));
   } else {
@@ -134,7 +204,7 @@ export async function analyze(img, mode /* stand | sit */) {
     ok: true, mode, score, pass, notSide, low: low.map((k) => NAME[k]), side: side === 0 ? "trái" : "phải",
     facing: fwd > 0 ? "phải" : "trái", metrics, issues,
     points: keys.map((k) => ({ key: k, label: NAME[k], x: pt[k].x / W, y: pt[k].y / H, state: (metrics.find((m) => m.key === k) || {}).state || "ok" })),
-    base: { x: base.x / W }, W, H
+    base: { x: base.x / W }, W, H, contour: ct ? { line: ct.line, marks: ct.marks } : null
   };
 }
 
@@ -174,6 +244,15 @@ export function draw(canvas, img, r) {
   const bot = Math.min(canvas.height, Y(r.points[r.points.length - 1].y) + 20 * u);
   c.beginPath(); c.moveTo(X(r.base.x), top); c.lineTo(X(r.base.x), bot); c.stroke();
   c.restore();
+
+  // đường viền lưng (từ mask người)
+  if (r.contour && r.contour.line.length > 3) {
+    c.save(); c.lineWidth = 2.5 * u; c.strokeStyle = "rgba(100,210,255,.95)"; c.shadowColor = "rgba(0,0,0,.5)"; c.shadowBlur = 3 * u;
+    c.beginPath(); r.contour.line.forEach((p, i) => (i ? c.lineTo(X(p.x), Y(p.y)) : c.moveTo(X(p.x), Y(p.y)))); c.stroke();
+    const mk = r.contour.marks, sm = (k) => (r.metrics.find((m) => m.key === k) || {}).state || "ok";
+    [["U", ["upper", "sway"]], ["L", ["lumbar"]], ["G", ["lumbar", "sway"]]].forEach(([k, mk2]) => { const p = mk[k]; if (!p) return; c.beginPath(); c.fillStyle = COL[worst(...mk2.map(sm))]; c.strokeStyle = "#fff"; c.lineWidth = 1.5 * u; c.arc(X(p.x), Y(p.y), 4.5 * u, 0, Math.PI * 2); c.fill(); c.stroke(); });
+    c.restore();
+  }
 
   // đường nối các điểm thật
   c.lineWidth = 3 * u; c.strokeStyle = "rgba(255,201,52,.9)";
