@@ -41,6 +41,7 @@
     goal: { type: "fat_loss", targetW: "", targetWaist: "", deadline: "", why: "", startW: "", startDate: "" },
     train: { sports: ["strength", "cardio", "pickleball"], days: 4, minutes: 60, place: "gym", level: 0, pbLevel: 1, steps: "", week: null },
     dayOv: {},
+    sync: { device: "", phone: "", token: "", last: 0, pulled: 0 }, dev: {},
     posture: {}, food: {}, water: {}, weights: [], waists: [], log: {}, kcalAdj: 0, adjLog: [], seen: {}
   };
   let S = load();
@@ -241,8 +242,11 @@
     const exDay = Math.round((exWeekEst * (wr ? wr.r : 1)) / 7);
     const af = manual ? +p.af || 1.375 : Math.round(((bmr * neat + exDay) / bmr) * 100) / 100;
     const tdeeF = Math.round(manual ? bmr * af : bmr * neat + exDay);
-    const ad = adaptive(tdeeF);
-    const tdee = ad ? Math.round(tdeeF * (1 - 0.7 * ad.conf) + ad.obs * 0.7 * ad.conf) : tdeeF;
+    // có đồng hồ: trộn 60% số đồng hồ + 40% công thức (đồng hồ hay lệch 10–20%), chặn trong 75–135% công thức
+    const dv = syncOn() ? deviceTdee(bmr) : null;
+    const tdeeB = dv ? Math.round(tdeeF * 0.4 + clamp(dv.tdee, tdeeF * 0.75, tdeeF * 1.35) * 0.6) : tdeeF;
+    const ad = adaptive(tdeeB);
+    const tdee = ad ? Math.round(tdeeB * (1 - 0.7 * ad.conf) + ad.obs * 0.7 * ad.conf) : tdeeB;
     const conds = condObjs();
     const noDeficit = conds.some((c) => c.noDeficit);
     const eating = conds.some((c) => c.id === "eating");
@@ -334,7 +338,7 @@
     if (bmi >= 23 && type === "muscle") flags.push({ lv: "y", t: `BMI ${n1(bmi)} (chuẩn châu Á ≥ 23 là thừa cân). Cân nhắc "Siết cơ" trước để giảm mỡ rồi mới tăng cơ.` });
     if (bmi < 18.5 && (type === "fat_loss" || type === "weight_loss")) flags.push({ lv: "r", t: `BMI ${n1(bmi)} đang thiếu cân — KHÔNG nên giảm cân. Đề xuất "Tăng cơ".` });
 
-    return { w, h, a, male, bmi, bf, bfNavy, lbm, mifflin: Math.round(mifflin), katch: katch && Math.round(katch), bmr, af, neat, exDay, exWeekEst, wr, manual, tdeeF, tdee, ad, kcal, delta: kcal - tdee, rate: realRate,
+    return { w, h, a, male, bmi, bf, bfNavy, lbm, mifflin: Math.round(mifflin), katch: katch && Math.round(katch), bmr, af, neat, exDay, exWeekEst, wr, manual, dv, tdeeF, tdee, ad, kcal, delta: kcal - tdee, rate: realRate,
       protein, fat, carbs, fiber, water, hrmax, zones, deadline, suggestDeadline, weeksTotal, milestones, flags, steps, refW, pgk, conds, type, tw, wa };
   }
 
@@ -405,6 +409,53 @@
   }
 
   // lịch tự động theo số buổi + bộ môn → mảng 7 ngày (CN=0): "strength" | "cardio" | "pb" | "rest"
+  /* ===== Đồng bộ đồng hồ =====
+     iPhone: Apple Watch / Garmin / Huawei / Xiaomi… đều ghi vào Apple Sức khoẻ → Phím tắt "PickDee Sync" (tự chạy mỗi tối)
+     gửi calo vận động, calo nghỉ, bước, cân, phút tập lên Edge body-sync theo MÃ ĐỒNG BỘ ngẫu nhiên → app tự lấy về.
+     Android: web không đọc được dữ liệu → nhập tay sau buổi tập. */
+  const SYNC_URL = SB_URL + "/functions/v1/body-sync";
+  const SC_NAME = "PickDee Sync";
+  const SC_LINK = ""; // link iCloud của Phím tắt (anh Nam tạo 1 lần trên iPhone rồi dán vào đây)
+  const DEVS = [["none", "Không dùng"], ["apple", "Apple Watch"], ["garmin", "Garmin"], ["other", "Hãng khác"]];
+  const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const hasWatch = () => S.sync.device && S.sync.device !== "none";
+  const syncOn = () => hasWatch() && S.sync.phone === "ios";
+  function syncToken() {
+    if (!S.sync.token) { const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"; S.sync.token = [...crypto.getRandomValues(new Uint8Array(24))].map((x) => A[x % A.length]).join(""); save(); }
+    return S.sync.token;
+  }
+  async function pullSync(force) {
+    if (!syncOn() || !S.sync.token) return false;
+    if (!force && Date.now() - (S.sync.pulled || 0) < 10 * 60e3) return false;
+    S.sync.pulled = Date.now();
+    try {
+      const j = await (await fetch(SYNC_URL + "?read=1&t=" + encodeURIComponent(S.sync.token))).json();
+      if (!j.ok) return false;
+      let changed = false, newest = 0;
+      (j.days || []).forEach((x) => {
+        const v = { a: x.active_kcal, r: x.resting_kcal, s: x.steps, w: x.weight_kg != null ? +x.weight_kg : null, e: x.exercise_min };
+        if (JSON.stringify(S.dev[x.day]) !== JSON.stringify(v)) { S.dev[x.day] = v; changed = true; }
+        newest = Math.max(newest, Date.parse(x.updated_at) || 0);
+        // cân từ cân thông minh/Sức khoẻ: chỉ thêm ngày chưa tự ghi tay
+        if (v.w && !S.weights.some((w) => w.d === x.day)) { S.weights.push({ d: x.day, kg: v.w, src: "dev" }); changed = true; }
+      });
+      if (changed) { S.weights.sort((a, b) => a.d.localeCompare(b.d)); const lw = S.weights.at(-1); if (lw && lw.src === "dev") S.profile.weight = String(lw.kg); }
+      if (newest) S.sync.last = newest;
+      save(); if (changed) render();
+      return true;
+    } catch (_) { return false; }
+  }
+  // TDEE từ đồng hồ: ≥7 ngày đeo đủ trong 14 ngày (bỏ hôm nay vì chưa hết ngày) → (calo nghỉ + calo vận động) × 1,08 (năng lượng tiêu hoá)
+  function deviceTdee(bmr) {
+    const xs = [];
+    for (let i = 1; i <= 14; i++) { const v = S.dev[dk(addDays(new Date(), -i))]; if (v && v.a != null && (v.a >= 80 || (v.s || 0) >= 2000)) xs.push(v); }
+    if (xs.length < 7) return null;
+    const rs = xs.filter((v) => v.r > 500);
+    const rest = rs.length >= 5 ? rs.reduce((a, v) => a + v.r, 0) / rs.length : bmr;
+    const act = xs.reduce((a, v) => a + v.a, 0) / xs.length;
+    return { tdee: Math.round((rest + act) * 1.08), days: xs.length, rest: Math.round(rest), act: Math.round(act) };
+  }
+
   function autoWeek() {
     const t = S.train; const days = clamp(+t.days || 3, 2, 6);
     const sp = new Set(t.sports.length ? t.sports : ["strength", "cardio", "pickleball"]);
@@ -630,7 +681,7 @@
     const left = c.kcal - tt.kcal;
     h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, c.kcal, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
       <div><span>Mục tiêu</span><b>${n0(c.kcal)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
-      <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p></div>`;
+      <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span></p>` : ""}</div>`;
     h += `<div class="list">${coachMessages().map((m) => `<div class="coach"><span class="av" style="background:var(--fill)">${m.av}</span><div><p>${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.act[1] === "wizard" ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`;
     const s = buildPlan().sess[new Date().getDay()];
     h += `<div class="sect">Buổi tập hôm nay</div><div class="list"><button class="row" data-act="session:${new Date().getDay()}"><span class="daybox today"><small>${WD[new Date().getDay()]}</small><b>${new Date().getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}</b><small>${s.kind === "rest" ? "Đi bộ + giãn cơ" : `${s.items.length} phần · ${kcalLabel(today, s)}`}${S.log[today] && S.log[today].done ? " · ✓ đã xong" : ""}</small></span>${ICON.chev}</button></div>`;
@@ -651,7 +702,7 @@
     const [bt, bs] = bmiTag(c.bmi);
     h += `<div class="grid2 w4">
       <div class="stat"><small>BMR</small><b>${n0(c.bmr)}<em>kcal</em></b><p>Năng lượng khi nằm yên</p></div>
-      <div class="stat"><small>TDEE</small><b>${n0(c.tdee)}<em>kcal</em></b><p>${c.ad ? "Đã hiệu chỉnh thực tế" : c.manual ? "Hệ số vận động ×" + c.af : `Sinh hoạt ${n0(c.bmr * c.neat)} + tập ~${n0(c.exDay)}/ngày`}</p></div>
+      <div class="stat"><small>TDEE</small><b>${n0(c.tdee)}<em>kcal</em></b><p>${c.ad ? "Đã hiệu chỉnh thực tế" : c.dv ? `Có số đồng hồ ${c.dv.days} ngày` : c.manual ? "Hệ số vận động ×" + c.af : `Sinh hoạt ${n0(c.bmr * c.neat)} + tập ~${n0(c.exDay)}/ngày`}</p></div>
       <div class="stat"><small>BMI</small><b>${n1(c.bmi)}</b><p><span class="tag ${bs}">${bt}</span></p></div>
       <div class="stat"><small>% mỡ ${S.profile.bf ? "" : "(US Navy)"}</small><b>${c.bf != null ? n1(c.bf) + "<em>%</em>" : "–"}</b><p>${c.bf != null ? `<span class="tag ${bfTag(c.bf, c.male)[1]}">${bfTag(c.bf, c.male)[0]}</span>` : "Nhập vòng eo, cổ" + (c.male ? "" : ", mông")}</p></div>
     </div>`;
@@ -959,6 +1010,7 @@
     const wkK = order.reduce((a, d) => a + (pl.sess[d].kind === "rest" ? 0 : sessionKcal(pl.sess[d]) || 0), 0);
     h += `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3>Tuần này: ${pl.days} buổi tập · ${7 - pl.days} ngày nghỉ</h3><p class="small mt8">Đốt thêm ước tính ~${n0(wkK)} kcal/tuần${c.wr ? ` · đã hiệu chỉnh theo ${c.wr.n} buổi đồng hồ đo` : ""}</p></div></div>
       <p class="hint mt8">Bấm vào từng ngày để đổi buổi tập hoặc nghỉ. Muốn đổi cố định mọi tuần thì bấm nút dưới.</p><button class="btn sec small mt8" data-act="weekEdit">Chỉnh lịch cố định hằng tuần</button></div>`;
+    h += `<button class="row card" style="width:100%" data-act="syncOpen"><span class="t"><b>⌚ Đồng hồ thông minh</b><small>${!S.sync.device ? "Chọn đồng hồ bạn dùng (hoặc không dùng)" : !hasWatch() ? "Không dùng — app ước tính từ lịch tập" : syncOn() ? (S.sync.last ? "Đồng bộ lần cuối " + new Date(S.sync.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "Chưa nhận dữ liệu — bấm để cài") : "Android: nhập số đồng hồ sau mỗi buổi"}</small></span>${ICON.chev}</button>`;
     h += `<div class="list">${order.map((d, i) => { const s = pl.sess[d]; const date = addDays(monday, i); const isT = d === now.getDay(); const done = S.log[dk(date)] && S.log[dk(date)].done;
       return `<button class="row" data-act="session:${d}"><span class="daybox ${isT ? "today" : ""}"><small>${WD[d]}</small><b>${date.getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}${done ? " ✓" : ""}</b><small>${s.changed ? "✎ Đã đổi riêng ngày này · " : ""}${s.kind === "rest" ? "Đi bộ + giãn cơ" : `~${s.min}' · ${kcalLabel(dk(date), s)}`}</small></span>${ICON.chev}</button>`; }).join("")}</div>`;
     h += `<div class="card"><h3>Vùng nhịp tim của bạn</h3><p class="hint">${num(S.profile.rhr) ? "Karvonen (có nhịp tim nghỉ)" : "Theo % nhịp tối đa — nhập nhịp tim nghỉ để chính xác hơn"}</p><table class="tbl mt8">${[["Vùng 1", "Hồi phục", "z1"], ["Vùng 2", "Đốt mỡ, nền tảng sức bền", "z2"], ["Vùng 3", "Pickleball đánh đôi", "z3"], ["Vùng 4", "Ngưỡng — ngắt quãng", "z4"], ["Vùng 5", "Tối đa", "z5"]].map((z) => `<tr><td><b>${z[0]}</b></td><td class="muted">${z[1]}</td><td style="text-align:right">${c.zones[z[2]][0]}–${c.zones[z[2]][1]}</td></tr>`).join("")}</table></div>`;
@@ -990,7 +1042,9 @@
     }
     const cn = condObjs().filter((x) => x.train);
     if (cn.length && s.kind !== "rest") h += `<div class="warn y mt12">${ICON.info}<div>${cn.map((x) => `<b>${x.name}:</b> ${x.train}`).join("<br>")}</div></div>`;
-    if (s.kind !== "rest") {
+    if (s.kind !== "rest" && !hasWatch()) h += `<p class="hint mt12">Có đồng hồ Apple Watch / Garmin? <a href="#" data-act="syncOpen">Bật đồng bộ</a> để app dùng số đo thật.</p>`;
+    if (s.kind !== "rest" && syncOn() && S.dev[key]) h += `<div class="warn g mt12">${ICON.ok}<div>Đồng hồ ghi cả ngày ${fmtDM(key)}: <b>${n0(S.dev[key].a || 0)} kcal vận động</b>${S.dev[key].e ? `, ${S.dev[key].e} phút tập` : ""}${S.dev[key].s ? `, ${n0(S.dev[key].s)} bước` : ""}. Đã dùng để tính calo của bạn.</div></div>`;
+    if (s.kind !== "rest" && hasWatch()) {
       const W = L.watch || {}; const c = calc();
       h += `<div class="card mt12"><h3>⌚ Số đo từ đồng hồ</h3><p class="hint">Apple Watch, Garmin, Huawei, Xiaomi… — nhập sau buổi tập để app dùng số thật thay cho ước tính (~${n0(sessionKcal(s))} kcal)</p>
         <div class="list mt8"><div class="field"><label>Đồng hồ ghi</label><select id="wType"><option value="active" ${W.type !== "total" ? "selected" : ""}>Calo vận động</option><option value="total" ${W.type === "total" ? "selected" : ""}>Tổng calo</option></select></div>
@@ -1003,6 +1057,33 @@
     }
     h += `<button class="btn mt12" data-act="doneSession:${key}">${L.done ? "✓ Đã hoàn thành — bỏ đánh dấu" : "Hoàn thành buổi tập"}</button>`;
     Sheet.open(s.title, h);
+  }
+
+  function syncSheet() {
+    const sy = S.sync; if (!sy.phone) sy.phone = isIOS() ? "ios" : "android";
+    const chips = (act, opts, cur) => `<div class="chips mt8">${opts.map((o) => `<button class="chip ${cur === o[0] ? "on" : ""}" data-act="${act}:${o[0]}">${o[1]}</button>`).join("")}</div>`;
+    let h = `<p class="sub mt0">App lấy calo, bước chân, cân nặng từ đồng hồ để tính mục tiêu ăn sát với bạn hơn.</p>`;
+    h += `<div class="card"><h3>Bạn đang dùng</h3>${chips("syncDev", DEVS, sy.device)}`;
+    if (hasWatch()) h += `<h3 class="mt12">Điện thoại của bạn</h3>${chips("syncPhone", [["ios", "iPhone"], ["android", "Android"]], sy.phone)}`;
+    h += `</div>`;
+    if (sy.device === "none") h += `<div class="warn g">${ICON.ok}<div>Không sao. App ước tính calo từ lịch tập, rồi tự chỉnh lại sau 2–3 tuần bạn ghi cân nặng + bữa ăn.</div></div>`;
+    else if (hasWatch() && sy.phone === "android") h += `<div class="card"><h3>Android</h3><p class="small mt8">Trang web hiện chưa đọc được dữ liệu sức khoẻ trên Android. Sau mỗi buổi tập, bấm vào buổi đó và nhập số calo đồng hồ ghi — mất khoảng 30 giây. Có từ 3 buổi nhập, app tự chỉnh các số ước tính cho đúng với bạn.</p>${sy.device === "garmin" ? `<p class="hint mt8">Kết nối thẳng tài khoản Garmin: PickDee đang đăng ký với Garmin, có sẽ báo bạn.</p>` : ""}</div>`;
+    else if (syncOn()) {
+      const tk = syncToken();
+      const step1 = { apple: "Apple Watch tự ghi vào app Sức khoẻ — không cần làm gì thêm.", garmin: "Mở app <b>Garmin Connect</b> → <b>Thêm</b> (≡) → <b>Cài đặt</b> → <b>Ứng dụng kết nối</b> → <b>Apple Sức khoẻ</b> → bật Calo hoạt động, Bước, Cân nặng.", other: "Mở app của đồng hồ (Huawei Sức khoẻ, Mi Fitness, Zepp, Amazfit…) → bật <b>đồng bộ sang Apple Sức khoẻ</b>. (Đồng hồ Samsung chưa hỗ trợ Apple Sức khoẻ — hãy nhập tay sau buổi tập.)" }[sy.device];
+      h += `<div class="card"><h3>Cài 1 lần — 3 bước</h3>
+        <p class="small mt8"><b>1.</b> ${step1}</p>
+        <p class="small mt12"><b>2.</b> Cài Phím tắt “${SC_NAME}”. Khi cài, iPhone hỏi <b>Mã đồng bộ</b> → dán mã này:</p>
+        <div class="field mt8" style="border-radius:12px;background:var(--fill,rgba(120,120,128,.08))"><code style="font-size:15px;letter-spacing:.03em;user-select:all">${esc(tk)}</code><button class="btn sec small" data-act="syncCopy">Chép</button></div>
+        ${SC_LINK ? `<a class="btn mt8" href="${SC_LINK}" target="_blank" rel="noopener">Cài Phím tắt ${SC_NAME}</a>` : `<p class="hint mt8">Phím tắt đang được chuẩn bị — có sẽ hiện nút cài ở đây.</p>`}
+        <p class="hint mt8">Lần chạy đầu, bấm “Cho phép” để Phím tắt đọc Sức khoẻ.</p>
+        <p class="small mt12"><b>3.</b> Cho chạy tự động mỗi tối: app <b>Phím tắt</b> → <b>Tự động hoá</b> → <b>+</b> → <b>Thời gian trong ngày</b> → 22:00, Hằng ngày → <b>Chạy ngay</b> → chọn “${SC_NAME}”.</p></div>`;
+      const days = Object.keys(S.dev).sort().reverse().slice(0, 7);
+      h += `<div class="card"><h3>Dữ liệu đã nhận</h3><p class="hint">${sy.last ? "Lần cuối: " + new Date(sy.last).toLocaleString("vi-VN") : "Chưa nhận lần nào"}</p>${days.length ? `<table class="tbl mt8"><tr><th>Ngày</th><th>Vận động</th><th>Bước</th><th>Cân</th></tr>${days.map((d) => { const v = S.dev[d]; return `<tr><td>${fmtDM(d)}</td><td>${v.a != null ? n0(v.a) : "–"}</td><td>${v.s != null ? n0(v.s) : "–"}</td><td>${v.w != null ? n1(v.w) : "–"}</td></tr>`; }).join("")}</table>` : ""}
+        <div class="btns mt12"><a class="btn sec" style="text-decoration:none" href="shortcuts://run-shortcut?name=${encodeURIComponent(SC_NAME)}">Đồng bộ ngay</a><button class="btn sec" data-act="syncPull">Tải lại số</button></div>
+        <p class="hint mt8">Chỉ gửi vài con số mỗi ngày (calo, bước, cân, phút tập) kèm mã ngẫu nhiên — không tên, không số điện thoại. Tự xoá sau 120 ngày.</p></div>`;
+    }
+    Sheet.open("Đồng hồ thông minh", h);
   }
 
   function weekSheet() {
@@ -1093,6 +1174,9 @@
       h += `<div class="sect">Nơi tập</div>` + seg("train.place", [["gym", "Phòng gym"], ["home", "Ở nhà"], ["both", "Cả hai"]], true);
       h += `<div class="sect">Kinh nghiệm tập tạ</div>` + seg("train.level", [[0, "Mới (< 6 th)"], [1, "6 th – 2 năm"], [2, "> 2 năm"]], true);
       if (S.train.sports.includes("pickleball")) h += `<div class="sect">Trình Pickleball</div>` + seg("train.pbLevel", [[0, "Mới chơi"], [1, "Trung bình"], [2, "Nâng cao"]], true);
+      if (!S.sync.phone) S.sync.phone = isIOS() ? "ios" : "android";
+      h += `<div class="sect">Đồng hồ / vòng đeo thông minh</div>` + seg("sync.device", DEVS, true);
+      if (hasWatch()) h += `<div class="sect">Điện thoại</div>` + seg("sync.phone", [["ios", "iPhone"], ["android", "Android"]], true) + `<p class="hint">${S.sync.phone === "ios" ? "Xong hồ sơ, vào Tập luyện → Đồng hồ thông minh để bật đồng bộ tự động." : "Android: nhập số đồng hồ sau mỗi buổi tập."}</p>`;
       const pl = buildPlan();
       h += `<div class="card mt12"><h3>Lịch đề xuất</h3><p class="small mt8">${pl.R ? `<b>${pl.R}</b> kháng lực` : ""}${pl.P ? ` · <b>${pl.P}</b> Pickleball` : ""}${pl.C ? ` · <b>${pl.C}</b> cardio` : ""} mỗi tuần</p><p class="hint mt8">${[1, 2, 3, 4, 5, 6, 0].map((d) => `${WD[d]}: ${kindName(pl.sess[d].kind)}`).join(" · ")}</p></div>`;
     }
@@ -1328,6 +1412,11 @@
       clearOv: () => { delete S.dayOv[dk(dateOfDay(+a1))]; save(); render(); sessionSheet(+a1); toast("Đã về lịch gốc"); },
       fixDay: () => { const w = baseWeek(); w[+a1] = a2; S.train.week = w; delete S.dayOv[dk(dateOfDay(+a1))]; S.train.days = w.filter((k) => k !== "rest").length; save(); render(); sessionSheet(+a1); toast(`Mọi ${WD[+a1]}: ${kindName(a2)}`); },
       weekEdit: () => weekSheet(),
+      syncOpen: () => { e.preventDefault(); syncSheet(); },
+      syncDev: () => { S.sync.device = a1; if (a1 !== "none" && !S.sync.phone) S.sync.phone = isIOS() ? "ios" : "android"; save(); render(); syncSheet(); },
+      syncPhone: () => { S.sync.phone = a1; save(); render(); syncSheet(); },
+      syncCopy: async () => { try { await navigator.clipboard.writeText(syncToken()); toast("Đã chép mã đồng bộ"); } catch (_) { toast("Giữ lâu vào mã để chép"); } },
+      syncPull: async () => { toast("Đang tải…"); const ok = await pullSync(true); render(); syncSheet(); toast(ok ? "Đã cập nhật số từ đồng hồ" : "Chưa lấy được — kiểm tra mạng / Phím tắt"); },
       weekSet: () => { const w = baseWeek(); w[+a1] = a2; S.train.week = w; S.train.days = w.filter((k) => k !== "rest").length; save(); render(); const b = Sheet.body(); const st = b.scrollTop; weekSheet(); Sheet.body().scrollTop = st; },
       weekAuto: () => { S.train.week = null; S.train.days = clamp(S.train.days, 2, 6); save(); render(); weekSheet(); toast("App đã tự xếp lại lịch"); },
       saveWatch: () => {
@@ -1423,5 +1512,7 @@
 
   window.addEventListener("hashchange", () => { const t = location.hash.replace("#", ""); if (TITLES[t] && t !== tab) { tab = t; render(); } });
   render();
+  pullSync();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pullSync(Date.now() - (S.sync.pulled || 0) > 30e3); });
   if (!calc() && !sessionStorage.getItem("ht_wiz")) { sessionStorage.setItem("ht_wiz", "1"); setTimeout(() => wizard(0), RM ? 0 : 450); }
 })();
