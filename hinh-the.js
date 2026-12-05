@@ -1999,6 +1999,11 @@
   window.addEventListener("hashchange", () => { const t = location.hash.replace("#", ""); if (TITLES[t] && t !== tab) { tab = t; render(); } });
   render();
   pullSync();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pullSync(Date.now() - (S.sync.pulled || 0) > 30e3); });
+  // quay lại từ Phím tắt: tải ngay + tải lại sau 4s và 12s (Phím tắt có thể gửi xong SAU khi app đã hiện lại)
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    pullSync(Date.now() - (S.sync.pulled || 0) > 30e3);
+    if (syncOn()) [4e3, 12e3].forEach((ms) => setTimeout(() => pullSync(true), ms));
+  });
   if (!calc() && !sessionStorage.getItem("ht_wiz")) { sessionStorage.setItem("ht_wiz", "1"); setTimeout(() => wizard(0), RM ? 0 : 450); }
 })();
