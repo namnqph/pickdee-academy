@@ -15,8 +15,8 @@
       tagline: "MẶT VỢT SIÊU NHÁM THẾ HỆ MỚI",
       price: 2499000,
       list_price: 3199000,
-      eta_text: "Dự kiến giao từ 28/11 đến khoảng 05/12/2026",
-      eta_short: "Giao 28/11 – 5/12",
+      eta_text: "Dự kiến giao khoảng 10/12/2026",
+      eta_short: "Giao khoảng 10/12",
       deposit_percents: [70, 100],
       gifts: [
         "01 áo chính hãng ESS/ON",
