@@ -62,6 +62,46 @@
       catch (e) { toast("Bộ nhớ máy đầy — hãy xoá bớt ảnh món ăn cũ"); }
     }, 120);
   }
+  /* ===== Thêm vào Màn hình chính (giữ dữ liệu NGAY TRÊN MÁY) =====
+     Safari iPhone xoá dữ liệu web nếu 7 ngày không mở trang; app mở từ biểu tượng Màn hình chính thì không bị.
+     iPhone: app ngoài MH chính có bộ nhớ RIÊNG, tách Safari → chuyển bằng bộ nhớ tạm (Chép ở Safari → Dán trong app).
+     Android: cài app dùng chung dữ liệu với Chrome → chỉ cần bấm Cài. */
+  const isStandalone = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  const isIPhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let installEvt = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; if (typeof render === "function" && tab === "today") render(); });
+  const XFER = "PICKDEE-HT1:";
+  const b64e = (t) => { const u = new TextEncoder().encode(t); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const b64d = (b) => new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
+  const showInstall = () => !isStandalone() && (isIPhone() || installEvt) && !(S.seen && S.seen.a2hs);
+  function installCard() {
+    return `<div class="card a2hs"><div style="display:flex;gap:12px;align-items:center"><img src="/img/hinh-the/icon-180.png" alt="" width="52" height="52" style="border-radius:12px;flex:none"><div><b>Thêm app ra Màn hình chính</b><p class="small mt0" style="margin-top:2px">Mở bằng biểu tượng thì dữ liệu được giữ lâu dài — không lo phải nhập lại.</p></div></div><div class="btns mt12"><button class="btn sec" data-act="a2hsLater">Để sau</button><button class="btn" data-act="a2hs">Thêm ngay</button></div></div>`;
+  }
+  const SHARE_IC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/></svg>';
+  async function a2hs() {
+    if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => ({})); if (r.outcome === "accepted") { S.seen.a2hs = 1; save(); render(); toast("Đã cài — mở app PickDee Hình thể từ màn hình chính"); } installEvt = null; return; }
+    const has = !!calc();
+    Sheet.open("Thêm ra Màn hình chính", `<div style="display:flex;justify-content:center"><img src="/img/hinh-the/icon-180.png" alt="Biểu tượng app" width="84" height="84" style="border-radius:19px;box-shadow:0 6px 20px rgba(0,0,0,.18)"></div>
+      <ol class="techl mt12" style="font-size:.95rem">
+        ${has ? `<li><b>Chép dữ liệu</b> để mang sang app: <button class="btn small mt8" data-act="xferCopy">Chép dữ liệu</button> <span class="small" id="xMsg"></span></li>` : ""}
+        <li>Bấm nút <b>Chia sẻ</b> ${SHARE_IC} ở thanh dưới (hoặc trên) của Safari.</li>
+        <li>Kéo xuống, chọn <b>"Thêm vào MH chính"</b> → bấm <b>Thêm</b>.</li>
+        <li>Mở app <b>Hình thể</b> từ biểu tượng mới${has ? ", bấm <b>\"Dán dữ liệu từ Safari\"</b> — xong, không phải nhập lại." : "."}</li>
+      </ol><p class="hint mt12">Dữ liệu chỉ nằm trên điện thoại của bạn, không gửi lên máy chủ.</p>`);
+  }
+  async function xferCopy(btn) {
+    const msg = $("#xMsg");
+    try { await navigator.clipboard.writeText(XFER + b64e(JSON.stringify(S))); btn.textContent = "✓ Đã chép"; if (msg) msg.textContent = ""; }
+    catch (_) { if (msg) msg.textContent = "Không chép được — dùng Sao lưu ra file ở mục Chỉ số."; }
+  }
+  async function xferPaste() {
+    let t = "";
+    try { t = await navigator.clipboard.readText(); } catch (_) { toast("Chưa đọc được — bấm \"Dán\" khi iPhone hỏi"); return; }
+    t = (t || "").trim();
+    if (!t.startsWith(XFER)) { toast("Chưa có dữ liệu — mở Safari, bấm \"Chép dữ liệu\" trước"); return; }
+    try { const j = JSON.parse(b64d(t.slice(XFER.length))); if (!j || !j.profile) throw 0; (j.seen ||= {}).a2hs = 1; localStorage.setItem(KEY, JSON.stringify(j)); S = load(); Sheet.close(); tab = "today"; render(); toast("Đã chuyển dữ liệu từ Safari"); try { navigator.clipboard.writeText(""); } catch (_) {} }
+    catch (_) { toast("Dữ liệu chép bị hỏng — chép lại ở Safari"); }
+  }
   const getP = (p) => p.split(".").reduce((o, k) => (o == null ? o : o[k]), S);
   const setP = (p, v) => { const ks = p.split("."); let o = S; ks.slice(0, -1).forEach((k) => (o = o[k] ??= {})); o[ks.at(-1)] = v; save(); };
   const num = (v) => (v === "" || v == null || isNaN(+v) ? null : +v);
@@ -681,7 +721,7 @@
     const greet = hi < 11 ? "Chào buổi sáng" : hi < 14 ? "Chào buổi trưa" : hi < 18 ? "Chào buổi chiều" : "Chào buổi tối";
     let h = head(greet, new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" }));
     if (!c) {
-      h += `<div class="hero"><h2>Huấn luyện viên cá nhân<br>+ chuyên gia dinh dưỡng<br>trong điện thoại của bạn</h2><p>BMR · TDEE · sàng lọc bệnh lý · chấm tư thế bằng ảnh · lịch tập kháng lực, cardio, Pickleball · chụp món ăn tính calo.</p><button class="btn" data-act="wizard">Bắt đầu đánh giá — 3 phút</button></div>`;
+      h += `<div class="hero"><h2>Huấn luyện viên cá nhân<br>+ chuyên gia dinh dưỡng<br>trong điện thoại của bạn</h2><p>BMR · TDEE · sàng lọc bệnh lý · chấm tư thế bằng ảnh · lịch tập kháng lực, cardio, Pickleball · chụp món ăn tính calo.</p><button class="btn" data-act="wizard">Bắt đầu đánh giá — 3 phút</button>${isStandalone() && isIPhone() ? `<button class="btn sec mt8" style="background:rgba(255,255,255,.14);color:#fff" data-act="xferPaste">Đã dùng trong Safari? Dán dữ liệu</button>` : ""}</div>`;
       h += `<div class="list">${[["1", "Hồ sơ cơ thể", "Tuổi, chiều cao, cân nặng, số đo → BMR, TDEE, % mỡ"], ["2", "Sức khoẻ & bệnh lý", "Sàng lọc PAR-Q+, bệnh lý, chấn thương"], ["3", "Mục tiêu cụ thể", "Tăng cơ · giảm mỡ · giảm cân — có ngày, có số"], ["4", "Bộ môn & lịch", "Kháng lực · cardio · Pickleball"], ["5", "Tư thế & món ăn", "Chụp ảnh — máy tự chấm và tính calo"]].map((r) => `<div class="row"><span class="ico" style="background:var(--label);color:var(--bg2);font-weight:700">${r[0]}</span><span class="t"><b>${r[1]}</b><small>${r[2]}</small></span></div>`).join("")}</div>`;
       return h;
     }
@@ -690,6 +730,7 @@
     h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, c.kcal, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
       <div><span>Mục tiêu</span><b>${n0(c.kcal)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
       <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span></p>` : ""}</div>`;
+    if (showInstall()) h += installCard();
     if (syncOn()) {
       if (!S.sync.last) h += `<button class="row card" style="width:100%" data-act="syncOpen"><span class="t"><b>⌚ Kết nối đồng hồ — làm 1 lần</b><small>Để app tự lấy calo, bước chân, cân nặng mỗi ngày</small></span>${ICON.chev}</button>`;
       else if (Date.now() - S.sync.last > 2 * 3600e3) h += `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scRun()}">⌚ Cập nhật số từ đồng hồ</a><p class="hint" style="text-align:center">Bấm 1 lần — xong quay lại đây, số tự hiện.</p>`;
@@ -753,6 +794,7 @@
     h += `<h2 class="sect-h">Hồ sơ</h2><div class="list">
       <button class="row" data-act="wizard:0"><span class="t"><b>Cơ thể</b><small>${c.male ? "Nam" : "Nữ"} · ${c.a} tuổi · ${c.h} cm · ${n1(c.w)} kg</small></span>${ICON.chev}</button>
       <button class="row" data-act="wizard:3"><span class="t"><b>Bộ môn & lịch tập</b><small>${S.train.days} buổi/tuần · ${S.train.minutes}' · ${S.train.sports.map((x) => ({ strength: "Kháng lực", cardio: "Cardio", pickleball: "Pickleball" }[x])).join(", ")}</small></span>${ICON.chev}</button>
+      ${!isStandalone() ? `<button class="row" data-act="a2hs"><span class="t"><b>Thêm app ra Màn hình chính</b><small>Giữ dữ liệu lâu dài trên máy</small></span>${ICON.chev}</button>` : ""}
       <button class="row" data-act="export"><span class="t"><b>Sao lưu dữ liệu</b><small>Tải file .json về máy</small></span>${ICON.chev}</button>
       <button class="row" data-act="import"><span class="t"><b>Khôi phục từ file</b></span>${ICON.chev}</button>
       <button class="row" data-act="reset"><span class="t"><b style="color:var(--red)">Xoá toàn bộ dữ liệu</b></span></button>
@@ -1176,6 +1218,7 @@
     let h = st;
     const p = S.profile;
     if (wizStep === 0) {
+      if (isStandalone() && isIPhone() && !calc()) h += `<p class="hint mt0" style="text-align:center">Đã dùng app trong Safari? <button class="btn small sec" data-act="xferPaste">Dán dữ liệu từ Safari</button></p>`;
       h += seg("profile.sex", [["m", "Nam"], ["f", "Nữ"]], true);
       h += `<div class="list">${fld("Tuổi", "profile.age", "tuổi", { ph: "30" })}${fld("Chiều cao", "profile.height", "cm", { ph: "170" })}${fld("Cân nặng", "profile.weight", "kg", { ph: "70" })}</div>`;
       h += `<div class="sect">Số đo (để tính % mỡ — thước dây)</div><div class="list">${fld("Vòng eo (ngang rốn)", "profile.waist", "cm", { ph: "85" })}${fld("Vòng cổ (dưới yết hầu)", "profile.neck", "cm", { ph: "38" })}${p.sex === "f" ? fld("Vòng mông (to nhất)", "profile.hip", "cm", { ph: "95" }) : ""}${fld("% mỡ (nếu đo InBody)", "profile.bf", "%", { ph: "tuỳ chọn" })}</div>`;
@@ -1412,6 +1455,10 @@
     const [act, a1, a2] = el.dataset.act.split(":");
     const A = {
       wizard: () => wizard(a1 ? +a1 : 0),
+      a2hs: () => a2hs(),
+      a2hsLater: () => { S.seen.a2hs = 1; save(); render(); toast("Có thể thêm sau ở mục Chỉ số → Hồ sơ"); },
+      xferCopy: () => xferCopy(el),
+      xferPaste: () => xferPaste(),
       sheetClose: () => Sheet.close(),
       wizNext: () => {
         const err = wizValidate(); if (err) { toast(err); return; }
@@ -1540,6 +1587,7 @@
     setTimeout(() => { const i = $("#wIn"); i && i.focus(); i && i.select(); }, RM ? 50 : 380);
   }
 
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   window.addEventListener("hashchange", () => { const t = location.hash.replace("#", ""); if (TITLES[t] && t !== tab) { tab = t; render(); } });
   render();
   pullSync();
