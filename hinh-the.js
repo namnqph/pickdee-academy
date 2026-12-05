@@ -457,7 +457,7 @@
   const SYNC_URL = SB_URL + "/functions/v1/body-sync";
   const SC_NAME = "PickDee Sync";
   // link iCloud Phím tắt theo hãng — bản Garmin lọc Nguồn = Connect (tránh cộng đôi bước iPhone + Garmin)
-  const SC_LINKS = { garmin: "https://www.icloud.com/shortcuts/cd18ae0f106f4343a9166a72e1c03e45" };
+  const SC_LINKS = { garmin: "https://www.icloud.com/shortcuts/0467c48d120a4a37a3546d422a6f59e4" };
   const scLink = () => SC_LINKS[S.sync.device] || "";
   const DEVS = [["none", "Không dùng"], ["apple", "Apple Watch"], ["garmin", "Garmin"], ["other", "Hãng khác"]];
   const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
