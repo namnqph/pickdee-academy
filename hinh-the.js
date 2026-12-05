@@ -79,14 +79,14 @@
   }
   const SHARE_IC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/></svg>';
   async function a2hs() {
-    if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => ({})); if (r.outcome === "accepted") { S.seen.a2hs = 1; save(); render(); toast("Đã cài — mở app PickDee Hình thể từ màn hình chính"); } installEvt = null; return; }
+    if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => ({})); if (r.outcome === "accepted") { S.seen.a2hs = 1; save(); render(); toast("Đã cài — mở app PickDee PT từ màn hình chính"); } installEvt = null; return; }
     const has = !!calc();
     Sheet.open("Thêm ra Màn hình chính", `<div style="display:flex;justify-content:center"><img src="/img/hinh-the/icon-180.png?v=2" alt="Biểu tượng app" width="84" height="84" style="border-radius:19px;box-shadow:0 6px 20px rgba(0,0,0,.18)"></div>
       <ol class="techl mt12" style="font-size:.95rem">
         ${has ? `<li><b>Chép dữ liệu</b> để mang sang app: <button class="btn small mt8" data-act="xferCopy">Chép dữ liệu</button> <span class="small" id="xMsg"></span></li>` : ""}
         <li>Bấm nút <b>Chia sẻ</b> ${SHARE_IC} ở thanh dưới (hoặc trên) của Safari.</li>
         <li>Kéo xuống, chọn <b>"Thêm vào MH chính"</b> → bấm <b>Thêm</b>.</li>
-        <li>Mở app <b>Hình thể</b> từ biểu tượng mới${has ? ", bấm <b>\"Dán dữ liệu từ Safari\"</b> — xong, không phải nhập lại." : "."}</li>
+        <li>Mở app <b>PickDee PT</b> từ biểu tượng mới${has ? ", bấm <b>\"Dán dữ liệu từ Safari\"</b> — xong, không phải nhập lại." : "."}</li>
       </ol><p class="hint mt12">Dữ liệu chỉ nằm trên điện thoại của bạn, không gửi lên máy chủ.</p>`);
   }
   async function xferCopy(btn) {
