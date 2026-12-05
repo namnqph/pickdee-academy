@@ -505,7 +505,7 @@
   }
 
   function autoWeek() {
-    const t = S.train; const days = clamp(+t.days || 3, 2, 6);
+    const t = S.train; const days = clamp(+t.days || 3, 2, 7);
     const sp = new Set(t.sports.length ? t.sports : ["strength", "cardio", "pickleball"]);
     const g = S.goal.type;
     let R = 0, P = 0, C = 0;
@@ -517,7 +517,7 @@
     if (sp.has("cardio")) C = rem; else if (sp.has("pickleball")) { P += rem; } else if (sp.has("strength") && R < 4) { R += Math.min(rem, 4 - R); }
     rem = days - R - P - C; C += Math.max(0, rem);
     // Xếp ngày: kháng lực xen kẽ, Pickleball ưu tiên thứ 7
-    const SLOTS = { 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 6], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6] }[days];
+    const SLOTS = { 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 6], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6], 7: [1, 2, 3, 4, 5, 6, 0] }[days];
     const seq = [], others = [...Array(P).fill("pb"), ...Array(C).fill("cardio")];
     let rs = R;
     while (rs || others.length) {
@@ -737,6 +737,7 @@
     }
     h += `<div class="list">${coachMessages().map((m) => `<div class="coach"><span class="av" style="background:var(--fill)">${m.av}</span><div><p>${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.act[1] === "wizard" ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`;
     const s = buildPlan().sess[new Date().getDay()];
+    h += calCard();
     h += `<div class="sect">Buổi tập hôm nay</div><div class="list"><button class="row" data-act="session:${new Date().getDay()}"><span class="daybox today"><small>${WD[new Date().getDay()]}</small><b>${new Date().getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}</b><small>${s.kind === "rest" ? "Đi bộ + giãn cơ" : `${s.items.length} phần · ${kcalLabel(today, s)}`}${S.log[today] && S.log[today].done ? " · ✓ đã xong" : ""}</small></span>${ICON.chev}</button></div>`;
     h += `<div class="grid2"><button class="stat press" data-act="scanFood"><small>Ghi bữa ăn</small><b style="display:flex;align-items:center;gap:8px;font-size:1.25rem;margin-top:6px">${ICON.cam} Chụp món</b></button><button class="stat press" data-act="weigh"><small>Cân nặng</small><b>${n1(latestW() ?? c.w)}<em>kg</em></b></button></div>`;
     const wt = S.water[today] || 0;
@@ -1050,6 +1051,150 @@
     return h;
   }
 
+  /* =============== Lịch hoạt động (kiểu Garmin): lịch tháng + biểu đồ tuần/tháng =============== */
+  const calV = { mode: "week", ref: null };
+  const KCOL = { strength: "var(--purple)", cardio: "var(--red)", pb: "var(--pbc)", rest: "var(--label3)" };
+  const TIP = {};
+  function calRange() {
+    const ref = calV.ref ? new Date(calV.ref + "T00:00:00") : new Date();
+    if (calV.mode === "week") { const m = mondayOf(ref); return Array.from({ length: 7 }, (_, i) => addDays(m, i)); }
+    const y = ref.getFullYear(), mo = ref.getMonth(), n = new Date(y, mo + 1, 0).getDate();
+    return Array.from({ length: n }, (_, i) => new Date(y, mo, i + 1));
+  }
+  function dayStats(dates, c) {
+    const plans = {}; const today = dk();
+    return dates.map((date) => {
+      const d = dk(date); const mk = dk(mondayOf(date));
+      const pl = plans[mk] || (plans[mk] = buildPlan(date)); const s = pl.sess[date.getDay()];
+      const L = S.log[d]; const done = !!(L && L.done) && s.kind !== "rest";
+      const ex = doneKcal(d, s); const dv = S.dev[d] || null; const tt = dayTotals(d);
+      const logged = tt.kcal >= 300;
+      const spent = dv && dv.a != null ? Math.round((dv.r > 500 ? dv.r : c.bmr) + dv.a) : Math.round(c.bmr * c.neat + ex);
+      const wt = S.weights.find((w) => w.d === d);
+      return { d, date, kind: s.kind, title: s.title, done, ex, min: done ? (dv && dv.e) || s.min || +S.train.minutes || 0 : 0,
+        steps: dv && dv.s != null ? dv.s : null, eat: tt.kcal, p: tt.p, logged, spent, net: logged && d < today ? tt.kcal - spent : null,
+        w: wt ? wt.kg : null, future: d > today, isToday: d === today, missed: !done && s.kind !== "rest" && d < today };
+    });
+  }
+  // biểu đồ cột 1 chuỗi (SVG): đầu cột bo 4px, gốc vuông; đường mục tiêu nét đứt; chạm cột → hiện số dưới biểu đồ
+  function barSvg(id, xs, o) {
+    const W = 340, H = o.h || 120, top = 14, bot = 18, n = xs.length;
+    const vals = xs.map((x) => (x.v == null ? 0 : x.v));
+    const lo = o.neg ? Math.min(0, ...vals) : 0, hi = Math.max(o.line || 0, ...vals, o.neg ? 0 : 1) * 1.08 || 1;
+    const span = hi - lo || 1, y = (v) => top + (hi - v) / span * (H - top - bot), y0 = y(0);
+    const slot = W / n, bw = Math.max(3, Math.min(26, slot * 0.62));
+    TIP[id] = xs.map((x) => x.tip);
+    let g = "";
+    if (o.neg) g += `<line x1="0" x2="${W}" y1="${y0}" y2="${y0}" stroke="var(--label3)" stroke-width="1"/>`;
+    else g += `<line x1="0" x2="${W}" y1="${y0}" y2="${y0}" stroke="var(--sep)" stroke-width="1"/>`;
+    xs.forEach((x, i) => {
+      const cx = slot * i + slot / 2, X = cx - bw / 2;
+      if (x.v != null && x.v !== 0) {
+        const yv = y(x.v), r = Math.min(4, bw / 2, Math.abs(yv - y0));
+        const up = x.v > 0, a = up ? yv : y0, b = up ? y0 : yv;
+        const path = up ? `M${X},${b}V${a + r}Q${X},${a} ${X + r},${a}H${X + bw - r}Q${X + bw},${a} ${X + bw},${a + r}V${b}Z`
+          : `M${X},${a}V${b - r}Q${X},${b} ${X + r},${b}H${X + bw - r}Q${X + bw},${b} ${X + bw},${b - r}V${a}Z`;
+        g += `<path d="${path}" fill="${x.c || "var(--accent)"}"${x.hollow ? ' fill-opacity=".35"' : ""}/>`;
+      } else if (x.stub) g += `<rect x="${X}" y="${y0 - 2}" width="${bw}" height="2" rx="1" fill="var(--label3)"/>`;
+      if (x.lab) g += `<text x="${cx}" y="${H - 4}" text-anchor="middle" font-size="10" fill="${x.hl ? "var(--label)" : "var(--label2)"}" font-weight="${x.hl ? 700 : 500}">${x.lab}</text>`;
+      if (o.vals && x.v) g += `<text x="${cx}" y="${(x.v > 0 ? y(x.v) : y0) - 4}" text-anchor="middle" font-size="9.5" fill="var(--label2)">${o.fmt ? o.fmt(x.v) : n0(x.v)}</text>`;
+      g += `<rect x="${slot * i}" y="0" width="${slot}" height="${H}" fill="transparent" data-act="calTip:${id}:${i}"/>`;
+    });
+    if (o.line) g += `<line x1="0" x2="${W}" y1="${y(o.line)}" y2="${y(o.line)}" stroke="var(--label)" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="4 4"/><text x="${W - 2}" y="${y(o.line) - 4}" text-anchor="end" font-size="9.5" fill="var(--label2)">${o.lineLab || ""}</text>`;
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(o.aria || "")}" style="display:block;overflow:visible">${g}</svg><p class="small muted calTip" id="tip-${id}">Chạm vào cột để xem số từng ngày.</p>`;
+  }
+  function lineSvg(pts) {
+    const W = 340, H = 110, top = 14, bot = 18;
+    const ks = pts.map((p) => p.kg), lo = Math.min(...ks) - 0.4, hi = Math.max(...ks) + 0.4;
+    const t0 = pts[0].t, t1 = pts.at(-1).t || t0 + 1, x = (t) => 10 + (t - t0) / (t1 - t0 || 1) * (W - 20), y = (v) => top + (hi - v) / (hi - lo) * (H - top - bot);
+    const d = pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.kg).toFixed(1)}`).join("");
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cân nặng" style="display:block;overflow:visible"><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>${pts.map((p) => `<circle cx="${x(p.t)}" cy="${y(p.kg)}" r="4" fill="var(--accent)" stroke="var(--bg2)" stroke-width="2"/>`).join("")}
+      <text x="${x(pts[0].t)}" y="${y(pts[0].kg) - 8}" font-size="10" fill="var(--label2)">${n1(pts[0].kg)}</text><text x="${x(pts.at(-1).t)}" y="${y(pts.at(-1).kg) - 8}" text-anchor="end" font-size="10" fill="var(--label)" font-weight="700">${n1(pts.at(-1).kg)} kg</text>
+      <text x="10" y="${H - 4}" font-size="10" fill="var(--label2)">${fmtDM(pts[0].d)}</text><text x="${W - 10}" y="${H - 4}" text-anchor="end" font-size="10" fill="var(--label2)">${fmtDM(pts.at(-1).d)}</text></svg>`;
+  }
+  const dm = (d) => `${d.getDate()}/${d.getMonth() + 1}`;
+  const dotCls = (x) => "cdot" + (x.done ? " done" : x.kind === "rest" ? " rest" : x.future || x.isToday ? " plan" : "");
+  const kShort = (v) => (Math.abs(v) >= 1000 ? (v / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "k" : n0(v));
+  function calHtml() {
+    const c = calc(); if (!c) return `<div class="card"><h3>Chưa có hồ sơ</h3><button class="btn mt12" data-act="wizard">Điền hồ sơ</button></div>`;
+    const dates = calRange(), xs = dayStats(dates, c), wk = calV.mode === "week";
+    const past = xs.filter((x) => !x.future);
+    const planned = xs.filter((x) => x.kind !== "rest").length, done = xs.filter((x) => x.done).length;
+    const exK = xs.reduce((a, x) => a + x.ex, 0), mins = xs.reduce((a, x) => a + x.min, 0);
+    const lg = past.filter((x) => x.logged), eatAvg = lg.length ? lg.reduce((a, x) => a + x.eat, 0) / lg.length : null, pAvg = lg.length ? lg.reduce((a, x) => a + x.p, 0) / lg.length : null;
+    const st = past.filter((x) => x.steps != null), stAvg = st.length ? st.reduce((a, x) => a + x.steps, 0) / st.length : null;
+    const nets = xs.filter((x) => x.net != null), netSum = nets.reduce((a, x) => a + x.net, 0);
+    const ws = xs.filter((x) => x.w != null);
+    const title = wk ? `${dm(xs[0].date)} – ${dm(xs[6].date)}` : `Tháng ${dates[0].getMonth() + 1}/${dates[0].getFullYear()}`;
+    const isCur = xs.some((x) => x.isToday);
+    let h = `<div class="seg" style="margin-top:0"><button class="${wk ? "on" : ""}" data-act="calMode:week">Tuần</button><button class="${wk ? "" : "on"}" data-act="calMode:month">Tháng</button><span class="thumb" style="width:calc((100% - 4px) / 2);transform:translateX(${wk ? 0 : 100}%)"></span></div>
+      <div class="calnav"><button class="chip" data-act="calNav:-1" aria-label="Trước">‹</button><b>${title}</b><button class="chip" data-act="calNav:1" aria-label="Sau" ${isCur ? "disabled" : ""}>›</button></div>`;
+    // ô tổng hợp
+    const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+    const tiles = [
+      ["Buổi tập", `${done}<em>/${planned}</em>`, planned ? `${pct(done, planned)}% kế hoạch` : "Không có buổi"],
+      ["Thời gian tập", `${n0(mins)}<em>phút</em>`, `~${n0(exK)} kcal đốt thêm`],
+      ["Ăn trung bình", eatAvg != null ? `${n0(eatAvg)}<em>kcal</em>` : "–", eatAvg != null ? `Mục tiêu ${n0(c.kcal)} · ghi ${lg.length}/${past.length} ngày` : "Chưa ghi bữa nào"],
+      ["Đạm trung bình", pAvg != null ? `${n0(pAvg)}<em>g</em>` : "–", `Mục tiêu ${c.protein} g/ngày`],
+    ];
+    if (stAvg != null) tiles.push(["Bước chân TB", n0(stAvg), `${st.length} ngày có số đồng hồ`]);
+    if (ws.length >= 2) { const dW = ws.at(-1).w - ws[0].w; tiles.push(["Cân nặng", Math.abs(dW) < 0.05 ? "0<em>kg</em>" : `${dW > 0 ? "+" : "−"}${n1(Math.abs(dW))}<em>kg</em>`, `${n1(ws[0].w)} → ${n1(ws.at(-1).w)} kg`]); }
+    h += `<div class="grid2 mt12">${tiles.map((t) => `<div class="stat"><small>${t[0]}</small><b>${t[1]}</b><p>${t[2]}</p></div>`).join("")}</div>`;
+    // cân bằng năng lượng → kết luận dễ hiểu
+    if (nets.length) {
+      const kg = netSum / 7700, goalLoss = c.rate < 0, goalGain = c.rate > 0;
+      const ok = goalLoss ? netSum < 0 : goalGain ? netSum > 0 : Math.abs(kg) < 0.3;
+      h += `<div class="warn ${ok ? "g" : "y"}">${ok ? ICON.ok : ICON.info}<div><b>${netSum < 0 ? "Thâm hụt" : "Dư"} ${n0(Math.abs(netSum))} kcal</b> trong ${nets.length} ngày có ghi ăn ≈ <b>${kg < 0 ? "giảm" : "tăng"} ${n1(Math.abs(kg))} kg</b>${goalLoss ? " mỡ" : ""}. ${ok ? "Đúng hướng mục tiêu." : goalLoss ? "Chưa thâm hụt — ăn sát mục tiêu hơn hoặc tập đủ buổi." : goalGain ? "Chưa đủ dư để tăng cơ — ăn thêm cho đủ mục tiêu." : "Đang lệch khỏi giữ cân."}</div></div>`;
+    }
+    // lịch
+    if (wk) {
+      h += `<div class="sect">Từng ngày</div><div class="list">${xs.map((x) => `<button class="row" data-act="calDay:${x.d}"><span class="daybox ${x.isToday ? "today" : ""}"><small>${WD[x.date.getDay()]}</small><b>${x.date.getDate()}</b></span><span class="t"><span class="kind k-${x.kind}">${kindName(x.kind)}${x.done ? " ✓" : x.missed ? " · chưa tập" : ""}</span><small>${x.logged ? `Ăn ${n0(x.eat)}/${n0(c.kcal)} kcal · đạm ${n0(x.p)} g` : x.future ? "Sắp tới" : "Chưa ghi bữa ăn"}${x.ex ? ` · tập ${n0(x.ex)} kcal` : ""}${x.steps != null ? ` · ${n0(x.steps)} bước` : ""}</small></span>${ICON.chev}</button>`).join("")}</div>`;
+    } else {
+      const lead = (dates[0].getDay() + 6) % 7;
+      h += `<div class="sect">Lịch hoạt động</div><div class="card calgrid-card"><div class="calgrid">${["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((w) => `<span class="calwd">${w}</span>`).join("")}${"<span></span>".repeat(lead)}${xs.map((x) => {
+        const eatC = !x.logged ? "" : x.eat > c.kcal * 1.05 ? "var(--orange)" : "var(--green)";
+        return `<button class="calc${x.isToday ? " today" : ""}${x.future ? " fut" : ""}" data-act="calDay:${x.d}" aria-label="${fmtDM(x.d)} ${kindName(x.kind)}${x.done ? " đã tập" : ""}"><b>${x.date.getDate()}</b><i class="${dotCls(x)}" style="--k:${KCOL[x.kind]}">${x.done ? "✓" : ""}</i><small style="color:${eatC || "var(--label3)"}">${x.logged ? kShort(x.eat) : "·"}</small></button>`;
+      }).join("")}</div>
+      <div class="callegend">${["strength", "cardio", "pb"].map((k) => `<span><i class="cdot done" style="--k:${KCOL[k]}">✓</i>${kindName(k)}</span>`).join("")}<span><i class="cdot" style="--k:var(--label2)"></i>Bỏ lỡ</span><span><i class="cdot plan" style="--k:var(--label2)"></i>Sắp tới</span></div>
+      <p class="hint mt8">Số dưới mỗi ngày = calo đã ăn: <b style="color:var(--green)">xanh</b> trong mục tiêu, <b style="color:var(--orange)">cam</b> vượt mục tiêu.</p></div>`;
+    }
+    // biểu đồ
+    const lab = (x, i) => (wk ? WD[x.date.getDay()] : (i === 0 || (i + 1) % 5 === 0) ? String(x.date.getDate()) : "");
+    h += `<div class="sect">Ăn vào so với mục tiêu</div><div class="card">${barSvg("eat", xs.map((x, i) => ({ v: x.logged ? x.eat : null, stub: !x.future, c: x.eat > c.kcal * 1.05 ? "var(--orange)" : "var(--green)", lab: lab(x, i), hl: x.isToday, tip: `${WD[x.date.getDay()]} ${fmtDM(x.d)}: ${x.logged ? `ăn ${n0(x.eat)} kcal (mục tiêu ${n0(c.kcal)}) · đạm ${n0(x.p)} g` : "chưa ghi bữa ăn"}` })), { line: c.kcal, lineLab: "Mục tiêu " + n0(c.kcal), vals: wk, fmt: kShort, aria: "Calo ăn mỗi ngày" })}
+      <div class="callegend"><span><i class="sw" style="background:var(--green)"></i>Trong mục tiêu</span><span><i class="sw" style="background:var(--orange)"></i>Vượt mục tiêu</span><span><i class="sw dash"></i>Mục tiêu</span></div></div>`;
+    h += `<div class="sect">Vận động — calo đốt thêm khi tập</div><div class="card">${barSvg("ex", xs.map((x, i) => ({ v: x.ex || null, stub: false, c: KCOL[x.kind], lab: lab(x, i), hl: x.isToday, tip: `${WD[x.date.getDay()]} ${fmtDM(x.d)}: ${x.done ? `${kindName(x.kind)} · ${n0(x.min)} phút · ${n0(x.ex)} kcal` : x.kind === "rest" ? "ngày hồi phục" : x.future ? "sắp tới: " + kindName(x.kind) : "chưa tập"}` })), { vals: wk, aria: "Calo tập mỗi ngày" })}
+      <div class="callegend">${["strength", "cardio", "pb"].map((k) => `<span><i class="sw" style="background:${KCOL[k]}"></i>${kindName(k)}</span>`).join("")}</div></div>`;
+    if (st.length) h += `<div class="sect">Bước chân</div><div class="card">${barSvg("st", xs.map((x, i) => ({ v: x.steps, c: "var(--blue)", lab: lab(x, i), hl: x.isToday, tip: `${fmtDM(x.d)}: ${x.steps != null ? n0(x.steps) + " bước" : "không có số"}` })), { line: num(S.train.steps) || 8000, lineLab: "Mục tiêu " + n0(num(S.train.steps) || 8000), vals: wk, fmt: kShort, aria: "Bước chân" })}</div>`;
+    if (nets.length) h += `<div class="sect">Cân bằng năng lượng (ăn − tiêu hao)</div><div class="card">${barSvg("net", xs.map((x, i) => ({ v: x.net, c: x.net < 0 ? "var(--green)" : "var(--orange)", lab: lab(x, i), hl: x.isToday, tip: `${fmtDM(x.d)}: ${x.net == null ? "chưa đủ số (cần ghi bữa ăn)" : `ăn ${n0(x.eat)} − tiêu hao ${n0(x.spent)} = ${x.net > 0 ? "+" : ""}${n0(x.net)} kcal`}` })), { neg: true, vals: wk, fmt: kShort, aria: "Cân bằng năng lượng", h: 130 })}
+      <div class="callegend"><span><i class="sw" style="background:var(--green)"></i>Thâm hụt (giảm mỡ)</span><span><i class="sw" style="background:var(--orange)"></i>Dư (tăng cân)</span></div><p class="hint mt8">Tiêu hao mỗi ngày = ${syncOn() ? "số đồng hồ (nghỉ + vận động), ngày không có số thì" : ""} BMR × sinh hoạt + calo buổi tập.</p></div>`;
+    const wpts = (calV.mode === "month" ? ws : []).map((x) => ({ d: x.d, kg: x.w, t: x.date.getTime() }));
+    if (wpts.length >= 2) h += `<div class="sect">Cân nặng</div><div class="card">${lineSvg(wpts)}</div>`;
+    return h;
+  }
+  function calSheet() {
+    const b = Sheet.el && Sheet.el.dataset.cal ? Sheet.body() : null;
+    if (b) { const st = b.scrollTop; b.innerHTML = calHtml(); b.scrollTop = st; return; }
+    Sheet.open("Lịch hoạt động", calHtml()); Sheet.el.dataset.cal = "1";
+  }
+  function calDaySheet(d) {
+    const c = calc(); const [x] = dayStats([new Date(d + "T00:00:00")], c);
+    const foods = S.food[d] || [];
+    let h = `<button class="chip" data-act="calBack" style="margin-bottom:10px">‹ Lịch</button>`;
+    h += `<div class="grid2"><div class="stat"><small>Đã ăn</small><b>${n0(x.eat)}<em>kcal</em></b><p>Mục tiêu ${n0(c.kcal)} · đạm ${n0(x.p)}/${c.protein} g</p></div><div class="stat"><small>${kindName(x.kind)}</small><b>${x.done ? n0(x.ex) + "<em>kcal</em>" : x.kind === "rest" ? "Nghỉ" : x.future ? "Sắp tới" : "Chưa tập"}</b><p>${x.done ? n0(x.min) + " phút" : esc(x.title || "")}</p></div>${x.steps != null ? `<div class="stat"><small>Bước chân</small><b>${n0(x.steps)}</b><p>Đồng hồ</p></div>` : ""}${x.net != null ? `<div class="stat"><small>Cân bằng</small><b>${x.net > 0 ? "+" : ""}${n0(x.net)}<em>kcal</em></b><p>Tiêu hao ~${n0(x.spent)}</p></div>` : ""}${x.w != null ? `<div class="stat"><small>Cân nặng</small><b>${n1(x.w)}<em>kg</em></b><p>&nbsp;</p></div>` : ""}</div>`;
+    h += `<div class="sect">Bữa ăn</div>${foods.length ? `<div class="list">${foods.map((f) => `<div class="row"><span class="t"><b>${esc(f.name)}</b><small>${(MEALS.find((m) => m[0] === f.meal) || [, ""])[1]}${f.note ? " · " + esc(f.note) : ""}</small></span><span class="v">${n0(f.kcal)}</span></div>`).join("")}</div>` : `<p class="hint">Chưa ghi bữa nào ngày này.</p>`}`;
+    Sheet.open(new Date(d + "T00:00:00").toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "numeric" }), h);
+  }
+  function calCard() {
+    const c = calc(); if (!c) return "";
+    const xs = dayStats(Array.from({ length: 7 }, (_, i) => addDays(mondayOf(new Date()), i)), c);
+    const done = xs.filter((x) => x.done).length, planned = xs.filter((x) => x.kind !== "rest").length;
+    const lg = xs.filter((x) => x.logged && !x.future);
+    const mx = Math.max(c.kcal, ...xs.map((x) => x.eat)) || 1;
+    return `<button class="card press calmini" data-act="calOpen" style="width:100%;text-align:left"><div style="display:flex;justify-content:space-between;align-items:baseline"><h3>Tuần này</h3><span class="small muted">Lịch & báo cáo ›</span></div>
+      <p class="small mt8">${done}/${planned} buổi tập${lg.length ? ` · ăn TB ${n0(lg.reduce((a, x) => a + x.eat, 0) / lg.length)}/${n0(c.kcal)} kcal` : " · chưa ghi bữa ăn"}</p>
+      <div class="minibars">${xs.map((x) => `<span><i style="height:${x.logged ? Math.max(6, (x.eat / mx) * 62) : 4}%;background:${!x.logged ? "var(--fill2)" : x.eat > c.kcal * 1.05 ? "var(--orange)" : "var(--green)"}"></i><b class="${dotCls(x)}" style="--k:${KCOL[x.kind]}">${x.done ? "✓" : ""}</b><small${x.isToday ? ' style="color:var(--label);font-weight:700"' : ""}>${WD[x.date.getDay()]}</small></span>`).join("")}</div></button>`;
+  }
+
   /* ----- Tập luyện ----- */
   // nhãn calo: đồng hồ đo (⌚) > ước tính (~)
   function kcalLabel(dateKey, s) { const L = S.log[dateKey]; const c = calc(); const w = c && L ? watchNet(L, c.bmr) : null; return w != null ? `⌚ ${n0(w)} kcal` : `~${n0(sessionKcal(s))} kcal`; }
@@ -1064,6 +1209,7 @@
     const wkK = order.reduce((a, d) => a + (pl.sess[d].kind === "rest" ? 0 : sessionKcal(pl.sess[d]) || 0), 0);
     h += `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3>Tuần này: ${pl.days} buổi tập · ${7 - pl.days} ngày nghỉ</h3><p class="small mt8">Đốt thêm ước tính ~${n0(wkK)} kcal/tuần${c.wr ? ` · đã hiệu chỉnh theo ${c.wr.n} buổi đồng hồ đo` : ""}</p></div></div>
       <p class="hint mt8">Bấm vào từng ngày để đổi buổi tập hoặc nghỉ. Muốn đổi cố định mọi tuần thì bấm nút dưới.</p><button class="btn sec small mt8" data-act="weekEdit">Chỉnh lịch cố định hằng tuần</button></div>`;
+    h += calCard();
     h += `<button class="row card" style="width:100%" data-act="syncOpen"><span class="t"><b>⌚ Đồng hồ thông minh</b><small>${!S.sync.device ? "Chọn đồng hồ bạn dùng (hoặc không dùng)" : !hasWatch() ? "Không dùng — app ước tính từ lịch tập" : syncOn() ? (S.sync.last ? "Đồng bộ lần cuối " + new Date(S.sync.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "Chưa nhận dữ liệu — bấm để cài") : "Android: nhập số đồng hồ sau mỗi buổi"}</small></span>${ICON.chev}</button>`;
     h += `<div class="list">${order.map((d, i) => { const s = pl.sess[d]; const date = addDays(monday, i); const isT = d === now.getDay(); const done = S.log[dk(date)] && S.log[dk(date)].done;
       return `<button class="row" data-act="session:${d}"><span class="daybox ${isT ? "today" : ""}"><small>${WD[d]}</small><b>${date.getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}${done ? " ✓" : ""}</b><small>${s.changed ? "✎ Đã đổi riêng ngày này · " : ""}${s.kind === "rest" ? "Đi bộ + giãn cơ" : `~${s.min}' · ${kcalLabel(dk(date), s)}`}</small></span>${ICON.chev}</button>`; }).join("")}</div>`;
@@ -1241,7 +1387,7 @@
       h += `<div id="wizPrev" class="mt12">${wizPreview()}</div>`;
     } else {
       h += `<div class="sect mt0">Bộ môn (chọn nhiều)</div><div class="chips">${[["strength", "🏋️ Kháng lực"], ["cardio", "🏃 Cardio"], ["pickleball", "🏓 Pickleball"]].map((s) => `<button class="chip ${S.train.sports.includes(s[0]) ? "on" : ""}" data-act="sport:${s[0]}">${s[1]}</button>`).join("")}</div>`;
-      h += `<div class="sect">Số buổi mỗi tuần</div>` + seg("train.days", [[2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"]], true);
+      h += `<div class="sect">Số buổi mỗi tuần</div>` + seg("train.days", [[2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7, "7"]], true) + (+S.train.days >= 6 ? `<p class="hint mt8">${+S.train.days === 7 ? "Tập 7 buổi: app tự xếp ít nhất 2 buổi nhẹ (cardio vùng 2 / Pickleball vui) xen giữa buổi tạ để cơ kịp hồi phục. Ngủ đủ 7–8 tiếng." : "Tập 6 buổi: buổi tạ không dồn liền nhau, CN nghỉ hồi phục."} Calo ăn đã tính sẵn cả tuần — ngày tập không cần ăn bù.</p>` : "");
       h += `<div class="sect">Thời gian mỗi buổi</div>` + seg("train.minutes", [[30, "30'"], [45, "45'"], [60, "60'"], [90, "90'"]], true);
       h += `<div class="sect">Nơi tập</div>` + seg("train.place", [["gym", "Phòng gym"], ["home", "Ở nhà"], ["both", "Cả hai"]], true);
       h += `<div class="sect">Kinh nghiệm tập tạ</div>` + seg("train.level", [[0, "Mới (< 6 th)"], [1, "6 th – 2 năm"], [2, "> 2 năm"]], true);
@@ -1539,7 +1685,7 @@
       syncCopy: async () => { try { await navigator.clipboard.writeText(syncToken()); toast("Đã chép mã đồng bộ"); } catch (_) { toast("Giữ lâu vào mã để chép"); } },
       syncPull: async () => { toast("Đang tải…"); const ok = await pullSync(true); render(); syncSheet(); toast(ok ? "Đã cập nhật số từ đồng hồ" : "Chưa lấy được — kiểm tra mạng / Phím tắt"); },
       weekSet: () => { const w = baseWeek(); w[+a1] = a2; S.train.week = w; S.train.days = w.filter((k) => k !== "rest").length; save(); render(); const b = Sheet.body(); const st = b.scrollTop; weekSheet(); Sheet.body().scrollTop = st; },
-      weekAuto: () => { S.train.week = null; S.train.days = clamp(S.train.days, 2, 6); save(); render(); weekSheet(); toast("App đã tự xếp lại lịch"); },
+      weekAuto: () => { S.train.week = null; S.train.days = clamp(S.train.days, 2, 7); save(); render(); weekSheet(); toast("App đã tự xếp lại lịch"); },
       saveWatch: () => {
         const kc = num($("#wK").value), mi = num($("#wM").value), hr = num($("#wH").value), type = $("#wType").value;
         if (!kc || kc < 10 || kc > 3000) { toast("Calo không hợp lệ (10–3.000)"); return; }
@@ -1568,6 +1714,12 @@
       fmeal: () => { pendingFood.meal = a1; renderFoodResult(); },
       fnoteAdd: () => { const t = $("#fNote"); if (!t) return; const v = el.dataset.v; t.value = t.value.trim() ? t.value.trim().replace(/[,;.]$/, "") + ", " + v.toLowerCase() : v; t.focus(); },
       frecalc: () => foodRecalc(el),
+      calOpen: () => { calV.mode = "week"; calV.ref = null; calSheet(); },
+      calMode: () => { calV.mode = a1; calSheet(); },
+      calNav: () => { const r = calV.ref ? new Date(calV.ref + "T00:00:00") : new Date(); const n = calV.mode === "week" ? addDays(r, 7 * +a1) : new Date(r.getFullYear(), r.getMonth() + +a1, 1); if (dk(n) > dk() && calV.mode === "week" && dk(mondayOf(n)) > dk()) return; calV.ref = dk(n); calSheet(); },
+      calDay: () => calDaySheet(a1),
+      calBack: () => calSheet(),
+      calTip: () => { const t = document.getElementById("tip-" + a1); if (t && TIP[a1]) { t.textContent = TIP[a1][+a2]; t.classList.remove("muted"); } },
       fans: () => { const t = $("#fNote"), b = $('[data-act="frecalc"]'); if (!t || !b || b.disabled) return; const v = el.dataset.v; t.value = t.value.trim() ? t.value.trim().replace(/[,;.]$/, "") + ", " + v.toLowerCase() : v; el.parentElement.querySelectorAll("button").forEach((x) => (x.disabled = true)); el.classList.add("on"); foodRecalc(b); },
       saveFood: () => {
         const pf = pendingFood; const its = pf.d.items.filter((_, i) => pf.keep[i]);
