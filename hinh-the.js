@@ -1654,6 +1654,13 @@
       img.src = url;
     });
   }
+  // bản nhẹ của ảnh món, dùng khi gửi kèm ảnh nhãn (số đã lấy từ nhãn, ảnh món chỉ để nhận tên)
+  function smallOf(cv, max = 560) {
+    const s = Math.min(1, max / Math.max(cv.width, cv.height));
+    const t = document.createElement("canvas"); t.width = Math.round(cv.width * s); t.height = Math.round(cv.height * s);
+    t.getContext("2d").drawImage(cv, 0, 0, t.width, t.height);
+    return t.toDataURL("image/jpeg", 0.7);
+  }
   function thumbOf(cv, size = 96) {
     const t = document.createElement("canvas"); t.width = t.height = size;
     const s = Math.max(size / cv.width, size / cv.height);
@@ -1683,7 +1690,7 @@
       stopTick();
       if (!Sheet.el || Sheet.body() !== body) return;
       if (!d.is_food) { body.innerHTML = `<div class="pose-shot"><img src="${r.data}" alt=""></div><div class="warn y">${ICON.info}<div>Ảnh này có vẻ không phải món ăn hay đồ uống. Thử chụp gần hơn, đủ sáng — nếu là chai/lon, chụp rõ nhãn và dung tích.</div></div><button class="btn sec" data-act="addFood">Thêm bằng tay</button>`; return; }
-      pendingFood = { thumb, img: r.data, ctx, note: "", d, mult: d.items.map(() => 1), keep: d.items.map(() => true), meal: mealGuess() };
+      pendingFood = { thumb, img: r.data, imgSmall: smallOf(r.canvas), ctx, note: "", d, mult: d.items.map(() => 1), keep: d.items.map(() => true), meal: mealGuess() };
       renderFoodResult();
     } catch (e) {
       stopTick();
@@ -1700,7 +1707,7 @@
     const timer = setTimeout(() => ctrl.abort(), 35000);
     let res;
     try {
-      res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image, context: ctx, note, ref: foodRefText(), ...(label ? { label } : {}) }) });
+      res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image, context: ctx, note, ref: label ? "" : foodRefText(), ...(label ? { label } : {}) }) });
     } catch (e) {
       throw new Error(e && e.name === "AbortError" ? "Chờ quá lâu — mạng chỗ bạn đang chậm. Thử lại hoặc thêm bằng tay." : "Không gọi được máy chủ — kiểm tra mạng (Wi-Fi/4G) rồi thử lại.");
     } finally { clearTimeout(timer); }
@@ -1723,10 +1730,12 @@
   async function onLabelFile(file) {
     const pf = pendingFood; if (!file || !pf) return;
     let r;
-    try { r = await resizeImage(file, 1600, 0.92); } catch (e) { toast(e.message); return; }
+    try { r = await resizeImage(file, 1200, 0.88); } catch (e) { toast(e.message); return; }
     toast("Đang đọc nhãn…");
     try {
-      const d = await foodScanCall(pf.img, pf.ctx || "", pf.note || "", r.data);
+      // ảnh món chỉ cần nhỏ (để AI biết là món gì), số lấy hết từ ảnh nhãn → gửi nhẹ, nhanh hơn
+      const small = pf.imgSmall || pf.img;
+      const d = await foodScanCall(small, pf.ctx || "", pf.note || "", r.data);
       if (pendingFood !== pf || !Sheet.el) return;
       if (!d.is_food) throw new Error("Chưa đọc được nhãn — chụp lại gần hơn, đủ sáng, giữ nhãn phẳng");
       pf.label = r.data;
