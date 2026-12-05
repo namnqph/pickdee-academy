@@ -1121,7 +1121,16 @@
     let soFar = c.bmr * fD + neat * fW + exDone, src = "est";
     const dv = S.dev[d];
     const fresh = dv && dv.a != null && (!isT || (S.sync.last && dk(new Date(S.sync.last)) === d));
-    if (fresh) {
+    if (fresh && dv.r > 150) {
+      // đồng hồ gửi ĐỦ calo nghỉ + vận động → dùng 100% số đồng hồ (khớp tổng calo trên mặt đồng hồ), chỉ cộng ước tính từ lúc đồng bộ tới giờ
+      let r = dv.r;
+      if (isT) {
+        const ls = new Date(S.sync.last), m0 = ls.getHours() * 60 + ls.getMinutes();
+        if (r > c.bmr * 1.5 * (m0 / 1440) + 200) r = r * (m0 / 1440); // hãng ghi sẵn calo nghỉ cả ngày → chia theo giờ
+        soFar = r + dv.a + c.bmr * Math.max(0, m - m0) / 1440 + neat * Math.max(0, fW - wakeFrac(m0));
+      } else soFar = r + dv.a;
+      src = "watch";
+    } else if (fresh) {
       let w = (dv.r > 300 ? dv.r : c.bmr * (isT ? 0 : 1)) + dv.a;
       if (isT) { const ls = new Date(S.sync.last), m0 = ls.getHours() * 60 + ls.getMinutes(); if (!(dv.r > 300)) w += c.bmr * (m0 / 1440); w += c.bmr * Math.max(0, m - m0) / 1440 + neat * Math.max(0, fW - wakeFrac(m0)); }
       soFar = soFar * 0.4 + w * 0.6; src = "watch";
