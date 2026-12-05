@@ -243,7 +243,15 @@
     ["Rượu trắng (rượu quê ~40 độ)", "1 chén 30ml", 30, 70, 0, 0, 0, 0],
     ["Soju", "1 chai 360ml", 360, 400, 0, 20, 0, 0],
     ["Nước gạo rang / nước ngô", "1 chai 500ml", 500, 160, 1, 38, 0.5, 0],
-    ["Whey pha nước", "1 muỗng 30g", 30, 120, 24, 3, 1.5, 0]
+    ["Whey pha nước", "1 muỗng 30g", 30, 120, 24, 3, 1.5, 0],
+    // TOPPING & phần thêm của đồ uống pha chế (trà sữa, sinh tố, nước ép)
+    ["Trân châu đen", "1 phần", 50, 100, 0, 25, 0, 0],
+    ["Trân châu trắng / sợi", "1 phần", 50, 80, 0, 20, 0, 0],
+    ["Thạch (dừa, konjac)", "1 phần", 40, 40, 0, 10, 0, 0],
+    ["Pudding trứng", "1 phần", 50, 90, 2, 12, 4, 0],
+    ["Kem cheese (macchiato)", "1 lớp", 40, 120, 2, 6, 10, 0],
+    ["Sữa đặc thêm vào đồ uống", "1 thìa", 20, 65, 1.5, 11, 1.7, 0],
+    ["Siro đường thêm vào đồ uống", "1 bơm", 15, 50, 0, 13, 0, 0]
   ];
 
   /* ---------- Bộ não PT trong máy: lỗi tư thế → vùng, cơ căng/yếu, rủi ro, bài sửa (có cách làm) ----------
