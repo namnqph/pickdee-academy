@@ -644,8 +644,6 @@
     const tt = dayTotals(today);
     const s = buildPlan().sess[new Date().getDay()];
     if (s.kind !== "rest" && !(S.log[today] && S.log[today].done)) out.push({ av: "🏋️", t: `<b>Hôm nay: ${esc(s.title)}.</b> ${s.kind === "strength" ? s.items.length + " bài, ~" + S.train.minutes + " phút." : ""} Đốt thêm ước tính ~${n0(sessionKcal(s))} kcal.`, act: ["Xem buổi tập", "session:" + new Date().getDay()] });
-    if (hr >= 17 && tt.p < c.protein * 0.7) out.push({ av: "🥚", t: `<b>Còn thiếu ${n0(c.protein - tt.p)} g đạm.</b> Bữa tối thêm 150 g ức gà / cá + 2 lòng trắng trứng, hoặc 1 muỗng whey.` });
-    if (tt.kcal > c.kcal + 150) out.push({ av: "🍽️", t: `<b>Đã vượt ${n0(tt.kcal - c.kcal)} kcal.</b> Không sao — đừng bỏ bữa. Ngày mai giữ đúng mục tiêu, tối nay đi bộ thêm 20–30 phút (~${n0(c.w * 3.5 * 0.4)} kcal).` });
     if (tt.kcal === 0 && hr >= 10) out.push({ av: "📸", t: "<b>Chưa ghi bữa nào hôm nay.</b> Chụp ảnh món ăn — mình tự nhận món và tính calo.", act: ["Chụp món ăn", "scanFood"] });
     const ad = c.ad;
     if (ad) {
@@ -726,10 +724,11 @@
       return h;
     }
     const today = dk(); const tt = dayTotals(today); const ex = doneKcal(today, buildPlan().sess[new Date().getDay()]);
-    const left = c.kcal - tt.kcal;
-    h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, c.kcal, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
-      <div><span>Mục tiêu</span><b>${n0(c.kcal)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
+    const tg = stampTarget(c); const left = tg - tt.kcal;
+    h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, tg, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
+      <div><span>Mục tiêu</span><b>${n0(tg)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
       <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span></p>` : ""}</div>`;
+    h += energyCards(c);
     if (showInstall()) h += installCard();
     if (syncOn()) {
       if (!S.sync.last) h += `<button class="row card" style="width:100%" data-act="syncOpen"><span class="t"><b>⌚ Kết nối đồng hồ — làm 1 lần</b><small>Để app tự lấy calo, bước chân, cân nặng mỗi ngày</small></span>${ICON.chev}</button>`;
@@ -1051,6 +1050,148 @@
     return h;
   }
 
+  /* =============== Năng lượng thời gian thực + tiến độ mục tiêu + gợi ý =============== */
+  // Mô hình (thống nhất với calc): tiêu hao 1 ngày = phần nền (TDEE đã hiệu chỉnh − phần tập chia đều) + calo buổi tập ngày đó.
+  //  · Phần nền chia theo giờ: BMR đều 24h, phần sinh hoạt (NEAT) rải trong giờ thức 6h–22h.
+  //  · Có đồng hồ: trộn 60% số đồng hồ + 40% ước tính (đồng hồ hay lệch 10–20%), giống cách tính TDEE.
+  //  · Mục tiêu ngày: mục tiêu gốc ± bù phần lệch 3 ngày trước (chia 3, tối đa 300 kcal), không thấp hơn sàn an toàn.
+  // lịch tuần dùng lại trong ~1,5 giây (quét nhiều tháng không bị chậm)
+  const _pc = { t: 0, m: {} };
+  function planOf(date) { const now = Date.now(); if (now - _pc.t > 1500) { _pc.t = now; _pc.m = {}; } const k = dk(mondayOf(date)); return _pc.m[k] || (_pc.m[k] = buildPlan(date)); }
+  const floorK = (c) => Math.max(c.male ? 1500 : 1200, Math.round(c.bmr * 0.95));
+  const isLoss = (c) => c.type === "fat_loss" || c.type === "weight_loss";
+  const wakeFrac = (m) => clamp((m - 360) / 960, 0, 1);
+  function spentDay(d, c, now = new Date()) {
+    const date = new Date(d + "T00:00:00"), isT = d === dk(now);
+    const s = planOf(date).sess[date.getDay()];
+    const L = S.log[d], done = !!(L && L.done) && s.kind !== "rest";
+    const exDone = doneKcal(d, s), exPlan = s.kind !== "rest" && !done ? sessionKcal(s) || 0 : 0;
+    const base = Math.max(c.bmr * 1.1, c.tdee - c.exDay), neat = base - c.bmr;
+    const m = isT ? now.getHours() * 60 + now.getMinutes() : 1440, fD = m / 1440, fW = isT ? wakeFrac(m) : 1;
+    let soFar = c.bmr * fD + neat * fW + exDone, src = "est";
+    const dv = S.dev[d];
+    const fresh = dv && dv.a != null && (!isT || (S.sync.last && dk(new Date(S.sync.last)) === d));
+    if (fresh) {
+      let w = (dv.r > 300 ? dv.r : c.bmr * (isT ? 0 : 1)) + dv.a;
+      if (isT) { const ls = new Date(S.sync.last), m0 = ls.getHours() * 60 + ls.getMinutes(); if (!(dv.r > 300)) w += c.bmr * (m0 / 1440); w += c.bmr * Math.max(0, m - m0) / 1440 + neat * Math.max(0, fW - wakeFrac(m0)); }
+      soFar = soFar * 0.4 + w * 0.6; src = "watch";
+    }
+    const full = isT ? soFar + c.bmr * (1 - fD) + neat * (1 - fW) + exPlan : soFar;
+    return { soFar: Math.round(soFar), full: Math.round(full), rest: Math.round(c.bmr * (1 - fD) + neat * (1 - fW)), exDone, exPlan, src, s, done };
+  }
+  function dayTarget(d, c, depth = 0) {
+    const tH = (S.tHist || {})[d];
+    if (d < dk() && tH) return tH.t;
+    let carry = 0;
+    if (depth < 2) for (let k = 1; k <= 3; k++) {
+      const p = dk(addDays(new Date(d + "T00:00:00"), -k)); const e = dayTotals(p).kcal; if (e < 300) continue;
+      const t = dayTarget(p, c, depth + 1), diff = e - t;
+      if (isLoss(c) ? diff > 0 : c.type === "muscle" ? diff < 0 : true) carry += diff / 3;
+    }
+    carry = clamp(Math.round(carry / 10) * 10, -(c.type === "muscle" ? 300 : 200), 300);
+    let t = c.kcal - carry;
+    t = Math.max(t, floorK(c)); if (c.type === "muscle") t = Math.min(t, c.kcal + 300);
+    return Math.round(t / 10) * 10;
+  }
+  function stampTarget(c) { const d = dk(); const t = dayTarget(d, c); S.tHist ||= {}; if (!S.tHist[d] || S.tHist[d].t !== t) { S.tHist[d] = { t, base: c.kcal }; save(); } return t; }
+  function trendW(upTo) {
+    const ws = S.weights.filter((w) => !upTo || w.d <= upTo).slice().sort((a, b) => a.d.localeCompare(b.d)); if (!ws.length) return null;
+    const last = ws.at(-1), near = ws.filter((w) => (new Date(last.d) - new Date(w.d)) / 864e5 <= 7).slice(-4);
+    return { kg: near.reduce((a, w) => a + w.kg, 0) / near.length, d: last.d, n: near.length };
+  }
+  function goalProg(c) {
+    const g = S.goal; const start = g.startDate || S.created || dk(); const today = dk();
+    const sw = num(g.startW) || (S.weights.slice().sort((a, b) => a.d.localeCompare(b.d))[0] || {}).kg || c.w;
+    const tw = num(g.targetW); const cur = trendW(); const curKg = cur ? cur.kg : c.w;
+    const days = Math.max(0, Math.round((new Date(today) - new Date(start)) / 864e5));
+    let net = 0, logged = 0, eat = 0, burn = 0;
+    for (let i = 0; i <= days && i < 400; i++) {
+      const d = dk(addDays(new Date(start + "T00:00:00"), i)); const e = dayTotals(d).kcal; if (e < 300 && d !== today) continue;
+      if (d === today && e === 0) continue;
+      const sp = spentDay(d, c); const b = d === today ? sp.soFar : sp.full; net += e - b; eat += e; burn += b; logged++;
+    }
+    const actual = curKg - sw, calKg = net / 7700;
+    let planned = null, dl = g.deadline ? new Date(g.deadline + "T00:00:00") : null;
+    if (tw != null && dl && dl > new Date(start)) planned = (tw - sw) * clamp(days / ((dl - new Date(start + "T00:00:00")) / 864e5), 0, 1);
+    else planned = c.type === "recomp" || c.type === "maintain" ? 0 : c.rate * days / 7;
+    const weeks = days / 7, pace = weeks >= 1.5 && cur ? actual / weeks : null;
+    const remain = tw != null ? tw - curKg : null;
+    const eta = pace && remain != null && Math.sign(pace) === Math.sign(remain) && Math.abs(remain) > 0.2 ? addDays(new Date(), Math.ceil((remain / pace) * 7)) : null;
+    return { start, sw, tw, curKg, hasW: !!cur, actual, calKg, net, eat, burn, logged, days: days + 1, cover: logged / (days + 1), planned, pace, remain, eta, dl };
+  }
+  // gợi ý cụ thể: đi bộ / bước / buổi tập / đổi món
+  const walkMin = (k, w) => Math.max(5, Math.round(k / ((3.3 * w) / 60) / 5) * 5);
+  const stepsFor = (k, w) => Math.round(k / (0.00057 * w) / 500) * 500;
+  const CUTS = [["Bớt 1 thìa dầu khi xào / chấm", 90], ["Bỏ 1 ly trà sữa / nước ngọt", 300], ["Bớt nửa bát cơm mỗi bữa chính", 200], ["Đổi đồ chiên/rán sang luộc, hấp", 150], ["Bỏ nước béo, nước sốt, mỡ hành", 100], ["Bia: 1 lon thay vì 3", 290]];
+  const ADDS = [["1 ly sữa tươi không đường + 1 quả chuối", 230], ["Thêm 1 bát cơm bữa trưa", 200], ["1 hộp sữa chua + 30 g hạt", 260], ["2 quả trứng luộc", 150]];
+  // chọn món vừa đủ: 1 món nhỏ nhất đủ bù; không có thì ghép từ món lớn xuống
+  function pickFoods(list, k) { const one = list.filter((x) => x[1] >= k).sort((a, b) => a[1] - b[1])[0]; if (one) return [one]; const out = []; let s = 0; for (const it of list.slice().sort((a, b) => b[1] - a[1])) { if (s >= k) break; out.push(it); s += it[1]; } return out; }
+  function energyAdvice(c, t, sp, tt, gp, tom) {
+    const out = [], hr = new Date().getHours(), w = c.w;
+    const left = t - tt.kcal; const projDef = sp.full - t; // thâm hụt dự kiến nếu ăn đúng mục tiêu
+    if (isLoss(c)) {
+      if (left < -50) {
+        const over = -left, wk = Math.min(over, Math.round((60 * 3.3 * w) / 60)), cut = c.kcal - tom;
+        out.push({ av: "🚶", t: `<b>Đã ăn vượt ${n0(over)} kcal.</b> Đi bộ nhanh ${walkMin(wk, w)} phút (≈ ${n0(stepsFor(wk, w))} bước) đốt ~${n0(wk)} kcal${wk < over ? `, phần còn lại ~${n0(over - wk)} kcal` : " là bù đủ"}${cut > 0 ? ` — ngày mai app tự giảm mục tiêu ${n0(cut)} kcal để bù dần (tối đa 3 ngày).` : wk < over ? " — mục tiêu ăn đã ở mức sàn an toàn nên không giảm thêm được, bù bằng vận động trong 2–3 ngày tới." : "."}` });
+      }
+      if (sp.exPlan) out.push({ av: "🏋️", t: `<b>Buổi ${kindName(sp.s.kind)} hôm nay chưa tập</b> — tập xong đốt thêm ~${n0(sp.exPlan)} kcal. Bỏ buổi thì thâm hụt hôm nay chỉ còn ~${n0(Math.max(0, projDef - sp.exPlan))} kcal.` });
+      if (hr >= 20 && tt.kcal > 300 && tt.kcal < floorK(c) * 0.8) out.push({ av: "⚠️", t: `<b>Hôm nay mới ăn ${n0(tt.kcal)} kcal</b> — quá thấp, dễ mất cơ và ăn bù ngày mai. Ăn thêm bữa nhẹ có đạm (sữa chua, trứng) cho đủ ~${n0(floorK(c))} kcal.` });
+    } else if (c.type === "muscle") {
+      if (hr >= 17 && left > 300) out.push({ av: "🍌", t: `<b>Còn thiếu ${n0(left)} kcal để tăng cơ.</b> Thêm: ${pickFoods(ADDS, left).map((x) => `${x[0]} (~${x[1]})`).join(", ")}.` });
+      if (sp.exPlan && sp.s.kind === "strength") out.push({ av: "🏋️", t: `<b>Buổi tạ hôm nay chưa tập</b> — không tập thì calo dư thành mỡ, không thành cơ.` });
+    } else if (Math.abs(left) > 300 && hr >= 18) out.push({ av: "⚖️", t: left < 0 ? `<b>Vượt ${n0(-left)} kcal.</b> Đi bộ ~${walkMin(-left, w)} phút để giữ cân.` : `<b>Còn ${n0(left)} kcal.</b> Ăn đủ để giữ cân và giữ cơ.` });
+    if (hr >= 15 && tt.p < c.protein * 0.7) out.push({ av: "🥚", t: `<b>Còn thiếu ${n0(c.protein - tt.p)} g đạm.</b> Bữa tới: 150 g ức gà/cá (~35 g) + 2 lòng trắng trứng (~7 g), hoặc 1 muỗng whey (~24 g).` });
+    // so với lộ trình
+    if (gp && gp.hasW && gp.days >= 10 && gp.planned != null && Math.abs(gp.planned) >= 0.2) {
+      const behind = isLoss(c) ? gp.actual - gp.planned : c.type === "muscle" ? gp.planned - gp.actual : 0;
+      if (behind > 0.3) {
+        const wl = gp.dl && gp.dl > new Date() ? Math.max(1, (gp.dl - new Date()) / 6048e5) : 4;
+        const need = clamp(Math.round((behind * 7700) / (wl * 7) / 10) * 10, 100, 400);
+        if (isLoss(c)) {
+          const act = Math.round(need / 2 / 10) * 10, food = need - act;
+          out.push({ av: "🎯", t: `<b>Đang chậm ${n1(behind)} kg so với kế hoạch.</b> Để kịp${gp.dl ? " hạn " + fmtDate(gp.dl) : " lộ trình 4 tuần tới"}, cần thâm hụt thêm ~${n0(need)} kcal/ngày:<br>• <b>Vận động +${n0(act)} kcal</b>: đi bộ nhanh ${walkMin(act, w)} phút/ngày (≈ +${n0(stepsFor(act, w))} bước) hoặc thêm 1 buổi Pickleball/tuần.<br>• <b>Ăn bớt ${n0(food)} kcal</b>: ${pickFoods(CUTS, food).map((x) => `${x[0]} (−${x[1]})`).join("; ")}.` });
+        } else out.push({ av: "🎯", t: `<b>Đang chậm ${n1(behind)} kg so với kế hoạch tăng cơ.</b> Ăn thêm ~${n0(need)} kcal/ngày: ${pickFoods(ADDS, need).map((x) => x[0]).join("; ")} — và tập đủ buổi tạ.` });
+      } else if (isLoss(c) && gp.pace != null && gp.pace < -0.01 * c.w) out.push({ av: "🛑", t: `<b>Giảm quá nhanh (${n1(Math.abs(gp.pace))} kg/tuần).</b> Trên 1% cân/tuần dễ mất cơ — ăn thêm ~200 kcal/ngày, ưu tiên đạm.` });
+      else if (behind <= 0) out.push({ av: "✅", t: `<b>Đúng hoặc nhanh hơn kế hoạch ${n1(Math.abs(behind))} kg.</b> Giữ nhịp ăn và tập hiện tại.` });
+    }
+    if (gp && gp.days >= 5 && gp.cover < 0.6) out.push({ av: "📝", t: `<b>Mới ghi ăn ${gp.logged}/${gp.days} ngày.</b> Ghi đủ các bữa thì số thâm hụt và gợi ý mới chuẩn.` });
+    return out;
+  }
+  function energyCards(c) {
+    const now = new Date(), today = dk(now), tt = dayTotals(today), sp = spentDay(today, c, now), t = stampTarget(c);
+    const net = tt.kcal - sp.soFar, gp = goalProg(c);
+    const tom = dayTarget(dk(addDays(now, 1)), c);
+    const projDef = sp.full - t, planDef = c.tdee - c.kcal;
+    const lossG = isLoss(c), gainG = c.type === "muscle";
+    const good = lossG ? net < 0 : gainG ? net > 0 : Math.abs(net) < 300;
+    const mx = Math.max(tt.kcal, sp.soFar, 1);
+    let h = `<div class="sect">Năng lượng hôm nay <span class="muted" style="text-transform:none;letter-spacing:0">· đến ${now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span></div><div class="card">
+      <div class="en3"><div><small>Nạp vào</small><b>${n0(tt.kcal)}</b></div><div><small>Tiêu hao${sp.src === "watch" ? " ⌚" : ""}</small><b>${n0(sp.soFar)}</b></div><div><small>${net <= 0 ? "Thâm hụt" : "Dư"}</small><b style="color:${good ? "var(--green)" : "var(--orange)"}">${net <= 0 ? "−" : "+"}${n0(Math.abs(net))}</b></div></div>
+      <div class="enbar"><span><i style="width:${(tt.kcal / mx) * 100}%;background:var(--accent)"></i></span><span><i style="width:${(sp.soFar / mx) * 100}%;background:var(--blue)"></i></span></div>
+      <div class="callegend" style="margin-top:6px"><span><i class="sw" style="background:var(--accent)"></i>Nạp</span><span><i class="sw" style="background:var(--blue)"></i>Tiêu hao (nền ${n0(sp.soFar - sp.exDone)}${sp.exDone ? " + tập " + n0(sp.exDone) : ""})</span></div>
+      <div class="rows mt12">
+        <div class="row"><span class="t"><b>Cả ngày dự kiến tiêu hao</b><small>${sp.exPlan ? `Gồm buổi ${kindName(sp.s.kind)} chưa tập ~${n0(sp.exPlan)} kcal` : sp.done ? "Đã gồm buổi tập hôm nay" : "Ngày hồi phục"}</small></span><span class="v">${n0(sp.full)}</span></div>
+        <div class="row"><span class="t"><b>Mục tiêu nạp hôm nay</b><small>${t !== c.kcal ? `Gốc ${n0(c.kcal)} ${t < c.kcal ? "−" : "+"} ${n0(Math.abs(c.kcal - t))} bù 3 ngày trước` : "Theo kế hoạch"} · còn ${tt.kcal <= t ? n0(t - tt.kcal) + " kcal" : "vượt " + n0(tt.kcal - t)}</small></span><span class="v">${n0(t)}</span></div>
+        <div class="row"><span class="t"><b>${projDef >= 0 ? "Thâm hụt" : "Dư"} cuối ngày nếu ăn đúng mục tiêu</b><small>Kế hoạch: ${planDef >= 0 ? "thâm hụt" : "dư"} trung bình ${n0(Math.abs(planDef))} kcal/ngày</small></span><span class="v">${projDef >= 0 ? "−" : "+"}${n0(Math.abs(projDef))}</span></div>
+        <div class="row"><span class="t"><b>Mục tiêu ngày mai</b><small>${tom !== c.kcal ? "Đã tự bù phần lệch hôm nay/các ngày trước" : "Giữ như kế hoạch"}</small></span><span class="v">${n0(tom)}</span></div>
+      </div></div>`;
+    // tiến độ mục tiêu
+    const g = GOALS[c.type].t;
+    let pct = null; if (gp.tw != null && Math.abs(gp.tw - gp.sw) >= 0.3) pct = clamp((gp.curKg - gp.sw) / (gp.tw - gp.sw), 0, 1);
+    const dir = (x) => (x < 0 ? "giảm " : "tăng ") + n1(Math.abs(x)) + " kg";
+    h += `<div class="sect">Tiến độ mục tiêu · ${esc(g)}</div><div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:1.375rem">${gp.hasW ? n1(gp.curKg) + " kg" : "Chưa có cân"}</b><span class="small muted">${n1(gp.sw)} → ${gp.tw != null ? n1(gp.tw) + " kg" : "chưa đặt cân mục tiêu"}</span></div>
+      ${pct != null ? `<div class="bar mt8"><i data-w="${pct}" style="background:var(--green)"></i></div><p class="small muted mt8">Đã đi được ${Math.round(pct * 100)}% chặng · còn ${n1(Math.abs(gp.remain))} kg${gp.eta ? (gp.eta - new Date() > 2 * 365 * 864e5 ? " · nhịp hiện tại quá chậm để tới đích" : ` · nhịp hiện tại tới đích ~${fmtDate(gp.eta)}`) : ""}${gp.dl ? ` · hạn ${fmtDate(gp.dl)}` : ""}</p>` : ""}
+      <div class="rows mt12">
+        <div class="row"><span class="t"><b>Theo cân nặng</b><small>Từ ${fmtDM(gp.start)} (${gp.days} ngày) · trung bình các lần cân 7 ngày gần nhất</small></span><span class="v">${gp.hasW ? dir(gp.actual) : "–"}</span></div>
+        <div class="row"><span class="t"><b>Theo calo (nạp − tiêu hao)</b><small>${n0(Math.abs(gp.net))} kcal ${gp.net <= 0 ? "thâm hụt" : "dư"} · ${gp.logged}/${gp.days} ngày có ghi ăn</small></span><span class="v">${gp.logged ? "≈ " + dir(gp.calKg) : "–"}</span></div>
+        <div class="row"><span class="t"><b>Kế hoạch đến hôm nay</b><small>${c.rate ? `${dir(c.rate).replace(" kg", " kg/tuần")}` : "Giữ cân"}</small></span><span class="v">${gp.planned ? dir(gp.planned) : "0 kg"}</span></div>
+      </div><p class="hint mt8">Cân dao động 0,5–1,5 kg/ngày vì nước — app lấy trung bình nhiều lần cân. Chênh giữa "theo cân" và "theo calo" lớn thường do ghi ăn thiếu.</p></div>`;
+    const adv = energyAdvice(c, t, sp, tt, gp, tom);
+    if (adv.length) h += `<div class="sect">Gợi ý để về đích</div><div class="list">${adv.map((m) => `<div class="coach"><span class="av" style="background:var(--fill)">${m.av}</span><div><p>${m.t}</p></div></div>`).join("")}</div>`;
+    return h;
+  }
+
   /* =============== Lịch hoạt động (kiểu Garmin): lịch tháng + biểu đồ tuần/tháng =============== */
   const calV = { mode: "week", ref: null };
   const KCOL = { strength: "var(--purple)", cardio: "var(--red)", pb: "var(--pbc)", rest: "var(--label3)" };
@@ -1065,14 +1206,14 @@
     const plans = {}; const today = dk();
     return dates.map((date) => {
       const d = dk(date); const mk = dk(mondayOf(date));
-      const pl = plans[mk] || (plans[mk] = buildPlan(date)); const s = pl.sess[date.getDay()];
+      const pl = plans[mk] || (plans[mk] = planOf(date)); const s = pl.sess[date.getDay()];
       const L = S.log[d]; const done = !!(L && L.done) && s.kind !== "rest";
       const ex = doneKcal(d, s); const dv = S.dev[d] || null; const tt = dayTotals(d);
       const logged = tt.kcal >= 300;
-      const spent = dv && dv.a != null ? Math.round((dv.r > 500 ? dv.r : c.bmr) + dv.a) : Math.round(c.bmr * c.neat + ex);
+      const sp = d <= today ? spentDay(d, c) : null; const spent = sp ? (d === today ? sp.soFar : sp.full) : 0; const t = dayTarget(d, c);
       const wt = S.weights.find((w) => w.d === d);
       return { d, date, kind: s.kind, title: s.title, done, ex, min: done ? (dv && dv.e) || s.min || +S.train.minutes || 0 : 0,
-        steps: dv && dv.s != null ? dv.s : null, eat: tt.kcal, p: tt.p, logged, spent, net: logged && d < today ? tt.kcal - spent : null,
+        steps: dv && dv.s != null ? dv.s : null, eat: tt.kcal, t, p: tt.p, logged, spent, net: logged && d <= today ? tt.kcal - spent : null,
         w: wt ? wt.kg : null, future: d > today, isToday: d === today, missed: !done && s.kind !== "rest" && d < today };
     });
   }
@@ -1148,11 +1289,11 @@
     }
     // lịch
     if (wk) {
-      h += `<div class="sect">Từng ngày</div><div class="list">${xs.map((x) => `<button class="row" data-act="calDay:${x.d}"><span class="daybox ${x.isToday ? "today" : ""}"><small>${WD[x.date.getDay()]}</small><b>${x.date.getDate()}</b></span><span class="t"><span class="kind k-${x.kind}">${kindName(x.kind)}${x.done ? " ✓" : x.missed ? " · chưa tập" : ""}</span><small>${x.logged ? `Ăn ${n0(x.eat)}/${n0(c.kcal)} kcal · đạm ${n0(x.p)} g` : x.future ? "Sắp tới" : "Chưa ghi bữa ăn"}${x.ex ? ` · tập ${n0(x.ex)} kcal` : ""}${x.steps != null ? ` · ${n0(x.steps)} bước` : ""}</small></span>${ICON.chev}</button>`).join("")}</div>`;
+      h += `<div class="sect">Từng ngày</div><div class="list">${xs.map((x) => `<button class="row" data-act="calDay:${x.d}"><span class="daybox ${x.isToday ? "today" : ""}"><small>${WD[x.date.getDay()]}</small><b>${x.date.getDate()}</b></span><span class="t"><span class="kind k-${x.kind}">${kindName(x.kind)}${x.done ? " ✓" : x.missed ? " · chưa tập" : ""}</span><small>${x.logged ? `Ăn ${n0(x.eat)}/${n0(x.t)} kcal · đạm ${n0(x.p)} g` : x.future ? "Sắp tới" : "Chưa ghi bữa ăn"}${x.ex ? ` · tập ${n0(x.ex)} kcal` : ""}${x.steps != null ? ` · ${n0(x.steps)} bước` : ""}</small></span>${ICON.chev}</button>`).join("")}</div>`;
     } else {
       const lead = (dates[0].getDay() + 6) % 7;
       h += `<div class="sect">Lịch hoạt động</div><div class="card calgrid-card"><div class="calgrid">${["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((w) => `<span class="calwd">${w}</span>`).join("")}${"<span></span>".repeat(lead)}${xs.map((x) => {
-        const eatC = !x.logged ? "" : x.eat > c.kcal * 1.05 ? "var(--orange)" : "var(--green)";
+        const eatC = !x.logged ? "" : x.eat > x.t * 1.05 ? "var(--orange)" : "var(--green)";
         return `<button class="calc${x.isToday ? " today" : ""}${x.future ? " fut" : ""}" data-act="calDay:${x.d}" aria-label="${fmtDM(x.d)} ${kindName(x.kind)}${x.done ? " đã tập" : ""}"><b>${x.date.getDate()}</b><i class="${dotCls(x)}" style="--k:${KCOL[x.kind]}">${x.done ? "✓" : ""}</i><small style="color:${eatC || "var(--label3)"}">${x.logged ? kShort(x.eat) : "·"}</small></button>`;
       }).join("")}</div>
       <div class="callegend">${["strength", "cardio", "pb"].map((k) => `<span><i class="cdot done" style="--k:${KCOL[k]}">✓</i>${kindName(k)}</span>`).join("")}<span><i class="cdot" style="--k:var(--label2)"></i>Bỏ lỡ</span><span><i class="cdot plan" style="--k:var(--label2)"></i>Sắp tới</span></div>
@@ -1160,7 +1301,7 @@
     }
     // biểu đồ
     const lab = (x, i) => (wk ? WD[x.date.getDay()] : (i === 0 || (i + 1) % 5 === 0) ? String(x.date.getDate()) : "");
-    h += `<div class="sect">Ăn vào so với mục tiêu</div><div class="card">${barSvg("eat", xs.map((x, i) => ({ v: x.logged ? x.eat : null, stub: !x.future, c: x.eat > c.kcal * 1.05 ? "var(--orange)" : "var(--green)", lab: lab(x, i), hl: x.isToday, tip: `${WD[x.date.getDay()]} ${fmtDM(x.d)}: ${x.logged ? `ăn ${n0(x.eat)} kcal (mục tiêu ${n0(c.kcal)}) · đạm ${n0(x.p)} g` : "chưa ghi bữa ăn"}` })), { line: c.kcal, lineLab: "Mục tiêu " + n0(c.kcal), vals: wk, fmt: kShort, aria: "Calo ăn mỗi ngày" })}
+    h += `<div class="sect">Ăn vào so với mục tiêu</div><div class="card">${barSvg("eat", xs.map((x, i) => ({ v: x.logged ? x.eat : null, stub: !x.future, c: x.eat > x.t * 1.05 ? "var(--orange)" : "var(--green)", lab: lab(x, i), hl: x.isToday, tip: `${WD[x.date.getDay()]} ${fmtDM(x.d)}: ${x.logged ? `ăn ${n0(x.eat)} kcal (mục tiêu ${n0(x.t)}) · đạm ${n0(x.p)} g` : "chưa ghi bữa ăn"}` })), { line: c.kcal, lineLab: "Mục tiêu " + n0(c.kcal), vals: wk, fmt: kShort, aria: "Calo ăn mỗi ngày" })}
       <div class="callegend"><span><i class="sw" style="background:var(--green)"></i>Trong mục tiêu</span><span><i class="sw" style="background:var(--orange)"></i>Vượt mục tiêu</span><span><i class="sw dash"></i>Mục tiêu</span></div></div>`;
     h += `<div class="sect">Vận động — calo đốt thêm khi tập</div><div class="card">${barSvg("ex", xs.map((x, i) => ({ v: x.ex || null, stub: false, c: KCOL[x.kind], lab: lab(x, i), hl: x.isToday, tip: `${WD[x.date.getDay()]} ${fmtDM(x.d)}: ${x.done ? `${kindName(x.kind)} · ${n0(x.min)} phút · ${n0(x.ex)} kcal` : x.kind === "rest" ? "ngày hồi phục" : x.future ? "sắp tới: " + kindName(x.kind) : "chưa tập"}` })), { vals: wk, aria: "Calo tập mỗi ngày" })}
       <div class="callegend">${["strength", "cardio", "pb"].map((k) => `<span><i class="sw" style="background:${KCOL[k]}"></i>${kindName(k)}</span>`).join("")}</div></div>`;
@@ -1180,7 +1321,7 @@
     const c = calc(); const [x] = dayStats([new Date(d + "T00:00:00")], c);
     const foods = S.food[d] || [];
     let h = `<button class="chip" data-act="calBack" style="margin-bottom:10px">‹ Lịch</button>`;
-    h += `<div class="grid2"><div class="stat"><small>Đã ăn</small><b>${n0(x.eat)}<em>kcal</em></b><p>Mục tiêu ${n0(c.kcal)} · đạm ${n0(x.p)}/${c.protein} g</p></div><div class="stat"><small>${kindName(x.kind)}</small><b>${x.done ? n0(x.ex) + "<em>kcal</em>" : x.kind === "rest" ? "Nghỉ" : x.future ? "Sắp tới" : "Chưa tập"}</b><p>${x.done ? n0(x.min) + " phút" : esc(x.title || "")}</p></div>${x.steps != null ? `<div class="stat"><small>Bước chân</small><b>${n0(x.steps)}</b><p>Đồng hồ</p></div>` : ""}${x.net != null ? `<div class="stat"><small>Cân bằng</small><b>${x.net > 0 ? "+" : ""}${n0(x.net)}<em>kcal</em></b><p>Tiêu hao ~${n0(x.spent)}</p></div>` : ""}${x.w != null ? `<div class="stat"><small>Cân nặng</small><b>${n1(x.w)}<em>kg</em></b><p>&nbsp;</p></div>` : ""}</div>`;
+    h += `<div class="grid2"><div class="stat"><small>Đã ăn</small><b>${n0(x.eat)}<em>kcal</em></b><p>Mục tiêu ${n0(x.t)} · đạm ${n0(x.p)}/${c.protein} g</p></div><div class="stat"><small>${kindName(x.kind)}</small><b>${x.done ? n0(x.ex) + "<em>kcal</em>" : x.kind === "rest" ? "Nghỉ" : x.future ? "Sắp tới" : "Chưa tập"}</b><p>${x.done ? n0(x.min) + " phút" : esc(x.title || "")}</p></div>${x.steps != null ? `<div class="stat"><small>Bước chân</small><b>${n0(x.steps)}</b><p>Đồng hồ</p></div>` : ""}${x.net != null ? `<div class="stat"><small>Cân bằng</small><b>${x.net > 0 ? "+" : "−"}${n0(Math.abs(x.net))}<em>kcal</em></b><p>Tiêu hao ${x.isToday ? "đến giờ " : ""}~${n0(x.spent)}</p></div>` : ""}${x.w != null ? `<div class="stat"><small>Cân nặng</small><b>${n1(x.w)}<em>kg</em></b><p>&nbsp;</p></div>` : ""}</div>`;
     h += `<div class="sect">Bữa ăn</div>${foods.length ? `<div class="list">${foods.map((f) => `<div class="row"><span class="t"><b>${esc(f.name)}</b><small>${(MEALS.find((m) => m[0] === f.meal) || [, ""])[1]}${f.note ? " · " + esc(f.note) : ""}</small></span><span class="v">${n0(f.kcal)}</span></div>`).join("")}</div>` : `<p class="hint">Chưa ghi bữa nào ngày này.</p>`}`;
     Sheet.open(new Date(d + "T00:00:00").toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "numeric" }), h);
   }
@@ -1192,7 +1333,7 @@
     const mx = Math.max(c.kcal, ...xs.map((x) => x.eat)) || 1;
     return `<button class="card press calmini" data-act="calOpen" style="width:100%;text-align:left"><div style="display:flex;justify-content:space-between;align-items:baseline"><h3>Tuần này</h3><span class="small muted">Lịch & báo cáo ›</span></div>
       <p class="small mt8">${done}/${planned} buổi tập${lg.length ? ` · ăn TB ${n0(lg.reduce((a, x) => a + x.eat, 0) / lg.length)}/${n0(c.kcal)} kcal` : " · chưa ghi bữa ăn"}</p>
-      <div class="minibars">${xs.map((x) => `<span><i style="height:${x.logged ? Math.max(6, (x.eat / mx) * 62) : 4}%;background:${!x.logged ? "var(--fill2)" : x.eat > c.kcal * 1.05 ? "var(--orange)" : "var(--green)"}"></i><b class="${dotCls(x)}" style="--k:${KCOL[x.kind]}">${x.done ? "✓" : ""}</b><small${x.isToday ? ' style="color:var(--label);font-weight:700"' : ""}>${WD[x.date.getDay()]}</small></span>`).join("")}</div></button>`;
+      <div class="minibars">${xs.map((x) => `<span><i style="height:${x.logged ? Math.max(6, (x.eat / mx) * 62) : 4}%;background:${!x.logged ? "var(--fill2)" : x.eat > x.t * 1.05 ? "var(--orange)" : "var(--green)"}"></i><b class="${dotCls(x)}" style="--k:${KCOL[x.kind]}">${x.done ? "✓" : ""}</b><small${x.isToday ? ' style="color:var(--label);font-weight:700"' : ""}>${WD[x.date.getDay()]}</small></span>`).join("")}</div></button>`;
   }
 
   /* ----- Tập luyện ----- */
@@ -1325,7 +1466,7 @@
     if (!c) return h + `<div class="card"><h3>Chưa có hồ sơ</h3><button class="btn mt12" data-act="wizard">Điền hồ sơ</button></div>`;
     const tt = dayTotals(foodDay);
     h += `<div style="display:flex;align-items:center;justify-content:space-between;margin:0 0 10px"><button class="btn ghost" data-act="day:-1" aria-label="Ngày trước">‹ Trước</button><b>${isToday ? "Hôm nay" : fmtDate(foodDay)}</b><button class="btn ghost" data-act="day:1" ${isToday ? "disabled" : ""} aria-label="Ngày sau">Sau ›</button></div>`;
-    h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, c.kcal, "var(--accent)", n0(Math.abs(c.kcal - tt.kcal)), c.kcal - tt.kcal >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend"><div><span>Mục tiêu</span><b>${n0(c.kcal)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Chất xơ</span><b>${n0(tt.fiber)}/${c.fiber} g</b></div></div></div>
+    h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, dayTarget(foodDay, c), "var(--accent)", n0(Math.abs(dayTarget(foodDay, c) - tt.kcal)), dayTarget(foodDay, c) - tt.kcal >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend"><div><span>Mục tiêu</span><b>${n0(dayTarget(foodDay, c))}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Chất xơ</span><b>${n0(tt.fiber)}/${c.fiber} g</b></div></div></div>
       <div class="macro mt12">${[["Đạm", tt.p, c.protein, "var(--red)"], ["Tinh bột", tt.c, c.carbs, "var(--accent)"], ["Béo", tt.f, c.fat, "var(--blue)"]].map((m) => `<div><small><span>${m[0]}</span><b>${n0(m[1])}/${m[2]}g</b></small>${bar(m[1] / m[2], m[1] > m[2] * 1.1 ? "var(--orange)" : m[3])}</div>`).join("")}</div></div>`;
     h += `<div class="btns" style="margin:0 0 14px"><button class="btn" data-act="scanFood">${ICON.cam} Chụp món ăn</button><button class="btn sec" data-act="addFood" style="flex:.6">${ICON.plus} Thêm</button></div>`;
     const arr = S.food[foodDay] || [];
@@ -1451,7 +1592,7 @@
     const thumb = thumbOf(r.canvas);
     const body = Sheet.open("Đang phân tích món ăn", `<div class="pose-shot"><img src="${r.data}" alt="Món ăn"></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Coach đang nhận món & ước khẩu phần…</b></div><div class="sk mt12" style="height:14px"></div><div class="sk mt8" style="height:14px;width:70%"></div></div>`);
     const c = calc(); const tt = dayTotals(foodDay);
-    const ctx = c ? `Mục tiêu: ${GOALS[c.type].t}. Calo/ngày ${c.kcal}, đã ăn ${Math.round(tt.kcal)}, còn ${Math.round(c.kcal - tt.kcal)}. Đạm còn ${Math.round(c.protein - tt.p)} g. Bệnh lý: ${c.conds.map((x) => x.name).join(", ") || "không"}. Dị ứng: ${S.health.allergy || "không"}.` : "Chưa có hồ sơ.";
+    const ctx = c ? `Mục tiêu: ${GOALS[c.type].t}. Calo hôm nay ${dayTarget(foodDay, c)}, đã ăn ${Math.round(tt.kcal)}, còn ${Math.round(dayTarget(foodDay, c) - tt.kcal)}. Đạm còn ${Math.round(c.protein - tt.p)} g. Bệnh lý: ${c.conds.map((x) => x.name).join(", ") || "không"}. Dị ứng: ${S.health.allergy || "không"}.` : "Chưa có hồ sơ.";
     try {
       const d = await foodScanCall(r.data, ctx, "");
       if (!Sheet.el || Sheet.body() !== body) return;
