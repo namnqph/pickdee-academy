@@ -200,6 +200,23 @@
       </table>
     </div>
 
+    <div class="card">
+      <h2>Báo trước khách</h2>
+      <div class="muted">Khách không bấm link hay quên nhập mã? Nhập SĐT khách đang tư vấn. Trong 7 ngày, khách đặt vợt bằng đúng số này thì đơn tự ghi cho anh/chị. Mỗi số chỉ ghi cho người báo trước, không áp dụng khách đã từng mua vợt.</div>
+      <form id="claimForm" style="margin-top:12px">
+        <div class="row2">
+          <div class="field"><label for="cPhone">SĐT KHÁCH</label><input id="cPhone" type="tel" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="09xx xxx xxx" required></div>
+          <div class="field"><label for="cName">TÊN (NẾU CÓ)</label><input id="cName" type="text" autocomplete="off" maxlength="60" placeholder="Anh Tuấn"></div>
+        </div>
+        <button class="btn" type="submit">Báo trước khách này</button>
+        <div class="msg" id="claimMsg"></div>
+      </form>
+      <table id="claimTable" class="hidden" style="margin-top:12px">
+        <thead><tr><th>Khách</th><th class="r">Trạng thái</th></tr></thead>
+        <tbody id="claimBody"></tbody>
+      </table>
+    </div>
+
     <div class="card" id="monthsCard">
       <h2>Hoa hồng theo tháng</h2>
       <table>
@@ -303,6 +320,7 @@
       return false;
     }
     const p = d.partner;
+    loadClaims();
     const link = location.origin + "/shop?ref=" + p.code;
     $("dName").textContent = p.full_name + (p.kind === "coach" ? " · Coach PickDee" : "");
     $("dCode").textContent = p.code;
@@ -341,7 +359,7 @@
     $("ordersTable").classList.toggle("hidden", !orders.length);
     $("ordersBody").innerHTML = orders.map(function (o) {
       const dt = new Date(o.created_at).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
-      return "<tr><td>" + esc(o.order_code) + '<div class="muted">' + dt + (o.source === "repeat" ? " · khách cũ" : "") + "</div></td><td>" + esc(o.customer) +
+      return "<tr><td>" + esc(o.order_code) + '<div class="muted">' + dt + (o.source === "repeat" ? " · khách cũ" : o.source === "claim" ? " · báo trước" : "") + "</div></td><td>" + esc(o.customer) +
         '</td><td class="r">' + Number(o.qty || 0) + '</td><td class="r"><span class="st ' + esc(o.status) + '">' + esc(ST[o.status] || o.status) + "</span></td></tr>";
     }).join("");
 
@@ -390,6 +408,33 @@
   }
 
   $("bankEdit").onclick = function () { $("bankForm").classList.remove("hidden"); this.classList.add("hidden"); };
+  const CST = { waiting: "Chờ khách đặt", matched: "Đã có đơn", expired: "Hết 7 ngày" };
+  async function loadClaims() {
+    const r = await sb.rpc("aff_claim_list", { p_token: token });
+    const list = (r.data && r.data.claims) || [];
+    $("claimTable").classList.toggle("hidden", !list.length);
+    $("claimBody").innerHTML = list.map(function (c) {
+      const until = new Date(c.expires_at).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+      const sub = c.status === "matched" ? esc(c.order_code || "") : c.status === "waiting" ? "đến " + until : "";
+      return "<tr><td>" + esc(c.phone) + (c.name ? '<div class="muted">' + esc(c.name) + "</div>" : "") +
+        '</td><td class="r"><span class="st' + (c.status === "matched" ? " eligible" : "") + '">' + esc(CST[c.status] || c.status) + "</span>" +
+        (sub ? '<div class="muted">' + sub + "</div>" : "") + "</td></tr>";
+    }).join("");
+  }
+  $("claimForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const m = $("claimMsg"), btn = this.querySelector("button");
+    m.className = "msg"; m.textContent = "Đang lưu…"; btn.disabled = true;
+    const r = await sb.rpc("aff_claim_add", { p_token: token, p_phone: $("cPhone").value, p_name: $("cName").value });
+    btn.disabled = false;
+    if (r.data && r.data.ok) {
+      const until = new Date(r.data.expires_at).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+      m.className = "msg ok"; m.textContent = (r.data.already ? "✓ Số này anh/chị đã báo rồi, giữ đến " : "✓ Đã ghi nhận, giữ đến ") + until;
+      $("cPhone").value = ""; $("cName").value = "";
+      loadClaims();
+    } else { m.className = "msg bad"; m.textContent = (r.data && r.data.reason) || "Chưa lưu được, anh/chị thử lại."; }
+  });
+
   $("bankForm").addEventListener("submit", async function (e) {
     e.preventDefault();
     const m = $("bankMsg");
