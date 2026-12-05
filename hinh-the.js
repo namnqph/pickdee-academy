@@ -39,7 +39,7 @@
     profile: { sex: "m", age: "", height: "", weight: "", waist: "", neck: "", hip: "", bf: "", rhr: "", sleep: "7", job: "sit", afMode: "auto", af: 1.375 },
     health: { parq: {}, conds: [], injuries: "", meds: "", allergy: "", diet: "all" },
     goal: { type: "fat_loss", targetW: "", targetWaist: "", deadline: "", why: "", startW: "", startDate: "" },
-    train: { sports: ["strength", "cardio", "pickleball"], days: 4, minutes: 60, place: "gym", level: 0, pbLevel: 1, steps: "", week: null },
+    train: { sports: ["strength", "cardio", "pickleball"], days: 4, minutes: 60, place: "gym", level: 0, pbLevel: 1, steps: "", week: null, cyc: 1 },
     dayOv: {},
     sync: { device: "", phone: "", token: "", last: 0, pulled: 0 }, dev: {},
     posture: {}, food: {}, water: {}, weights: [], waists: [], log: {}, kcalAdj: 0, adjLog: [], seen: {}
@@ -776,7 +776,7 @@
     h += `<div class="card"><h3>Mỗi ngày</h3><p class="hint">Tự tính lại khi cân nặng thay đổi</p>
       <div class="grid3 mt12"><div><small class="muted small">Calo</small><div style="font-size:1.5rem;font-weight:700;letter-spacing:-.02em">${n0(c.kcal)}</div><small class="muted small">${c.delta >= 0 ? "+" : ""}${n0(c.delta)} so với TDEE</small></div>
       <div><small class="muted small">Bước chân</small><div style="font-size:1.5rem;font-weight:700;letter-spacing:-.02em">${n0(c.steps)}</div><small class="muted small">bước/ngày</small></div>
-      <div><small class="muted small">Nước</small><div style="font-size:1.5rem;font-weight:700;letter-spacing:-.02em">${n1(c.water / 1000)} L</div><small class="muted small">ngày có tập +0,5 L</small></div></div>
+      <div><small class="muted small">Nước</small><div style="font-size:1.5rem;font-weight:700;letter-spacing:-.02em">${n1(c.water / 1000)} L</div><small class="muted small">ngày có tập +0,5 L</small></div></div>${cycRange(c)}
       <div class="macro mt12">${[["Đạm", c.protein, "var(--red)", `${n1(c.pgk)} g/kg`], ["Tinh bột", c.carbs, "var(--accent)", ""], ["Chất béo", c.fat, "var(--blue)", ""]].map((m) => `<div><small><span>${m[0]}</span><b>${m[1]} g</b></small>${bar(1, m[2])}<small class="mt8" style="margin:6px 0 0">${m[3] || n0((m[1] * (m[0] === "Chất béo" ? 9 : 4) / c.kcal) * 100) + "% calo"}</small></div>`).join("")}</div>
       <p class="hint mt12">Chất xơ ≥ ${c.fiber} g · ngủ 7–9 giờ · ${c.rate ? `${sign} ~${n1(Math.abs(c.rate))} kg/tuần` : "giữ cân, đổi thành phần cơ thể"}</p></div>`;
     if (c.milestones.length) {
@@ -1058,6 +1058,29 @@
   // lịch tuần dùng lại trong ~1,5 giây (quét nhiều tháng không bị chậm)
   const _pc = { t: 0, m: {} };
   function planOf(date) { const now = Date.now(); if (now - _pc.t > 1500) { _pc.t = now; _pc.m = {}; } const k = dk(mondayOf(date)); return _pc.m[k] || (_pc.m[k] = buildPlan(date)); }
+  // Ăn theo ngày tập (carb cycling): ngày tập nhiều calo ăn thêm (tinh bột), ngày nghỉ bớt — TỔNG TUẦN GIỮ NGUYÊN.
+  //  · Lệch = 60% chênh calo buổi tập so với TB tuần, giới hạn −250…+300; trừ TB để cả tuần cộng lại = 0.
+  //  · Ngày nghỉ giữ tinh bột ≥ max(80 g, 60% mức gốc). Đạm + béo không đổi.
+  function cycOff(d, c) {
+    if (+S.train.cyc === 0) return 0;
+    const date = new Date(d + "T00:00:00"), wk = "cyc" + dk(mondayOf(date));
+    if (planOf(date) && !_pc.m[wk]) {
+      const pl = planOf(date), r = c.wr ? c.wr.r : 1;
+      const ex = [0, 1, 2, 3, 4, 5, 6].map((i) => { const s = pl.sess[i]; return s.kind === "rest" ? 0 : exKcal(s.kind, s.min || kindMin(s.kind), c.w, { interval: s.interval }) * r; });
+      const mean = ex.reduce((a, b) => a + b, 0) / 7;
+      const minO = Math.min(0, Math.max(-Math.max(0, c.carbs - Math.max(80, c.carbs * 0.6)) * 4, floorK(c) - c.kcal));
+      let raw = ex.map((e) => clamp((e - mean) * 0.6, -250, 300));
+      const m1 = raw.reduce((a, b) => a + b, 0) / 7; raw = raw.map((o) => o - m1);
+      // ngày nghỉ chạm sàn tinh bột → phần thiếu trừ bớt đều ở ngày tập để tổng tuần vẫn 0
+      let lack = 0; raw = raw.map((o) => (o < minO ? ((lack += minO - o), minO) : o));
+      const pos = raw.filter((o) => o > 0).reduce((a, b) => a + b, 0);
+      if (lack && pos) raw = raw.map((o) => (o > 0 ? o - (lack * o) / pos : o));
+      _pc.m[wk] = mean < 30 ? Array(7).fill(0) : raw.map((o) => Math.round(o / 10) * 10);
+    }
+    return _pc.m[wk][date.getDay()];
+  }
+  // tinh bột theo ngày: đạm + béo cố định, phần calo lệch so với gốc dồn vào tinh bột
+  const carbsDay = (d, c) => Math.max(50, Math.round(c.carbs + (dayTarget(d, c) - c.kcal) / 4));
   const floorK = (c) => Math.max(c.male ? 1500 : 1200, Math.round(c.bmr * 0.95));
   const isLoss = (c) => c.type === "fat_loss" || c.type === "weight_loss";
   const wakeFrac = (m) => clamp((m - 360) / 960, 0, 1);
@@ -1089,8 +1112,9 @@
       if (isLoss(c) ? diff > 0 : c.type === "muscle" ? diff < 0 : true) carry += diff / 3;
     }
     carry = clamp(Math.round(carry / 10) * 10, -(c.type === "muscle" ? 300 : 200), 300);
-    let t = c.kcal - carry;
-    t = Math.max(t, floorK(c)); if (c.type === "muscle") t = Math.min(t, c.kcal + 300);
+    const off = cycOff(d, c);
+    let t = c.kcal + off - carry;
+    t = Math.max(t, floorK(c)); if (c.type === "muscle") t = Math.min(t, c.kcal + off + 300);
     return Math.round(t / 10) * 10;
   }
   function stampTarget(c) { const d = dk(); const t = dayTarget(d, c); S.tHist ||= {}; if (!S.tHist[d] || S.tHist[d].t !== t) { S.tHist[d] = { t, base: c.kcal }; save(); } return t; }
@@ -1157,6 +1181,21 @@
     if (gp && gp.days >= 5 && gp.cover < 0.6) out.push({ av: "📝", t: `<b>Mới ghi ăn ${gp.logged}/${gp.days} ngày.</b> Ghi đủ các bữa thì số thâm hụt và gợi ý mới chuẩn.` });
     return out;
   }
+  // "Ngày tập 2.150 · nghỉ 1.850" cho thẻ Mỗi ngày (theo tuần này)
+  function cycRange(c) {
+    const m = mondayOf(new Date()), o = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ o: cycOff(dk(addDays(m, i)), c), k: planOf(m).sess[addDays(m, i).getDay()].kind }));
+    const tr = o.filter((x) => x.k !== "rest").map((x) => x.o), rs = o.filter((x) => x.k === "rest").map((x) => x.o);
+    if (!o.some((x) => x.o)) return "";
+    const f = (a) => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? n0(c.kcal + lo) : n0(c.kcal + lo) + "–" + n0(c.kcal + hi); };
+    return `<p class="hint mt12">🍚 <b>Ăn theo ngày tập:</b> ngày tập ${f(tr)} kcal${rs.length ? " · ngày nghỉ " + f(rs) + " kcal" : ""} (thêm/bớt ở tinh bột) — ${n0(c.kcal)} là trung bình tuần.</p>`;
+  }
+  function tgtWhy(d, c, t) {
+    const off = cycOff(d, c), carry = c.kcal + off - t, k = planOf(new Date(d + "T00:00:00")).sess[new Date(d + "T00:00:00").getDay()].kind;
+    const p = [`Gốc ${n0(c.kcal)}`];
+    if (off) p.push(`${off > 0 ? "+" : "−"} ${n0(Math.abs(off))} ${k === "rest" ? "ngày nghỉ" : "ngày " + kindName(k)}`);
+    if (Math.abs(carry) >= 10) p.push(`${carry > 0 ? "−" : "+"} ${n0(Math.abs(carry))} bù 3 ngày trước`);
+    return p.length > 1 ? p.join(" ") : "Theo kế hoạch";
+  }
   function energyCards(c) {
     const now = new Date(), today = dk(now), tt = dayTotals(today), sp = spentDay(today, c, now), t = stampTarget(c);
     const net = tt.kcal - sp.soFar, gp = goalProg(c);
@@ -1171,7 +1210,7 @@
       <div class="callegend" style="margin-top:6px"><span><i class="sw" style="background:var(--accent)"></i>Nạp</span><span><i class="sw" style="background:var(--blue)"></i>Tiêu hao (nền ${n0(sp.soFar - sp.exDone)}${sp.exDone ? " + tập " + n0(sp.exDone) : ""})</span></div>
       <div class="rows mt12">
         <div class="row"><span class="t"><b>Cả ngày dự kiến tiêu hao</b><small>${sp.exPlan ? `Gồm buổi ${kindName(sp.s.kind)} chưa tập ~${n0(sp.exPlan)} kcal` : sp.done ? "Đã gồm buổi tập hôm nay" : "Ngày hồi phục"}</small></span><span class="v">${n0(sp.full)}</span></div>
-        <div class="row"><span class="t"><b>Mục tiêu nạp hôm nay</b><small>${t !== c.kcal ? `Gốc ${n0(c.kcal)} ${t < c.kcal ? "−" : "+"} ${n0(Math.abs(c.kcal - t))} bù 3 ngày trước` : "Theo kế hoạch"} · còn ${tt.kcal <= t ? n0(t - tt.kcal) + " kcal" : "vượt " + n0(tt.kcal - t)}</small></span><span class="v">${n0(t)}</span></div>
+        <div class="row"><span class="t"><b>Mục tiêu nạp hôm nay</b><small>${tgtWhy(today, c, t)} · còn ${tt.kcal <= t ? n0(t - tt.kcal) + " kcal" : "vượt " + n0(tt.kcal - t)}</small></span><span class="v">${n0(t)}</span></div>
         <div class="row"><span class="t"><b>${projDef >= 0 ? "Thâm hụt" : "Dư"} cuối ngày nếu ăn đúng mục tiêu</b><small>Kế hoạch: ${planDef >= 0 ? "thâm hụt" : "dư"} trung bình ${n0(Math.abs(planDef))} kcal/ngày</small></span><span class="v">${projDef >= 0 ? "−" : "+"}${n0(Math.abs(projDef))}</span></div>
         <div class="row"><span class="t"><b>Mục tiêu ngày mai</b><small>${tom !== c.kcal ? "Đã tự bù phần lệch hôm nay/các ngày trước" : "Giữ như kế hoạch"}</small></span><span class="v">${n0(tom)}</span></div>
       </div></div>`;
@@ -1467,7 +1506,7 @@
     const tt = dayTotals(foodDay);
     h += `<div style="display:flex;align-items:center;justify-content:space-between;margin:0 0 10px"><button class="btn ghost" data-act="day:-1" aria-label="Ngày trước">‹ Trước</button><b>${isToday ? "Hôm nay" : fmtDate(foodDay)}</b><button class="btn ghost" data-act="day:1" ${isToday ? "disabled" : ""} aria-label="Ngày sau">Sau ›</button></div>`;
     h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, dayTarget(foodDay, c), "var(--accent)", n0(Math.abs(dayTarget(foodDay, c) - tt.kcal)), dayTarget(foodDay, c) - tt.kcal >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend"><div><span>Mục tiêu</span><b>${n0(dayTarget(foodDay, c))}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Chất xơ</span><b>${n0(tt.fiber)}/${c.fiber} g</b></div></div></div>
-      <div class="macro mt12">${[["Đạm", tt.p, c.protein, "var(--red)"], ["Tinh bột", tt.c, c.carbs, "var(--accent)"], ["Béo", tt.f, c.fat, "var(--blue)"]].map((m) => `<div><small><span>${m[0]}</span><b>${n0(m[1])}/${m[2]}g</b></small>${bar(m[1] / m[2], m[1] > m[2] * 1.1 ? "var(--orange)" : m[3])}</div>`).join("")}</div></div>`;
+      <div class="macro mt12">${[["Đạm", tt.p, c.protein, "var(--red)"], ["Tinh bột", tt.c, carbsDay(foodDay, c), "var(--accent)"], ["Béo", tt.f, c.fat, "var(--blue)"]].map((m) => `<div><small><span>${m[0]}</span><b>${n0(m[1])}/${m[2]}g</b></small>${bar(m[1] / m[2], m[1] > m[2] * 1.1 ? "var(--orange)" : m[3])}</div>`).join("")}</div></div>`;
     h += `<div class="btns" style="margin:0 0 14px"><button class="btn" data-act="scanFood">${ICON.cam} Chụp món ăn</button><button class="btn sec" data-act="addFood" style="flex:.6">${ICON.plus} Thêm</button></div>`;
     const arr = S.food[foodDay] || [];
     MEALS.forEach(([k, name]) => {
@@ -1528,7 +1567,8 @@
       h += `<div id="wizPrev" class="mt12">${wizPreview()}</div>`;
     } else {
       h += `<div class="sect mt0">Bộ môn (chọn nhiều)</div><div class="chips">${[["strength", "🏋️ Kháng lực"], ["cardio", "🏃 Cardio"], ["pickleball", "🏓 Pickleball"]].map((s) => `<button class="chip ${S.train.sports.includes(s[0]) ? "on" : ""}" data-act="sport:${s[0]}">${s[1]}</button>`).join("")}</div>`;
-      h += `<div class="sect">Số buổi mỗi tuần</div>` + seg("train.days", [[2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7, "7"]], true) + (+S.train.days >= 6 ? `<p class="hint mt8">${+S.train.days === 7 ? "Tập 7 buổi: app tự xếp ít nhất 2 buổi nhẹ (cardio vùng 2 / Pickleball vui) xen giữa buổi tạ để cơ kịp hồi phục. Ngủ đủ 7–8 tiếng." : "Tập 6 buổi: buổi tạ không dồn liền nhau, CN nghỉ hồi phục."} Calo ăn đã tính sẵn cả tuần — ngày tập không cần ăn bù.</p>` : "");
+      h += `<div class="sect">Số buổi mỗi tuần</div>` + seg("train.days", [[2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7, "7"]], true) + (+S.train.days >= 6 ? `<p class="hint mt8">${+S.train.days === 7 ? "Tập 7 buổi: app tự xếp ít nhất 2 buổi nhẹ (cardio vùng 2 / Pickleball vui) xen giữa buổi tạ để cơ kịp hồi phục. Ngủ đủ 7–8 tiếng." : "Tập 6 buổi: buổi tạ không dồn liền nhau, CN nghỉ hồi phục."} ${+S.train.cyc === 0 ? "Calo ăn đã tính sẵn cả tuần — ngày tập không cần ăn bù." : "Ngày tập app tự cho ăn thêm tinh bột, ngày nghỉ bớt lại — tổng tuần không đổi."}</p>` : "");
+      h += `<div class="sect">Ăn theo ngày tập</div>` + seg("train.cyc", [[1, "Tập ăn nhiều, nghỉ ăn ít"], [0, "Ngày nào cũng như nhau"]], true) + `<p class="hint mt8">${+S.train.cyc === 0 ? "Mỗi ngày ăn cùng một mức calo — dễ nhớ, dễ làm." : "Ngày tập nặng thêm tinh bột để có sức tập và hồi phục; ngày nghỉ bớt lại. Đạm và chất béo giữ nguyên, tổng calo cả tuần không đổi."}</p>`;
       h += `<div class="sect">Thời gian mỗi buổi</div>` + seg("train.minutes", [[30, "30'"], [45, "45'"], [60, "60'"], [90, "90'"]], true);
       h += `<div class="sect">Nơi tập</div>` + seg("train.place", [["gym", "Phòng gym"], ["home", "Ở nhà"], ["both", "Cả hai"]], true);
       h += `<div class="sect">Kinh nghiệm tập tạ</div>` + seg("train.level", [[0, "Mới (< 6 th)"], [1, "6 th – 2 năm"], [2, "> 2 năm"]], true);
