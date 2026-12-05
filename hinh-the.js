@@ -796,7 +796,7 @@
   /* ----- Thông báo đẩy nhắc bữa (chạy cả khi đóng app) ----- */
   const PUSH_URL = SB_URL + "/functions/v1/body-meal-push";
   const VAPID = "BBTX2lpI1qdfCnsbAgEARxkgYeAPqmME7OnaGmx4rFzLMrhiAzK2xDS9fsswouwp4YPtEtX8TIQF68IEn6zSbgI";
-  const PUSH_LIVE = false; // bật khi Edge body-meal-push + bảng đã lên prod
+  const PUSH_LIVE = true; // Edge body-meal-push + bảng body_meal_push + cron 5' đã lên prod 05/12
   const pushOK = () => PUSH_LIVE && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const pushTok = () => (rmd().tok ||= Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => (b % 36).toString(36)).join(""));
   const pushTimes = () => Object.fromEntries(slotsOn().map((s) => [s.id, (rmd().times || {})[s.id] || s.due]));
