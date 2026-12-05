@@ -242,7 +242,7 @@
     const from = dk(addDays(today, -21));
     const ws = S.weights.filter((w) => w.d >= from).sort((a, b) => a.d.localeCompare(b.d));
     const days = [];
-    for (let i = 1; i <= 21; i++) { const k = dk(addDays(today, -i)); const k2 = dayTotals(k).kcal; if (k2 > 500) days.push(k2); }
+    for (let i = 1; i <= 21; i++) { const k = dk(addDays(today, -i)); const k2 = dayTotals(k).kcal; if (k2 >= Math.max(800, formulaTdee * 0.4)) days.push(k2); } // ngày ghi thiếu bữa (< 40% TDEE) làm TDEE thực tế thấp giả → bỏ
     if (ws.length < 4 || days.length < 10) return null;
     const t0 = new Date(ws[0].d).getTime();
     const xs = ws.map((w) => (new Date(w.d).getTime() - t0) / 864e5), ys = ws.map((w) => w.kg);
@@ -251,7 +251,7 @@
     const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / (xs.reduce((a, x) => a + (x - mx) ** 2, 0) || 1);
     const intake = days.reduce((a, b) => a + b) / days.length;
     let obs = intake - slope * 7700;
-    obs = clamp(obs, formulaTdee * 0.65, formulaTdee * 1.35);
+    obs = clamp(obs, formulaTdee * 0.8, formulaTdee * 1.3); // thích nghi chuyển hoá thật hiếm khi > 15–20%; lệch hơn thường do ghi thiếu
     const conf = clamp(days.length / 21, 0, 1) * clamp(span / 21, 0, 1);
     return { obs: Math.round(obs), conf, slopeWeek: slope * 7, intake: Math.round(intake), days: days.length };
   }
@@ -304,6 +304,10 @@
     else if (type === "muscle") rate = (lvl === 0 ? 0.0035 : lvl === 1 ? 0.0025 : 0.0015) * w;
     else rate = 0;
     if (eating && rate < 0) rate = Math.max(rate, -0.0035 * w);
+    const gout = conds.some((c) => c.id === "gout");
+    if (gout && rate < 0) rate = Math.max(rate, -0.5); // giảm nhanh làm tăng acid uric → lên cơn gout
+    const teen = a < 18;
+    if (teen && rate < 0) rate = Math.max(rate, -0.004 * w); // còn đang lớn: chỉ thâm hụt nhẹ
     if (noDeficit && rate < 0) rate = 0;
     const flags = [];
     let deadline = g.deadline ? new Date(g.deadline + "T00:00:00") : null;
@@ -316,12 +320,12 @@
         const weeks = (deadline - today) / 6048e5;
         const need = diff / weeks;
         if (need < lossMax || need > gainMax) {
-          const safe = need < 0 ? lossMax : gainMax;
+          const safe = need < 0 ? Math.max(lossMax, gout ? -0.5 : -Infinity, teen ? -0.004 * w : -Infinity, eating ? -0.0035 * w : -Infinity) : gainMax;
           suggestDeadline = addDays(today, Math.ceil((diff / safe) * 7));
           flags.push({ lv: "r", t: `Hạn ${fmtDate(deadline)} cần ${n1(Math.abs(need))} kg/tuần — vượt ngưỡng an toàn (${n1(Math.abs(safe))} kg/tuần). Đề xuất hạn: <b>${fmtDate(suggestDeadline)}</b>.` });
           rate = safe;
           deadline = suggestDeadline; // lộ trình theo hạn an toàn, không hứa hạn không đạt được
-        } else if ((need < 0 && !noDeficit) || need > 0) rate = need;
+        } else if ((need < 0 && !noDeficit) || need > 0) rate = need < 0 ? Math.max(need, gout ? -0.5 : -Infinity, teen ? -0.004 * w : -Infinity, eating ? -0.0035 * w : -Infinity) : need;
       } else {
         deadline = rate ? addDays(today, Math.ceil((diff / rate) * 7)) : null;
       }
@@ -331,17 +335,20 @@
     // ---- Calo mục tiêu ----
     let delta = rate < 0 ? (rate * 7700) / 7 : (rate * 5500) / 7;
     if (type === "recomp") delta = bf != null && bf > (male ? 18 : 26) ? -0.12 * tdee : -0.05 * tdee;
-    delta = clamp(delta, -1000, 500);
+    delta = clamp(delta, teen ? -300 : -1000, 500);
+    if (teen && delta < 0) flags.push({ lv: "y", t: `Dưới 18 tuổi cơ thể còn phát triển: app chỉ cho thâm hụt tối đa 300 kcal/ngày. Ưu tiên vận động + bỏ nước ngọt/đồ chiên hơn là ăn ít.` });
     let kcal = tdee + delta + (S.kcalAdj || 0);
     const floor = Math.max(male ? 1500 : 1200, Math.round(bmr * 0.95));
     if (kcal < floor) { kcal = floor; flags.push({ lv: "y", t: `Calo đã chạm sàn an toàn ${n0(floor)} kcal (không ăn thấp hơn BMR). Tăng vận động thay vì ăn ít hơn.` }); }
     if (noDeficit) kcal = Math.max(kcal, tdee);
+    if (conds.some((c) => c.id === "pregnant")) flags.push({ lv: "y", t: `Mang thai 3 tháng giữa cần ăn <b>thêm ~340 kcal</b>, 3 tháng cuối <b>+450</b>, cho con bú <b>+400–500 kcal</b>/ngày so với mức duy trì — app đang để mức duy trì, hỏi bác sĩ sản để cộng thêm (dùng nút chỉnh calo).` });
     kcal = Math.round(kcal / 10) * 10;
     const realRate = type === "recomp" ? 0 : (kcal - tdee) * 7 / (kcal < tdee ? 7700 : 5500);
 
     // ---- Macro ----
-    const refW = bmi > 30 ? 25 * (h / 100) ** 2 : w;
     const lean = bf != null && bf < (male ? 15 : 23);
+    // thừa cân: tính đạm theo cân ở BMI 25 — mỡ không cần đạm (ISSN/Helms). Người đo mỡ thấp (cơ nhiều) giữ cân thật
+    const refW = bmi > 25 && !(bf != null && bf < (male ? 20 : 28)) ? 25 * (h / 100) ** 2 : w;
     let pgk = { fat_loss: lean ? 2.3 : 2.0, weight_loss: 1.8, muscle: 1.8, recomp: 2.2, maintain: 1.6 }[type];
     const kidney = conds.find((c) => c.proteinCap);
     if (kidney) pgk = kidney.proteinCap;
@@ -349,12 +356,16 @@
     let fat = Math.round(Math.max(0.8 * refW, (0.25 * kcal) / 9));
     let carbs = Math.round((kcal - protein * 4 - fat * 9) / 4);
     if (carbs < 80) { fat = Math.round(Math.max(0.6 * refW, (kcal - protein * 4 - 80 * 4) / 9)); carbs = Math.round((kcal - protein * 4 - fat * 9) / 4); }
-    const fiber = Math.round((14 * kcal) / 1000);
+    const fiber = Math.max(Math.round((14 * kcal) / 1000), conds.some((c) => c.id === "lipid" || c.id === "diabetes") ? 30 : 0);
     const trainH = wk.reduce((a, k) => a + (k === "rest" ? 0 : kindMin(k)), 0) / 60 / 7;
-    const water = Math.round((35 * w + 600 * trainH) / 50) * 50;
+    let water = Math.round((35 * w + 600 * trainH) / 50) * 50;
+    if (gout) water = Math.max(water, 2500);
+    const fluidDr = conds.some((c) => c.id === "kidney" || c.id === "heart");
+    if (fluidDr) flags.push({ lv: "y", t: `Bệnh thận/tim có thể phải <b>giới hạn nước</b>: lượng nước ${n0(water)} ml là cho người khoẻ — uống theo chỉ định bác sĩ.` });
     const hrmax = Math.round(208 - 0.7 * a);
     const rhr = num(p.rhr);
     const zone = (lo, hi) => (rhr ? [Math.round(rhr + (hrmax - rhr) * lo), Math.round(rhr + (hrmax - rhr) * hi)] : [Math.round(hrmax * lo), Math.round(hrmax * hi)]);
+    if (conds.some((c) => c.id === "hypertension" || c.id === "heart") && S.health.parq.q_meds === "y") flags.push({ lv: "y", t: `Thuốc huyết áp/tim (nhất là nhóm chẹn beta) làm nhịp tim thấp hơn thật — vùng nhịp tim của app có thể sai. Dùng <b>thang gắng sức</b>: vùng 2 = vẫn nói trọn câu được.` });
     const zones = { z1: zone(0.5, 0.6), z2: zone(0.6, 0.7), z3: zone(0.7, 0.8), z4: zone(0.8, 0.9), z5: zone(0.9, 1.0) };
 
     // ---- Mốc ----
@@ -581,7 +592,9 @@
     return { kind: "pb", title: "Pickleball", min: kindMin("pb"), items: [
       { name: "Khởi động động 10'", rx: "Xoay khớp, chạy ngang (lateral shuffle), lunge xoay thân, xoay cổ tay – vai, 10 nhón gót nhanh" },
       { name: "Kỹ thuật 20'", rx: drills.join(" · ") },
-      { name: "Đánh trận 40–60'", rx: "Đánh đôi; giữ nhịp tim vùng 2–3, nghỉ uống nước giữa game" },
+      condObjs().some((x) => x.zoneCap)
+        ? { name: "Đánh nhẹ 30–40'", rx: "Đánh tập/rally nhẹ, KHÔNG thi đấu tính điểm; giữ nhịp tim ≤ vùng 2" + (calc() ? ` (≤ ${calc().zones.z2[1]} bpm)` : "") + ", nghỉ ngay khi tức ngực/chóng mặt" }
+        : { name: "Đánh trận 40–60'", rx: "Đánh đôi; giữ nhịp tim vùng 2–3, nghỉ uống nước giữa game" },
       { name: "Thả lỏng 5–8'", rx: "Giãn bắp chân/Achilles, đùi trước, cẳng tay, vai" }],
       note: (av.has("nhay") ? "Gối/cổ chân yếu: không lao lunge sâu, ưu tiên đánh đôi, mang băng hỗ trợ. " : "") + "Giày Pickleball/tennis đế bằng — KHÔNG đi giày chạy bộ (dễ lật cổ chân)." };
   }
@@ -644,7 +657,8 @@
     const L = lastLog(it.name, d); if (!L) return "";
     const kg = +L.kg || 0, reps = +L.reps || 0, top = it.reps[1];
     if (it.unit === "m" || it.pattern === "core") return `Lần trước (${fmtDM(L.d)}): ${L.kg ? L.kg + " kg · " : ""}${L.reps || "–"} — giữ form, tăng nhẹ.`;
-    if (reps >= top && kg) return `Lần trước ${kg} kg × ${reps}: đạt đỉnh → hôm nay thử <b>${kg + (it.lower ? 5 : 2.5)} kg</b> × ${it.reps[0]}`;
+    if (reps >= top && kg) { const st = kg < 20 ? 1 : 2.5, inc = Math.max(st, Math.round((kg * (it.lower ? 0.05 : 0.04)) / st) * st); return `Lần trước ${kg} kg × ${reps}: đạt đỉnh → hôm nay thử <b>${kg + inc} kg</b> × ${it.reps[0]}`; } // +4–5%: tạ đơn 10 kg không nhảy lên 15 kg
+    if (kg && reps && reps < it.reps[0] - 2) return `Lần trước ${kg} kg × ${reps}: thấp hơn mức ${it.reps[0]} lần — hôm nay <b>giảm còn ${Math.round(kg * 0.9 * 2) / 2} kg</b>, làm đủ số lần đúng kỹ thuật`;
     if (kg) return `Lần trước ${kg} kg × ${reps}: giữ ${kg} kg, cố thêm 1–2 lần`;
     return `Lần trước ${reps} lần: thử ${Math.min(reps + 2, top + 5)} lần`;
   }
@@ -709,23 +723,41 @@
     return h;
   }
   /* ----- Gợi ý 1 bữa ăn CHUẨN (đủ nhóm, có gram/bát, tính đúng tổng) ----- */
-  // [tên, đơn vị, gram/đơn vị hoặc 100, kcal, đạm, thẻ]
+  // món đạm: x = nhóm để lọc theo chế độ ăn / dị ứng / bệnh
   const PROT = [
-    { n: "ức gà áp chảo/luộc (bỏ da)", p: 31, k: 165, tag: "" },
-    { n: "cá hấp/kho nhạt (basa, rô phi, cá thu)", p: 22, k: 130, tag: "fish" },
-    { n: "thịt bò nạc xào ít dầu", p: 26, k: 180, tag: "red" },
-    { n: "thịt lợn thăn luộc/rim nhạt", p: 22, k: 145, tag: "red" },
-    { n: "tôm luộc/hấp", p: 24, k: 99, tag: "shell" },
-    { n: "đậu phụ sốt cà chua", p: 8, k: 90, tag: "veg" }
+    { n: "ức gà áp chảo/luộc (bỏ da)", p: 31, k: 165, x: ["meat", "chicken"] },
+    { n: "cá hấp/kho nhạt (basa, rô phi, cá thu)", p: 22, k: 130, x: ["fish"] },
+    { n: "thịt bò nạc xào ít dầu", p: 26, k: 180, x: ["meat", "beef", "red"] },
+    { n: "thịt lợn thăn luộc/rim nhạt", p: 22, k: 145, x: ["meat", "pork", "red"] },
+    { n: "tôm luộc/hấp", p: 24, k: 99, x: ["shell"] },
+    { n: "đậu phụ (bìa cứng) sốt cà chua", p: 12, k: 120, x: ["plant", "soy"] },
+    { n: "mì căn (seitan) xào nấm", p: 20, k: 150, x: ["plant", "gluten", "vegonly"] },
+    { n: "tempeh / đậu nành lên men áp chảo", p: 19, k: 195, x: ["plant", "soy", "vegonly"] }
   ];
+  /* Chế độ ăn + dị ứng: đọc cả lựa chọn chế độ ăn lẫn chữ khách gõ (ăn chay, hải sản, sữa, trứng…) */
+  function restr() {
+    const t = (S.health.allergy || "").toLowerCase().normalize("NFC"), d = S.health.diet || "all", has = (re) => re.test(t);
+    const vegan = d === "vegan" || has(/thuần chay|thuan chay|vegan|chay trường/);
+    const veg = vegan || d === "veg" || has(/(ăn|an) chay|^chay\b|[,;\s]chay\b|vegetarian/);
+    const sea = has(/hải sản|hai san|seafood/);
+    return {
+      veg, vegan,
+      noFish: veg || sea || has(/(^|[^a-zà-ỹ])cá([^a-zà-ỹ]|$)/),
+      noShell: veg || sea || has(/tôm|cua|ghẹ|ốc|sò|nghêu|ngao|hến|mực|giáp xác|shellfish/),
+      noBeef: veg || has(/(^|[^a-zà-ỹ])bò([^a-zà-ỹ]|$)/), noPork: veg || has(/lợn|heo/), noChicken: veg || has(/(^|[^a-zà-ỹ])gà([^a-zà-ỹ]|$)/),
+      noEgg: vegan || has(/trứng/), noDairy: vegan || has(/sữa|lactose|lactoza|whey/), noSoy: has(/đậu nành|đậu phụ|đậu hũ|tàu hũ|soy/),
+      noGluten: has(/gluten|lúa mì|celiac/), noNuts: has(/hạt|lạc|đậu phộng|óc chó|hạnh nhân|điều/)
+    };
+  }
+  function protOk(x, R) {
+    return !((R.veg && x.x.includes("meat")) || (R.noFish && x.x.includes("fish")) || (R.noShell && x.x.includes("shell")) || (R.noBeef && x.x.includes("beef")) || (R.noPork && x.x.includes("pork")) || (R.noChicken && x.x.includes("chicken")) || (R.noSoy && x.x.includes("soy")) || (R.noGluten && x.x.includes("gluten")));
+  }
   function protFor(c, seed) {
-    const veg = S.health.diet === "veg" || S.health.diet === "vegan";
-    let L = PROT.filter((x) => !veg || x.tag === "veg");
-    if (hasCond(c, "gout")) L = L.filter((x) => x.tag !== "shell" && x.tag !== "red");
-    if (hasCond(c, "lipid") || hasCond(c, "heart") || hasCond(c, "fattyliver")) L = L.filter((x) => x.tag !== "red" || x.n.includes("bò"));
-    const al = (S.health.allergy || "").toLowerCase();
-    L = L.filter((x) => !al || !al.split(/[,;]/).map((s) => s.trim()).filter(Boolean).some((a) => x.n.includes(a)));
-    if (!L.length) L = [PROT[5]];
+    const R = restr();
+    let L = PROT.filter((x) => protOk(x, R) && (R.veg || !x.x.includes("vegonly"))); // người ăn mặn: món quen thuộc
+    if (hasCond(c, "gout")) L = L.filter((x) => !x.x.includes("shell") && !x.x.includes("red"));
+    if (hasCond(c, "lipid") || hasCond(c, "heart") || hasCond(c, "fattyliver")) L = L.filter((x) => !x.x.includes("pork"));
+    if (!L.length) L = [{ n: "món đạm bạn ăn được (đậu, nấm, đạm thực vật…)", p: 10, k: 110, x: ["plant"] }];
     return L[seed % L.length];
   }
   function mealBudget(c, slot) {
@@ -743,29 +775,33 @@
     return { k: Math.round(k / 10) * 10, p: Math.round(p), why, over: tt.kcal >= tg };
   }
   function buildMeal(c, slot, seed) {
-    const b = mealBudget(c, slot), it = [], dia = hasCond(c, "diabetes");
+    const b = mealBudget(c, slot), it = [], dia = hasCond(c, "diabetes"), R = restr();
+    const MILK = R.noDairy ? (R.noSoy ? null : "1 ly sữa đậu nành không đường (220 ml)") : "1 ly sữa tươi không đường (220 ml)";
     const add = (t, k, p) => it.push({ t, k: Math.round(k), p: Math.round(p) });
     if (slot.id === "chieu") {
-      add(dia ? "1 hộp sữa chua không đường" : "1 hộp sữa chua ít đường", 70, 4);
-      if (b.p > 10) add("1 ly sữa tươi không đường (220 ml)", 130, 7);
+      if (!R.noDairy) add(dia ? "1 hộp sữa chua không đường" : "1 hộp sữa chua ít đường", 70, 4);
+      if ((b.p > 10 || R.noDairy) && MILK) add(MILK, 130, 7);
       if (b.k > 230) add(dia ? "1 quả táo hoặc ổi (thay chuối)" : "1 quả chuối", 90, 1);
-      if (b.k > 330) add("1 nắm hạt (15 g: hạnh nhân, óc chó)", 90, 3);
+      if (b.k > 330 && !R.noNuts) add("1 nắm hạt (15 g: hạnh nhân, óc chó)", 90, 3);
     } else if (slot.id === "sang") {
-      const eggs = clamp(Math.round((b.p * 0.5) / 6), 1, 3); add(`${eggs} quả trứng luộc/ốp ít dầu`, eggs * 75, eggs * 6);
-      let pl = b.p - eggs * 6;
-      if (pl > 12 && !hasCond(c, "kidney")) { add("1 ly sữa tươi không đường (220 ml)", 130, 7); pl -= 7; }
-      if (pl > 14 && !hasCond(c, "kidney")) add("1 muỗng whey pha nước (hoặc 1 hộp sữa chua Hy Lạp)", 120, 24);
-      const carbs = dia ? [["yến mạch nấu nước (50 g)", 190, 7], ["khoai lang luộc (1 củ 150 g)", 130, 2], ["bánh mì nguyên cám (2 lát)", 160, 7]] : [["bánh mì (1 ổ nhỏ)", 250, 8], ["yến mạch nấu sữa (50 g)", 190, 7], ["khoai lang luộc (1 củ 150 g)", 130, 2]];
+      let pl = b.p;
+      const kUsed = () => it.reduce((a, x) => a + x.k, 0), roomFor = (k) => kUsed() + k <= b.k - 120; // chừa ≥120 kcal cho tinh bột + rau
+      if (!R.noEgg) { const eggs = clamp(Math.min(Math.round((b.p * 0.5) / 6), Math.floor((b.k * 0.35) / 75)), 1, 3); add(`${eggs} quả trứng luộc/ốp ít dầu`, eggs * 75, eggs * 6); pl -= eggs * 6; }
+      else if (!R.noSoy) { add("150 g đậu phụ non / tào phớ không đường", 90, 9); pl -= 9; }
+      if (pl > 12 && !hasCond(c, "kidney") && MILK && roomFor(130)) { add(MILK, 130, 7); pl -= 7; }
+      if (pl > 14 && !hasCond(c, "kidney") && roomFor(120)) add(R.noDairy ? "1 muỗng đạm thực vật (đạm đậu Hà Lan) pha nước" : "1 muỗng whey pha nước (hoặc 1 hộp sữa chua Hy Lạp)", 120, 24);
+      let carbs = dia ? [["yến mạch nấu nước (50 g)", 190, 7], ["khoai lang luộc (1 củ 150 g)", 130, 2], ["bánh mì nguyên cám (2 lát)", 160, 7]] : [["bánh mì (1 ổ nhỏ)", 250, 8], [R.noDairy ? "yến mạch nấu nước (50 g)" : "yến mạch nấu sữa (50 g)", 190, 7], ["khoai lang luộc (1 củ 150 g)", 130, 2]];
+      if (R.noGluten) carbs = carbs.filter((x) => !/bánh mì|yến mạch/.test(x[0])).concat([["xôi/cơm nắm (100 g)", 170, 3]]);
       const cb = carbs[seed % carbs.length], used = it.reduce((a, x) => a + x.k, 0), left = b.k - used - 30;
-      const q = clamp(Math.round(left / cb[1] * 2) / 2, 0.5, 2);
+      const q = clamp(Math.round(left / cb[1] * 2) / 2, 0.5, dia ? 1.5 : 2); // tiểu đường: tinh bột mỗi bữa có trần
       add(`${q === 1 ? "" : q.toString().replace(".", ",") + " × "}${cb[0]}`, cb[1] * q, cb[2] * q);
       add("dưa leo / cà chua / rau sống", 30, 1);
     } else {
       const pr = protFor(c, seed + (slot.id === "toi" ? 1 : 0));
-      const g = clamp(Math.round((b.p * 0.8) / pr.p * 100 / 10) * 10, pr.tag === "veg" ? 150 : 80, pr.tag === "veg" ? 400 : 250);
+      const g = clamp(Math.round((b.p * 0.8) / pr.p * 100 / 10) * 10, pr.x.includes("plant") ? 100 : 80, Math.min(pr.x.includes("plant") ? 350 : 250, Math.floor((b.k * 0.45) / pr.k * 10) * 10)); // món đạm ≤ 45% calo bữa — đạm thực vật ít đặc, không để vượt calo
       add(`${g} g ${pr.n}`, pr.k * g / 100, pr.p * g / 100);
       const pl = b.p - pr.p * g / 100;
-      if (pl >= 6 && !hasCond(c, "kidney")) { const e = Math.min(2, Math.ceil(pl / 6)), cur = it[0].k + 120 + 100 + e * 75; if (cur > b.k + 40) add(`${e + 1} lòng trắng trứng luộc`, (e + 1) * 17, (e + 1) * 3.6); else add(`${e} quả trứng (luộc hoặc hấp)`, e * 75, e * 6); }
+      if (pl >= 6 && !hasCond(c, "kidney") && !R.noEgg) { const e = Math.min(2, Math.ceil(pl / 6)), cur = it[0].k + 120 + 100 + e * 75; if (cur > b.k + 40) add(`${e + 1} lòng trắng trứng luộc`, (e + 1) * 17, (e + 1) * 3.6); else add(`${e} quả trứng (luộc hoặc hấp)`, e * 75, e * 6); }
       add(`${slot.id === "toi" ? "1–2" : "2"} đĩa rau xanh luộc/xào ít dầu (~200 g)`, 50, 3);
       add("canh rau nấu nhạt", 25, 1);
       add("dầu ăn khi nấu (1 thìa 5 ml)", 45, 0);
@@ -780,7 +816,8 @@
     if (hasCond(c, "reflux") && slot.id === "toi") notes.push("Ăn xong <b>trước 19:30</b>, không nằm trong 2–3 giờ sau ăn, tránh chua cay.");
     if (hasCond(c, "gout")) notes.push("Tránh nội tạng, hải sản có vỏ, bia; uống thêm nước.");
     if (hasCond(c, "lipid") || hasCond(c, "fattyliver")) notes.push("Bỏ da, mỡ; không chiên rán.");
-    if (S.health.allergy) notes.push(`Đã tránh: ${esc(S.health.allergy)}.`);
+    if (S.health.allergy || R.veg) notes.push(`Đã tránh: ${esc([R.vegan ? "đồ động vật (thuần chay)" : R.veg ? "thịt, cá (ăn chay)" : "", /^\s*(ăn\s*)?(thuần\s*)?chay\s*$/i.test(S.health.allergy || "") ? "" : S.health.allergy].filter(Boolean).join(" · "))}.`);
+    if (R.vegan) notes.push("Thuần chay: cần bổ sung <b>vitamin B12</b> (viên uống), ăn kèm đậu + ngũ cốc để đủ đạm.");
     return { b, it, tk, tp, notes };
   }
   function mealPlanCard(c) {
@@ -790,7 +827,7 @@
     if (!slot) return "";
     const seed = (new Date().getDate() + (S.seen.mealSeed || 0));
     const m = buildMeal(c, slot, seed);
-    if (m.b.over) return `<div class="sect">Gợi ý ${slot.lbl}</div><div class="card"><p class="small">Hôm nay đã ăn đủ calo mục tiêu. Nếu đói: <b>1–2 đĩa rau luộc + 100 g ức gà/cá hoặc 2 lòng trắng trứng</b> (~150 kcal) — no mà không vượt nhiều.</p></div>`;
+    if (m.b.over) return `<div class="sect">Gợi ý ${slot.lbl}</div><div class="card"><p class="small">Hôm nay đã ăn đủ calo mục tiêu. Nếu đói: <b>1–2 đĩa rau luộc + ${restr().veg ? "100 g đậu phụ hoặc mì căn" : "100 g ức gà/cá hoặc 2 lòng trắng trứng"}</b> (~150 kcal) — no mà không vượt nhiều.</p></div>`;
     return `<div class="sect">Gợi ý ${slot.lbl} <span class="muted" style="text-transform:none;letter-spacing:0">· nên ăn ${slot.win}</span></div><div class="card">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><h3>~${n0(m.tk)} kcal · ${n0(m.tp)} g đạm</h3><button class="btn small sec" data-act="mealSwap">Đổi món</button></div>
       ${m.b.why ? `<p class="hint">Mục tiêu bữa ~${n0(m.b.k)} kcal · ${m.b.p} g đạm — ${m.b.why}.</p>` : `<p class="hint">Mục tiêu bữa ~${n0(m.b.k)} kcal · ${m.b.p} g đạm.</p>`}
@@ -1320,7 +1357,8 @@
     const tH = (S.tHist || {})[d];
     if (d < dk() && tH) return tH.t;
     let carry = 0;
-    if (depth < 2) for (let k = 1; k <= 3; k++) {
+    const noComp = c.conds.some((x) => x.noDeficit) || c.a < 18; // rối loạn ăn/mang thai/tuổi teen: KHÔNG ăn bù trừ ngày sau
+    if (depth < 2 && !noComp) for (let k = 1; k <= 3; k++) {
       const p = dk(addDays(new Date(d + "T00:00:00"), -k)); const e = dayTotals(p).kcal; if (e < 300) continue;
       const t = dayTarget(p, c, depth + 1), diff = e - t;
       if (isLoss(c) ? diff > 0 : c.type === "muscle" ? diff < 0 : true) carry += diff / 3;
@@ -1367,7 +1405,8 @@
   function energyAdvice(c, t, sp, tt, gp, tom) {
     const out = [], hr = new Date().getHours(), w = c.w;
     const left = t - tt.kcal; const projDef = sp.full - t; // thâm hụt dự kiến nếu ăn đúng mục tiêu
-    if (isLoss(c)) {
+    const noComp = c.conds.some((x) => x.noDeficit);
+    if (isLoss(c) && !noComp) {
       if (left < -50) {
         const over = -left, wk = Math.min(over, Math.round((60 * 3.3 * w) / 60)), cut = c.kcal - tom;
         out.push({ av: "🚶", t: `<b>Đã ăn vượt ${n0(over)} kcal.</b> Đi bộ nhanh ${walkMin(wk, w)} phút (≈ ${n0(stepsFor(wk, w))} bước) đốt ~${n0(wk)} kcal${wk < over ? `, phần còn lại ~${n0(over - wk)} kcal` : " là bù đủ"}${cut > 0 ? ` — ngày mai app tự giảm mục tiêu ${n0(cut)} kcal để bù dần (tối đa 3 ngày).` : wk < over ? " — mục tiêu ăn đã ở mức sàn an toàn nên không giảm thêm được, bù bằng vận động trong 2–3 ngày tới." : "."}` });
@@ -1382,7 +1421,7 @@
     // so với lộ trình
     if (gp && gp.hasW && gp.days >= 10 && gp.planned != null && Math.abs(gp.planned) >= 0.2) {
       const behind = isLoss(c) ? gp.actual - gp.planned : c.type === "muscle" ? gp.planned - gp.actual : 0;
-      if (behind > 0.3) {
+      if (behind > 0.3 && !(noComp && isLoss(c))) {
         const wl = gp.dl && gp.dl > new Date() ? Math.max(1, (gp.dl - new Date()) / 6048e5) : 4;
         const need = clamp(Math.round((behind * 7700) / (wl * 7) / 10) * 10, 100, 400);
         if (isLoss(c)) {
@@ -1610,7 +1649,7 @@
     h += `<button class="row card" style="width:100%" data-act="syncOpen"><span class="t"><b>⌚ Đồng hồ thông minh</b><small>${!S.sync.device ? "Chọn đồng hồ bạn dùng (hoặc không dùng)" : !hasWatch() ? "Không dùng — app ước tính từ lịch tập" : syncOn() ? (S.sync.last ? "Đồng bộ lần cuối " + new Date(S.sync.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "Chưa nhận dữ liệu — bấm để cài") : "Android: nhập số đồng hồ sau mỗi buổi"}</small></span>${ICON.chev}</button>`;
     h += `<div class="list">${order.map((d, i) => { const s = pl.sess[d]; const date = addDays(monday, i); const isT = d === now.getDay(); const done = S.log[dk(date)] && S.log[dk(date)].done;
       return `<button class="row" data-act="session:${d}"><span class="daybox ${isT ? "today" : ""}"><small>${WD[d]}</small><b>${date.getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}${done ? " ✓" : ""}</b><small>${s.changed ? "✎ Đã đổi riêng ngày này · " : ""}${s.kind === "rest" ? "Đi bộ + giãn cơ" : `~${s.min}' · ${kcalLabel(dk(date), s)}`}</small></span>${ICON.chev}</button>`; }).join("")}</div>`;
-    h += `<div class="card"><h3>Vùng nhịp tim của bạn</h3><p class="hint">${num(S.profile.rhr) ? "Karvonen (có nhịp tim nghỉ)" : "Theo % nhịp tối đa — nhập nhịp tim nghỉ để chính xác hơn"}</p><table class="tbl mt8">${[["Vùng 1", "Hồi phục", "z1"], ["Vùng 2", "Đốt mỡ, nền tảng sức bền", "z2"], ["Vùng 3", "Pickleball đánh đôi", "z3"], ["Vùng 4", "Ngưỡng — ngắt quãng", "z4"], ["Vùng 5", "Tối đa", "z5"]].map((z) => `<tr><td><b>${z[0]}</b></td><td class="muted">${z[1]}</td><td style="text-align:right">${c.zones[z[2]][0]}–${c.zones[z[2]][1]}</td></tr>`).join("")}</table></div>`;
+    h += `<div class="card"><h3>Vùng nhịp tim của bạn</h3><p class="hint">${num(S.profile.rhr) ? "Karvonen (có nhịp tim nghỉ)" : "Theo % nhịp tối đa — nhập nhịp tim nghỉ để chính xác hơn"}</p><table class="tbl mt8">${[["Vùng 1", "Hồi phục", "z1"], ["Vùng 2", "Đốt mỡ, nền tảng sức bền", "z2"], ["Vùng 3", "Pickleball đánh đôi", "z3"], ["Vùng 4", "Ngưỡng — ngắt quãng", "z4"], ["Vùng 5", "Tối đa", "z5"]].map((z, i) => { const zc = c.conds.reduce((m, x) => Math.min(m, x.zoneCap || 5), 5), off = i + 1 > zc; return `<tr${off ? ' style="opacity:.45"' : ""}><td><b>${z[0]}</b></td><td class="muted">${off ? "KHÔNG tập — bác sĩ tim mạch chưa cho" : z[1]}</td><td style="text-align:right">${c.zones[z[2]][0]}–${c.zones[z[2]][1]}</td></tr>`; }).join("")}</table></div>`;
     h += `<div class="card"><h3>Nguyên tắc của Coach</h3><p class="small mt8"><b>RPE</b> = mức gắng sức 1–10. RPE 8 = còn khoảng 2 lần nữa mới kiệt.</p><p class="small mt8"><b>Tăng tiến kép:</b> đạt số lần cao nhất ở mọi hiệp → buổi sau tăng 2,5 kg (thân trên) / 5 kg (thân dưới). App tự nhắc dựa trên số bạn ghi.</p><p class="small mt8"><b>Pickleball:</b> khởi động 10' bắt buộc — chấn thương phổ biến nhất là gân Achilles, bắp chân, vai và khuỷu tay.</p><p class="small mt8"><b>Hít thở:</b> thở ra khi dùng lực, không nín thở${c.conds.some((x) => x.id === "hypertension") ? " (rất quan trọng với huyết áp cao)" : ""}.</p></div>`;
     h += `<button class="btn sec" data-act="wizard:3">Đổi số buổi / bộ môn / dụng cụ</button>`;
     return h;
@@ -1777,7 +1816,7 @@
       groups.forEach((g) => {
         h += `<div class="sect">${g}</div><div class="list">${D.CONDITIONS.filter((c) => c.group === g).map((c) => `<button class="check ${S.health.conds.includes(c.id) ? "on" : ""}" data-act="cond:${c.id}"><span class="box"></span><span class="t">${c.name}${c.redFlag ? "<small>Cần bác sĩ cho phép</small>" : ""}</span></button>`).join("")}</div>`;
       });
-      h += `<div class="sect">Ghi thêm</div><textarea class="ta" data-bind="health.injuries" placeholder="Chấn thương cũ, phẫu thuật, đau ở đâu khi vận động…">${esc(S.health.injuries)}</textarea><textarea class="ta mt8" data-bind="health.meds" placeholder="Thuốc đang dùng (ví dụ: thuốc huyết áp, insulin…)">${esc(S.health.meds)}</textarea><textarea class="ta mt8" data-bind="health.allergy" placeholder="Dị ứng / không ăn được (hải sản, sữa, ăn chay…)">${esc(S.health.allergy)}</textarea>`;
+      h += `<div class="sect">Ghi thêm</div><textarea class="ta" data-bind="health.injuries" placeholder="Chấn thương cũ, phẫu thuật, đau ở đâu khi vận động…">${esc(S.health.injuries)}</textarea><textarea class="ta mt8" data-bind="health.meds" placeholder="Thuốc đang dùng (ví dụ: thuốc huyết áp, insulin…)">${esc(S.health.meds)}</textarea><div class="list mt8"><div class="field"><label>Chế độ ăn</label><select data-bind="health.diet">${[["all", "Ăn tất cả"], ["veg", "Ăn chay (có trứng, sữa)"], ["vegan", "Thuần chay"]].map(([v, t]) => `<option value="${v}" ${(S.health.diet || "all") === v ? "selected" : ""}>${t}</option>`).join("")}</select></div></div><textarea class="ta mt8" data-bind="health.allergy" placeholder="Dị ứng / không ăn được (hải sản, sữa, trứng, đậu nành…)">${esc(S.health.allergy)}</textarea>`;
     } else if (wizStep === 2) {
       h += `<div class="list">${Object.entries(GOALS).map(([k, g]) => `<button class="check ${S.goal.type === k ? "on" : ""}" data-act="goal:${k}"><span class="box"></span><span class="t">${g.t}<small>${g.d}</small></span></button>`).join("")}</div>`;
       h += `<div class="sect">Càng cụ thể càng tốt</div><div class="list">${S.goal.type === "recomp" || S.goal.type === "maintain" ? "" : fld("Cân nặng mục tiêu", "goal.targetW", "kg", { ph: "65" })}${fld("Vòng eo mục tiêu", "goal.targetWaist", "cm", { ph: "tuỳ chọn" })}${fld("Hạn hoàn thành", "goal.deadline", "", { type: "date", min: dk(addDays(new Date(), 14)) })}</div>`;

@@ -67,7 +67,7 @@
       train: "Cần bác sĩ sản cho phép. Không nằm ngửa lâu sau 3 tháng đầu, không nín thở.",
       food: "KHÔNG ăn thâm hụt calo. App giữ mức duy trì." },
     { id: "eating", group: "Khác", name: "Từng rối loạn ăn uống", redFlag: true, noDeficit: true,
-      food: "Không ăn kiêng gắt. Nên có chuyên gia tâm lý/dinh dưỡng đồng hành; app dùng mức thâm hụt nhẹ nhất." }
+      food: "Không ăn kiêng gắt. Nên có chuyên gia tâm lý/dinh dưỡng đồng hành; app giữ mức ăn duy trì, KHÔNG thâm hụt." }
   ];
 
   /* ---------- Thư viện bài tập theo mẫu chuyển động ----------
