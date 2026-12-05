@@ -691,9 +691,14 @@
     const today = dk(), miss = missedSlots(today);
     let h = "";
     if (miss.length) {
-      const s = miss[0], names = miss.map((x) => x.lbl).join(", ");
-      h += `<div class="card" style="border:1.5px solid var(--red)"><h3 style="color:var(--red)">⏰ Chưa ghi ${names}</h3>
-        <p class="small mt8">Đã quá giờ ${s.lbl} (${s.win}). ${whyMeal(c)}</p>
+      // nhắc bữa GẦN NHẤT vừa quá giờ (23h không còn đòi "chụp bữa sáng"); ghi xong bữa đó thì thẻ lùi về bữa trước
+      const s = miss[miss.length - 1], names = miss.map((x) => x.lbl).join(", ");
+      const hr = new Date().getHours(), late = hr >= 22 || hr < 4;
+      const msg = late
+        ? `Cuối ngày rồi — ghi bù ${miss.length > 1 ? "từng bữa" : s.lbl} trước khi ngủ (bấm <b>Đã ăn, quên chụp</b> nếu không còn ảnh), để số calo hôm nay và gợi ý ngày mai không sai.`
+        : `Đã quá giờ ${s.lbl} (${s.win}). ${whyMeal(c)}`;
+      h += `<div class="card" style="border:1.5px solid ${late ? "var(--orange)" : "var(--red)"}"><h3 style="color:${late ? "var(--orange)" : "var(--red)"}">${late ? "📝" : "⏰"} Chưa ghi ${names}</h3>
+        <p class="small mt8">${msg}</p>
         <div class="btns mt12" style="flex-wrap:wrap"><button class="btn small" data-act="mealSnap:${s.id}">${ICON.cam} Chụp ${s.lbl}</button><button class="btn small sec" data-act="mealAte:${s.id}">Đã ăn, quên chụp</button><button class="btn small sec" data-act="mealSkip:${s.id}">Bỏ bữa này</button></div>
         ${pushOK() && !rmd().push ? `<p class="hint mt12">🔔 <a href="#" data-act="pushOn" style="color:var(--accent);font-weight:600">Bật thông báo</a> để được nhắc cả khi đã đóng app.</p>` : ""}</div>`;
     }
@@ -1413,8 +1418,11 @@
     const lossG = isLoss(c), gainG = c.type === "muscle";
     const good = lossG ? net < 0 : gainG ? net > 0 : Math.abs(net) < 300;
     const mx = Math.max(tt.kcal, sp.soFar, 1);
+    // chưa ghi bữa nào mà đã quá giờ ăn → "thâm hụt" chỉ là do chưa ghi, KHÔNG hiện số xanh như đang tốt
+    const noFood = !(S.food[today] || []).length && missedSlots(today).length > 0;
     let h = `<div class="sect">Năng lượng hôm nay <span class="muted" style="text-transform:none;letter-spacing:0">· đến ${now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span></div><div class="card">
-      <div class="en3"><div><small>Nạp vào</small><b>${n0(tt.kcal)}</b></div><div><small>Tiêu hao${sp.src === "watch" ? " ⌚" : ""}</small><b>${n0(sp.soFar)}</b></div><div><small>${net <= 0 ? "Thâm hụt" : "Dư"}</small><b style="color:${good ? "var(--green)" : "var(--orange)"}">${net <= 0 ? "−" : "+"}${n0(Math.abs(net))}</b></div></div>
+      <div class="en3"><div><small>Nạp vào</small><b>${n0(tt.kcal)}</b></div><div><small>Tiêu hao${sp.src === "watch" ? " ⌚" : ""}</small><b>${n0(sp.soFar)}</b></div>${noFood ? `<div><small>Thâm hụt</small><b style="color:var(--label3)">?</b></div>` : `<div><small>${net <= 0 ? "Thâm hụt" : "Dư"}</small><b style="color:${good ? "var(--green)" : "var(--orange)"}">${net <= 0 ? "−" : "+"}${n0(Math.abs(net))}</b></div>`}</div>
+      ${noFood ? `<p class="hint mt8">Chưa ghi bữa nào đã quá giờ — chưa tính được thâm hụt thật. Ghi bữa xong số mới đúng.</p>` : ""}
       <div class="enbar"><span><i style="width:${(tt.kcal / mx) * 100}%;background:var(--accent)"></i></span><span><i style="width:${(sp.soFar / mx) * 100}%;background:var(--blue)"></i></span></div>
       <div class="callegend" style="margin-top:6px"><span><i class="sw" style="background:var(--accent)"></i>Nạp</span><span><i class="sw" style="background:var(--blue)"></i>Tiêu hao (nền ${n0(sp.soFar - sp.exDone)}${sp.exDone ? " + tập " + n0(sp.exDone) : ""})</span></div>
       <div class="rows mt12">
