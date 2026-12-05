@@ -75,13 +75,13 @@
   const b64d = (b) => new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
   const showInstall = () => !isStandalone() && (isIPhone() || installEvt) && !(S.seen && S.seen.a2hs);
   function installCard() {
-    return `<div class="card a2hs"><div style="display:flex;gap:12px;align-items:center"><img src="/img/hinh-the/icon-180.png" alt="" width="52" height="52" style="border-radius:12px;flex:none"><div><b>Thêm app ra Màn hình chính</b><p class="small mt0" style="margin-top:2px">Mở bằng biểu tượng thì dữ liệu được giữ lâu dài — không lo phải nhập lại.</p></div></div><div class="btns mt12"><button class="btn sec" data-act="a2hsLater">Để sau</button><button class="btn" data-act="a2hs">Thêm ngay</button></div></div>`;
+    return `<div class="card a2hs"><div style="display:flex;gap:12px;align-items:center"><img src="/img/hinh-the/icon-180.png?v=2" alt="" width="52" height="52" style="border-radius:12px;flex:none"><div><b>Thêm app ra Màn hình chính</b><p class="small mt0" style="margin-top:2px">Mở bằng biểu tượng thì dữ liệu được giữ lâu dài — không lo phải nhập lại.</p></div></div><div class="btns mt12"><button class="btn sec" data-act="a2hsLater">Để sau</button><button class="btn" data-act="a2hs">Thêm ngay</button></div></div>`;
   }
   const SHARE_IC = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/></svg>';
   async function a2hs() {
     if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => ({})); if (r.outcome === "accepted") { S.seen.a2hs = 1; save(); render(); toast("Đã cài — mở app PickDee Hình thể từ màn hình chính"); } installEvt = null; return; }
     const has = !!calc();
-    Sheet.open("Thêm ra Màn hình chính", `<div style="display:flex;justify-content:center"><img src="/img/hinh-the/icon-180.png" alt="Biểu tượng app" width="84" height="84" style="border-radius:19px;box-shadow:0 6px 20px rgba(0,0,0,.18)"></div>
+    Sheet.open("Thêm ra Màn hình chính", `<div style="display:flex;justify-content:center"><img src="/img/hinh-the/icon-180.png?v=2" alt="Biểu tượng app" width="84" height="84" style="border-radius:19px;box-shadow:0 6px 20px rgba(0,0,0,.18)"></div>
       <ol class="techl mt12" style="font-size:.95rem">
         ${has ? `<li><b>Chép dữ liệu</b> để mang sang app: <button class="btn small mt8" data-act="xferCopy">Chép dữ liệu</button> <span class="small" id="xMsg"></span></li>` : ""}
         <li>Bấm nút <b>Chia sẻ</b> ${SHARE_IC} ở thanh dưới (hoặc trên) của Safari.</li>
