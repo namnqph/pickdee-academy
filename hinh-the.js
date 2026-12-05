@@ -1304,20 +1304,50 @@
     const c = calc(); const tt = dayTotals(foodDay);
     const ctx = c ? `Mục tiêu: ${GOALS[c.type].t}. Calo/ngày ${c.kcal}, đã ăn ${Math.round(tt.kcal)}, còn ${Math.round(c.kcal - tt.kcal)}. Đạm còn ${Math.round(c.protein - tt.p)} g. Bệnh lý: ${c.conds.map((x) => x.name).join(", ") || "không"}. Dị ứng: ${S.health.allergy || "không"}.` : "Chưa có hồ sơ.";
     try {
-      const res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image: r.data, context: ctx }) });
-      const d = await res.json().catch(() => ({}));
+      const d = await foodScanCall(r.data, ctx, "");
       if (!Sheet.el || Sheet.body() !== body) return;
-      if (!res.ok || !d.ok) throw new Error(d.error || "Không phân tích được");
       if (!d.is_food) { body.innerHTML = `<div class="pose-shot"><img src="${r.data}" alt=""></div><div class="warn y">${ICON.info}<div>Ảnh này có vẻ không phải đồ ăn. Thử chụp gần hơn, từ trên xuống, đủ sáng.</div></div><button class="btn sec" data-act="addFood">Thêm bằng tay</button>`; return; }
-      pendingFood = { thumb, img: r.data, d, mult: d.items.map(() => 1), keep: d.items.map(() => true), meal: mealGuess() };
+      pendingFood = { thumb, img: r.data, ctx, note: "", d, mult: d.items.map(() => 1), keep: d.items.map(() => true), meal: mealGuess() };
       renderFoodResult();
     } catch (e) {
       if (!Sheet.el) return;
       body.innerHTML = `<div class="pose-shot"><img src="${r.data}" alt=""></div><div class="warn">${ICON.warn}<div>${esc(e.message)}</div></div><div class="btns"><button class="btn sec" data-act="scanFood">Chụp lại</button><button class="btn" data-act="addFood">Thêm bằng tay</button></div>`;
     }
   }
+  async function foodScanCall(image, ctx, note) {
+    const res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image, context: ctx, note }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.ok) throw new Error(d.error || "Không phân tích được");
+    return d;
+  }
+  // gợi ý ghi chú nhanh theo món (bấm là chèn vào ô ghi chú)
+  function noteChips(name) {
+    const n = (name || "").toLowerCase(); const out = [];
+    if (/phở|bún|miến|mì|hủ tiếu|cháo/.test(n)) out.push("Thêm 2 cái quẩy", "Thêm trứng chần", "Thêm nước béo", "Ít bánh", "Không ăn hết nước");
+    if (/cơm/.test(n)) out.push("Thêm 1 bát cơm", "Thêm trứng ốp", "Ăn nửa phần cơm", "Đồ chiên nhiều dầu");
+    if (/bánh mì|xôi/.test(n)) out.push("Thêm pate", "Thêm trứng", "Thêm chả", "Ăn một nửa");
+    if (/trà sữa|cà phê|nước|sinh tố/.test(n)) out.push("Full đường", "Ít đường", "Thêm trân châu", "Size lớn");
+    // gợi ý chung, bỏ cái trùng ý (vd đã có "Thêm 2 cái quẩy" thì bỏ "Thêm quẩy")
+    const key = (x) => x.toLowerCase().replace(/thêm|kèm|uống|nhiều|\d+|cái|bát|chần|ốp/g, "").trim().split(" ")[0];
+    ["Thêm quẩy", "Thêm trứng", "Ăn một nửa", "Uống kèm trà đá", "Uống kèm nước ngọt", "Nhiều dầu mỡ"].forEach((x) => out.length < 8 && !out.some((y) => key(y) === key(x)) && out.push(x));
+    return out.slice(0, 8);
+  }
+  async function foodRecalc(btn) {
+    const pf = pendingFood; if (!pf) return;
+    const note = ($("#fNote") || {}).value ? $("#fNote").value.trim() : "";
+    if (!note) { toast("Ghi thêm món hoặc cách ăn trước, ví dụ: thêm 2 cái quẩy"); return; }
+    pf.note = note; btn.disabled = true; btn.textContent = "Đang tính lại…";
+    try {
+      const d = await foodScanCall(pf.img, pf.ctx || "", note);
+      if (pendingFood !== pf || !Sheet.el) return;
+      if (!d.is_food) throw new Error("AI chưa đọc được ảnh, thử chụp lại");
+      Object.assign(pf, { d, mult: d.items.map(() => 1), keep: d.items.map(() => true), justRecalc: true });
+      renderFoodResult(); toast("Đã tính lại theo ghi chú");
+    } catch (e) { btn.disabled = false; btn.textContent = "Tính lại theo ghi chú"; toast(e.message); }
+  }
   function renderFoodResult() {
     const pf = pendingFood; const d = pf.d; const body = Sheet.body(); if (!body) return;
+    const nt = $("#fNote"), draft = nt ? nt.value : null, st = body.scrollTop; // giữ chữ đang gõ + vị trí cuộn khi vẽ lại
     const tot = d.items.reduce((a, it, i) => pf.keep[i] ? { k: a.k + it.kcal * pf.mult[i], p: a.p + it.protein * pf.mult[i], c: a.c + it.carbs * pf.mult[i], f: a.f + it.fat * pf.mult[i] } : a, { k: 0, p: 0, c: 0, f: 0 });
     Sheet.el.querySelector("h2").textContent = d.meal_name || "Kết quả";
     body.innerHTML = `<div class="pose-shot" style="max-height:240px"><img src="${pf.img}" alt="" style="object-fit:cover;max-height:240px"></div>
@@ -1327,8 +1357,15 @@
       ${d.hidden_calories ? `<div class="warn y">${ICON.info}<div><b>Calo ẩn:</b> ${esc(d.hidden_calories)}</div></div>` : ""}
       ${d.warnings.map((w) => `<div class="warn">${ICON.warn}<div>${esc(w)}</div></div>`).join("")}
       ${d.coach_note ? `<div class="list"><div class="coach"><span class="av" style="background:var(--fill)">🧑‍🏫</span><div><p>${esc(d.coach_note)}</p>${d.swap_tip ? `<p class="small muted mt8">Đổi món: ${esc(d.swap_tip)}</p>` : ""}</div></div></div>` : ""}
+      <div class="sect">Ghi chú thêm — món gọi thêm, ăn ít/bỏ, cách chế biến</div>
+      <div class="card"><textarea id="fNote" rows="2" maxlength="300" placeholder="Ví dụ: thêm 2 cái quẩy, ít bánh, không ăn hết nước" style="width:100%;border:0;background:transparent;font:inherit;font-size:16px;color:inherit;resize:vertical;outline:none">${esc(pf.note || "")}</textarea>
+        <div class="chips mt8">${noteChips(d.meal_name).map((x) => `<button class="chip" data-act="fnoteAdd" data-v="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div>
+        <button class="btn sec mt8" data-act="frecalc">Tính lại theo ghi chú</button>${pf.note ? `<p class="hint mt8">✓ Đã tính theo ghi chú: "${esc(pf.note)}"</p>` : ""}</div>
       <div class="sect">Bữa</div>${segLocal("fmeal", MEALS, pf.meal)}
       <button class="btn" data-act="saveFood">Lưu vào nhật ký</button>`;
+    if (draft != null && $("#fNote") && !pf.justRecalc) $("#fNote").value = draft;
+    pf.justRecalc = false;
+    if (draft != null) body.scrollTop = st;
   }
   function segLocal(act, opts, cur) {
     const i = Math.max(0, opts.findIndex((o) => o[0] === cur));
@@ -1522,11 +1559,15 @@
       fmult: () => { pendingFood.mult[+a1] = +a2; renderFoodResult(); },
       fkeep: () => { pendingFood.keep[+a1] = !pendingFood.keep[+a1]; renderFoodResult(); },
       fmeal: () => { pendingFood.meal = a1; renderFoodResult(); },
+      fnoteAdd: () => { const t = $("#fNote"); if (!t) return; const v = el.dataset.v; t.value = t.value.trim() ? t.value.trim().replace(/[,;.]$/, "") + ", " + v.toLowerCase() : v; t.focus(); },
+      frecalc: () => foodRecalc(el),
       saveFood: () => {
         const pf = pendingFood; const its = pf.d.items.filter((_, i) => pf.keep[i]);
         if (!its.length) { toast("Chưa chọn món nào"); return; }
+        const nv = (($("#fNote") || {}).value || "").trim();
+        if (nv && nv !== pf.note && !pf.warnedNote) { pf.warnedNote = true; toast("Ghi chú chưa được tính — bấm \"Tính lại theo ghi chú\", hoặc bấm Lưu lần nữa để bỏ qua"); return; }
         const m = (k) => pf.d.items.reduce((a, it, i) => a + (pf.keep[i] ? it[k] * pf.mult[i] : 0), 0);
-        addEntry({ meal: pf.meal, name: pf.d.meal_name || its.map((x) => x.name).join(", "), kcal: Math.round(m("kcal")), p: Math.round(m("protein")), c: Math.round(m("carbs")), f: Math.round(m("fat")), fiber: Math.round(m("fiber")), src: "ai", thumb: pf.thumb, items: its.map((x) => x.name) });
+        addEntry({ meal: pf.meal, name: pf.d.meal_name || its.map((x) => x.name).join(", "), kcal: Math.round(m("kcal")), p: Math.round(m("protein")), c: Math.round(m("carbs")), f: Math.round(m("fat")), fiber: Math.round(m("fiber")), src: "ai", thumb: pf.thumb, items: its.map((x) => x.name), ...(pf.note ? { note: pf.note } : {}) });
         Sheet.close(); render(); toast("Đã lưu " + n0(m("kcal")) + " kcal");
       },
       editFood: () => {
