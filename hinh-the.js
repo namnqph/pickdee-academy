@@ -669,7 +669,7 @@
     const tt = dayTotals(today);
     const s = buildPlan().sess[new Date().getDay()];
     if (s.kind !== "rest" && !(S.log[today] && S.log[today].done)) out.push({ av: "🏋️", t: `<b>Hôm nay: ${esc(s.title)}.</b> ${s.kind === "strength" ? s.items.length + " bài, ~" + S.train.minutes + " phút." : ""} Đốt thêm ước tính ~${n0(sessionKcal(s))} kcal.`, act: ["Xem buổi tập", "session:" + new Date().getDay()] });
-    if (tt.kcal === 0 && hr >= 10) out.push({ av: "📸", t: "<b>Chưa ghi bữa nào hôm nay.</b> Chụp ảnh món ăn — mình tự nhận món và tính calo.", act: ["Chụp món ăn", "scanFood"] });
+    if (tt.kcal === 0 && hr >= 10) out.push({ av: "📸", t: "<b>Chưa ghi bữa nào hôm nay.</b> Chụp ảnh món ăn hoặc đồ uống (kể cả chai, lon, ly cà phê) — mình tự nhận và tính calo.", act: ["Chụp món ăn", "scanFood"] });
     const ad = c.ad;
     if (ad) {
       const target = c.rate;
@@ -1537,7 +1537,7 @@
   function vFood() {
     const c = calc();
     const isToday = foodDay === dk();
-    let h = head("Dinh dưỡng", "Chụp món ăn — Coach nhận món, ước gram và tính calo");
+    let h = head("Dinh dưỡng", "Chụp món ăn hoặc đồ uống — Coach nhận món, ước gram/ml và tính calo");
     if (!c) return h + `<div class="card"><h3>Chưa có hồ sơ</h3><button class="btn mt12" data-act="wizard">Điền hồ sơ</button></div>`;
     const tt = dayTotals(foodDay);
     h += `<div style="display:flex;align-items:center;justify-content:space-between;margin:0 0 10px"><button class="btn ghost" data-act="day:-1" aria-label="Ngày trước">‹ Trước</button><b>${isToday ? "Hôm nay" : fmtDate(foodDay)}</b><button class="btn ghost" data-act="day:1" ${isToday ? "disabled" : ""} aria-label="Ngày sau">Sau ›</button></div>`;
@@ -1666,7 +1666,7 @@
     let r;
     try { r = await resizeImage(file, 1024); } catch (e) { toast(e.message); return; }
     const thumb = thumbOf(r.canvas);
-    const body = Sheet.open("Đang phân tích món ăn", `<div class="pose-shot"><img src="${r.data}" alt="Món ăn"></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Coach đang nhận món & ước khẩu phần…</b><b id="fSec" style="margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mut)">0s</b></div><div class="sk mt12" style="height:14px"></div><div class="sk mt8" style="height:14px;width:70%"></div><div id="fSlow" style="display:none" class="mt12"><p class="hint">Mạng hoặc máy chủ AI đang chậm hơn thường lệ (bình thường ~5 giây). Chờ thêm chút, hoặc thêm món bằng tay.</p><button class="btn sec mt8" data-act="addFood">Thêm bằng tay</button></div></div>`);
+    const body = Sheet.open("Đang phân tích món ăn / đồ uống", `<div class="pose-shot"><img src="${r.data}" alt="Món ăn"></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Coach đang nhận món & ước khẩu phần…</b><b id="fSec" style="margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mut)">0s</b></div><div class="sk mt12" style="height:14px"></div><div class="sk mt8" style="height:14px;width:70%"></div><div id="fSlow" style="display:none" class="mt12"><p class="hint">Mạng hoặc máy chủ AI đang chậm hơn thường lệ (bình thường ~5 giây). Chờ thêm chút, hoặc thêm món bằng tay.</p><button class="btn sec mt8" data-act="addFood">Thêm bằng tay</button></div></div>`);
     // đồng hồ đếm: khách biết máy vẫn đang chạy, không phải treo
     let secs = 0;
     const tick = setInterval(() => {
@@ -1682,7 +1682,7 @@
       const d = await foodScanCall(r.data, ctx, "");
       stopTick();
       if (!Sheet.el || Sheet.body() !== body) return;
-      if (!d.is_food) { body.innerHTML = `<div class="pose-shot"><img src="${r.data}" alt=""></div><div class="warn y">${ICON.info}<div>Ảnh này có vẻ không phải đồ ăn. Thử chụp gần hơn, từ trên xuống, đủ sáng.</div></div><button class="btn sec" data-act="addFood">Thêm bằng tay</button>`; return; }
+      if (!d.is_food) { body.innerHTML = `<div class="pose-shot"><img src="${r.data}" alt=""></div><div class="warn y">${ICON.info}<div>Ảnh này có vẻ không phải món ăn hay đồ uống. Thử chụp gần hơn, đủ sáng — nếu là chai/lon, chụp rõ nhãn và dung tích.</div></div><button class="btn sec" data-act="addFood">Thêm bằng tay</button>`; return; }
       pendingFood = { thumb, img: r.data, ctx, note: "", d, mult: d.items.map(() => 1), keep: d.items.map(() => true), meal: mealGuess() };
       renderFoodResult();
     } catch (e) {
@@ -1695,9 +1695,17 @@
   let foodRef = "";
   const foodRefText = () => foodRef || (foodRef = D.FOODS.map((f) => `${f[0]}|${f[1]}|${f[2]}g|${f[3]}kcal|${f[4]}/${f[5]}/${f[6]}`).join("\n"));
   async function foodScanCall(image, ctx, note) {
-    const res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image, context: ctx, note, ref: foodRefText() }) });
+    // tự ngắt sau 35 giây và báo bằng tiếng Việt — trước đây Safari ném "Load failed" khó hiểu
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 35000);
+    let res;
+    try {
+      res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image, context: ctx, note, ref: foodRefText() }) });
+    } catch (e) {
+      throw new Error(e && e.name === "AbortError" ? "Chờ quá lâu — mạng chỗ bạn đang chậm. Thử lại hoặc thêm bằng tay." : "Không gọi được máy chủ — kiểm tra mạng (Wi-Fi/4G) rồi thử lại.");
+    } finally { clearTimeout(timer); }
     const d = await res.json().catch(() => ({}));
-    if (!res.ok || !d.ok) throw new Error(d.error || "Không phân tích được");
+    if (!res.ok || !d.ok) throw new Error(d.error || "Không phân tích được ảnh này. Thử chụp lại gần hơn, đủ sáng.");
     return d;
   }
   // gợi ý ghi chú nhanh theo món (bấm là chèn vào ô ghi chú)
