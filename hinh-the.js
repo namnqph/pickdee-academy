@@ -1314,8 +1314,11 @@
       body.innerHTML = `<div class="pose-shot"><img src="${r.data}" alt=""></div><div class="warn">${ICON.warn}<div>${esc(e.message)}</div></div><div class="btns"><button class="btn sec" data-act="scanFood">Chụp lại</button><button class="btn" data-act="addFood">Thêm bằng tay</button></div>`;
     }
   }
+  // bảng món Việt chuẩn gửi kèm để AI neo số theo bảng (không tự đoán lung tung)
+  let foodRef = "";
+  const foodRefText = () => foodRef || (foodRef = D.FOODS.map((f) => `${f[0]}|${f[1]}|${f[2]}g|${f[3]}kcal|${f[4]}/${f[5]}/${f[6]}`).join("\n"));
   async function foodScanCall(image, ctx, note) {
-    const res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image, context: ctx, note }) });
+    const res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image, context: ctx, note, ref: foodRefText() }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok || !d.ok) throw new Error(d.error || "Không phân tích được");
     return d;
@@ -1351,8 +1354,9 @@
     const tot = d.items.reduce((a, it, i) => pf.keep[i] ? { k: a.k + it.kcal * pf.mult[i], p: a.p + it.protein * pf.mult[i], c: a.c + it.carbs * pf.mult[i], f: a.f + it.fat * pf.mult[i] } : a, { k: 0, p: 0, c: 0, f: 0 });
     Sheet.el.querySelector("h2").textContent = d.meal_name || "Kết quả";
     body.innerHTML = `<div class="pose-shot" style="max-height:240px"><img src="${pf.img}" alt="" style="object-fit:cover;max-height:240px"></div>
-      <div class="card" style="text-align:center"><div class="big-num">${n0(tot.k)}</div><small class="muted">kcal · Đạm ${n0(tot.p)} g · Tinh bột ${n0(tot.c)} g · Béo ${n0(tot.f)} g</small></div>
-      <div class="sect mt0">Từng thành phần — chỉnh khẩu phần nếu cần</div><div class="list">${d.items.map((it, i) => `<div class="ex" style="opacity:${pf.keep[i] ? 1 : 0.4}"><div style="display:flex;justify-content:space-between;gap:8px"><h4>${esc(it.name)}</h4><b style="font-variant-numeric:tabular-nums">${n0(it.kcal * pf.mult[i])} kcal</b></div><p class="rx">${esc(it.portion)} · ~${n0(it.grams * pf.mult[i])} g · Đ ${n1(it.protein * pf.mult[i])} · TB ${n1(it.carbs * pf.mult[i])} · B ${n1(it.fat * pf.mult[i])}${it.confidence < 0.6 ? ' · <span class="tag mild">chưa chắc</span>' : ""}</p>
+      <div class="card" style="text-align:center"><div class="big-num">${n0(tot.k)}</div><small class="muted">kcal · Đạm ${n0(tot.p)} g · Tinh bột ${n0(tot.c)} g · Béo ${n0(tot.f)} g</small><p class="small muted mt8" style="margin-bottom:0">~ Ước lượng từ ảnh, lệch khoảng ±20%. Cân đều mỗi tuần, app tự chỉnh lại calo theo cân thật.</p></div>
+      ${(d.questions || []).length ? `<div class="sect mt0">Coach hỏi thêm cho chuẩn</div><div class="card">${d.questions.map((q) => `<p style="margin:0 0 6px"><b>${esc(q.q)}</b></p><div class="chips" style="margin-bottom:10px">${q.options.map((o) => `<button class="chip" data-act="fans" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`).join("")}<p class="hint" style="margin:0">Bấm 1 ý là tự tính lại.</p></div>` : ""}
+      <div class="sect mt0">Từng thành phần — chỉnh khẩu phần nếu cần</div><div class="list">${d.items.map((it, i) => `<div class="ex" style="opacity:${pf.keep[i] ? 1 : 0.4}"><div style="display:flex;justify-content:space-between;gap:8px"><h4>${esc(it.name)}</h4><b style="font-variant-numeric:tabular-nums">${n0(it.kcal * pf.mult[i])} kcal</b></div><p class="rx">${esc(it.portion)} · ~${n0(it.grams * pf.mult[i])} g · Đ ${n1(it.protein * pf.mult[i])} · TB ${n1(it.carbs * pf.mult[i])} · B ${n1(it.fat * pf.mult[i])}${it.ref ? ' · <span class="tag">theo bảng món Việt</span>' : ""}${it.confidence < 0.6 ? ' · <span class="tag mild">chưa chắc</span>' : ""}</p>
         <div class="logrow">${[0.5, 0.75, 1, 1.5, 2].map((m) => `<button class="chip ${pf.mult[i] === m ? "on" : ""}" data-act="fmult:${i}:${m}">×${m}</button>`).join("")}<button class="chip" data-act="fkeep:${i}" aria-label="Bỏ món">${pf.keep[i] ? "Bỏ" : "Thêm lại"}</button></div></div>`).join("")}</div>
       ${d.hidden_calories ? `<div class="warn y">${ICON.info}<div><b>Calo ẩn:</b> ${esc(d.hidden_calories)}</div></div>` : ""}
       ${d.warnings.map((w) => `<div class="warn">${ICON.warn}<div>${esc(w)}</div></div>`).join("")}
@@ -1561,6 +1565,7 @@
       fmeal: () => { pendingFood.meal = a1; renderFoodResult(); },
       fnoteAdd: () => { const t = $("#fNote"); if (!t) return; const v = el.dataset.v; t.value = t.value.trim() ? t.value.trim().replace(/[,;.]$/, "") + ", " + v.toLowerCase() : v; t.focus(); },
       frecalc: () => foodRecalc(el),
+      fans: () => { const t = $("#fNote"), b = $('[data-act="frecalc"]'); if (!t || !b || b.disabled) return; const v = el.dataset.v; t.value = t.value.trim() ? t.value.trim().replace(/[,;.]$/, "") + ", " + v.toLowerCase() : v; el.parentElement.querySelectorAll("button").forEach((x) => (x.disabled = true)); el.classList.add("on"); foodRecalc(b); },
       saveFood: () => {
         const pf = pendingFood; const its = pf.d.items.filter((_, i) => pf.keep[i]);
         if (!its.length) { toast("Chưa chọn món nào"); return; }
