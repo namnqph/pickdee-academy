@@ -1666,16 +1666,27 @@
     let r;
     try { r = await resizeImage(file, 1024); } catch (e) { toast(e.message); return; }
     const thumb = thumbOf(r.canvas);
-    const body = Sheet.open("Đang phân tích món ăn", `<div class="pose-shot"><img src="${r.data}" alt="Món ăn"></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Coach đang nhận món & ước khẩu phần…</b></div><div class="sk mt12" style="height:14px"></div><div class="sk mt8" style="height:14px;width:70%"></div></div>`);
+    const body = Sheet.open("Đang phân tích món ăn", `<div class="pose-shot"><img src="${r.data}" alt="Món ăn"></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Coach đang nhận món & ước khẩu phần…</b><b id="fSec" style="margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mut)">0s</b></div><div class="sk mt12" style="height:14px"></div><div class="sk mt8" style="height:14px;width:70%"></div><div id="fSlow" style="display:none" class="mt12"><p class="hint">Mạng hoặc máy chủ AI đang chậm hơn thường lệ (bình thường ~5 giây). Chờ thêm chút, hoặc thêm món bằng tay.</p><button class="btn sec mt8" data-act="addFood">Thêm bằng tay</button></div></div>`);
+    // đồng hồ đếm: khách biết máy vẫn đang chạy, không phải treo
+    let secs = 0;
+    const tick = setInterval(() => {
+      secs++;
+      const e = $("#fSec"); if (!e) return clearInterval(tick);
+      e.textContent = secs + "s";
+      if (secs === 8) { const sl = $("#fSlow"); if (sl) sl.style.display = ""; }
+    }, 1000);
+    const stopTick = () => clearInterval(tick);
     const c = calc(); const tt = dayTotals(foodDay);
     const ctx = c ? `Mục tiêu: ${GOALS[c.type].t}. Calo hôm nay ${dayTarget(foodDay, c)}, đã ăn ${Math.round(tt.kcal)}, còn ${Math.round(dayTarget(foodDay, c) - tt.kcal)}. Đạm còn ${Math.round(c.protein - tt.p)} g. Bệnh lý: ${c.conds.map((x) => x.name).join(", ") || "không"}. Dị ứng: ${S.health.allergy || "không"}.` : "Chưa có hồ sơ.";
     try {
       const d = await foodScanCall(r.data, ctx, "");
+      stopTick();
       if (!Sheet.el || Sheet.body() !== body) return;
       if (!d.is_food) { body.innerHTML = `<div class="pose-shot"><img src="${r.data}" alt=""></div><div class="warn y">${ICON.info}<div>Ảnh này có vẻ không phải đồ ăn. Thử chụp gần hơn, từ trên xuống, đủ sáng.</div></div><button class="btn sec" data-act="addFood">Thêm bằng tay</button>`; return; }
       pendingFood = { thumb, img: r.data, ctx, note: "", d, mult: d.items.map(() => 1), keep: d.items.map(() => true), meal: mealGuess() };
       renderFoodResult();
     } catch (e) {
+      stopTick();
       if (!Sheet.el) return;
       body.innerHTML = `<div class="pose-shot"><img src="${r.data}" alt=""></div><div class="warn">${ICON.warn}<div>${esc(e.message)}</div></div><div class="btns"><button class="btn sec" data-act="scanFood">Chụp lại</button><button class="btn" data-act="addFood">Thêm bằng tay</button></div>`;
     }
