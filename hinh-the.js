@@ -456,7 +456,9 @@
      Android: web không đọc được dữ liệu → nhập tay sau buổi tập. */
   const SYNC_URL = SB_URL + "/functions/v1/body-sync";
   const SC_NAME = "PickDee Sync";
-  const SC_LINK = ""; // link iCloud của Phím tắt (anh Nam tạo 1 lần trên iPhone rồi dán vào đây)
+  // link iCloud Phím tắt theo hãng — bản Garmin lọc Nguồn = Connect (tránh cộng đôi bước iPhone + Garmin)
+  const SC_LINKS = { garmin: "https://www.icloud.com/shortcuts/2baa8abce8ea4c2395578f9d6a169ece" };
+  const scLink = () => SC_LINKS[S.sync.device] || "";
   const DEVS = [["none", "Không dùng"], ["apple", "Apple Watch"], ["garmin", "Garmin"], ["other", "Hãng khác"]];
   const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const hasWatch = () => S.sync.device && S.sync.device !== "none";
@@ -1496,7 +1498,7 @@
       h += `<div class="card"><h3>Cài 1 lần — 3 bước</h3>
         <p class="small mt8"><b>1.</b> ${step1}</p>
         <p class="small mt12"><b>2.</b> Bấm cài Phím tắt “${SC_NAME}” → <b>Thêm phím tắt</b>.</p>
-        ${SC_LINK ? `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${SC_LINK}" target="_blank" rel="noopener">Cài Phím tắt ${SC_NAME}</a>` : `<p class="hint mt8">Phím tắt đang được chuẩn bị — có sẽ hiện nút cài ở đây.</p>`}
+        ${scLink() ? `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scLink()}" target="_blank" rel="noopener">Cài Phím tắt ${SC_NAME}</a>` : `<p class="hint mt8">Phím tắt đang được chuẩn bị — có sẽ hiện nút cài ở đây.</p>`}
         <p class="small mt12"><b>3.</b> Bấm nút dưới. Lần đầu iPhone hỏi quyền → bấm <b>Cho phép</b> (đọc Sức khoẻ, gửi PickDee). Xong quay lại app.</p>
         <a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scRun()}">⌚ Lấy số từ đồng hồ</a>
         <p class="hint mt8">Từ đó mỗi ngày chỉ cần bấm nút “Cập nhật số từ đồng hồ” ở trang Hôm nay. Buổi tập đồng hồ ghi được sẽ tự đánh dấu đã tập.</p></div>`;
