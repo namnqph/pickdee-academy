@@ -51,6 +51,7 @@
       if (!raw) return structuredClone(DEF);
       const s = structuredClone(DEF);
       for (const k of Object.keys(raw)) s[k] = raw[k] && typeof raw[k] === "object" && !Array.isArray(raw[k]) && DEF[k] && !Array.isArray(DEF[k]) ? Object.assign(s[k], raw[k]) : raw[k];
+      if (s.posture && s.posture.sit) { if (!s.posture.sit_relax) s.posture.sit_relax = s.posture.sit; delete s.posture.sit; } // thẻ "Ngồi máy tính" cũ → Ngồi thả lỏng
       return s;
     } catch (_) { return structuredClone(DEF); }
   }
@@ -867,7 +868,8 @@
   const PMODES = [
     { k: "stand_attn", t: "Đứng nghiêm", d: "Đứng nghiêng 90°, thấy trọn từ đầu tới bàn chân", mode: "stand", ai: "stand" },
     { k: "stand_relax", t: "Đứng thả lỏng", d: "Đứng tự nhiên như khi chờ xếp hàng", mode: "stand", ai: "stand" },
-    { k: "sit", t: "Ngồi máy tính", d: "Chụp nghiêng thấy cả ghế, bàn, màn hình — ngồi như lúc làm việc", mode: "sit", ai: "sit" },
+    { k: "sit_attn", t: "Ngồi nghiêm", d: "Ngồi thẳng lưng trên ghế, chụp nghiêng thấy trọn từ đầu tới bàn chân", mode: "sit", ai: "sit" },
+    { k: "sit_relax", t: "Ngồi thả lỏng", d: "Ngồi tự nhiên trên ghế như lúc nghỉ", mode: "sit", ai: "sit" },
   ];
   const SEVT = { ok: "Tốt", mild: "Lệch nhẹ", bad: "Lệch rõ", na: "Chưa đo" };
   // Kết quả hiển thị: ưu tiên đánh giá PT-AI (nhìn cả ảnh), máy đo là số liệu phụ
@@ -927,38 +929,37 @@
       ];
     } else {
       areas = [
-        { area: "Đầu – cổ", status: st("ear", "head"), note: note(st("ear", "head"), "Đầu nằm trên vai, không chúi về màn hình", ev.forward_head()) },
+        { area: "Đầu – cổ", status: st("ear", "head"), note: note(st("ear", "head"), "Đầu nằm trên vai, không chúi ra trước", ev.forward_head()) },
         { area: "Vai", status: st("shoulder"), note: note(st("shoulder"), "Vai nằm trên hông", "Vai nằm trước hông") },
         { area: "Thân – lưng", status: st("trunk"), note: note(st("trunk"), "Thân người gần thẳng đứng", has("sit_lean_back") ? ev.sit_lean_back() : ev.sit_slouch()) },
         { area: "Gối", status: st("knee_sit"), note: met("knee_sit") ? `${f(met("knee_sit"))} — ${met("knee_sit").hint}` : "Không thấy rõ gối/mắt cá trong ảnh" },
-        ...PT.DESK_Q.map((q) => ({ area: q.area, status: desk[q.id] === "y" ? "ok" : desk[q.id] === "n" ? "mild" : "na", note: desk[q.id] === "y" ? "Đã đúng" : desk[q.id] === "n" ? q.fix : "Trả lời câu hỏi bên trên" }))
       ];
     }
     // bài sửa: theo lỗi nặng trước, không trùng
     const ids = [];
     iss.forEach((i) => ((PT.ISSUE[i.key] || {}).fix || []).forEach((x) => !ids.includes(x) && ids.push(x)));
-    if (mode === "sit" && (iss.length || PT.DESK_Q.some((q) => desk[q.id] === "n"))) ["sit_reset", "stand_break"].forEach((x) => !ids.includes(x) && ids.unshift(x));
+    if (mode === "sit" && iss.length) ["sit_reset", "stand_break"].forEach((x) => !ids.includes(x) && ids.unshift(x));
     const maint = !ids.length;
     if (maint) (mode === "sit" ? ["stand_break", "seated_ext", "chin_tuck"] : ["wall_angel", "glute_bridge", "dead_bug"]).forEach((x) => ids.push(x));
     const fixes = ids.slice(0, 6).map((id) => ({ id, ...PT.FIX[id] }));
     const habits = [];
-    if (mode === "sit") { PT.DESK_Q.forEach((q) => desk[q.id] === "n" && habits.push(q.fix)); habits.push("Cứ 30–45 phút đứng dậy 1–2 phút: vươn người, thu cằm, xoay vai."); }
+    if (mode === "sit") { habits.push("Cứ 30–45 phút đứng dậy 1–2 phút: vươn người, thu cằm, xoay vai."); }
     else {
       if (has("lordosis") || has("hip_back")) habits.push("Khi đứng: siết nhẹ mông + hóp bụng khoảng 20%, hạn chế giày cao gót lâu.");
       if (has("hip_forward") || has("knee_hyper")) habits.push("Đứng chờ: dồn đều 2 chân, gối mềm, không dựa hông ra trước.");
       habits.push("Đứng lâu thì đổi tư thế mỗi 20–30 phút, dồn trọng tâm giữa bàn chân.");
     }
-    if (has("forward_head") || has("round_shoulder") || has("sit_slouch")) habits.push("Đưa điện thoại lên ngang mắt thay vì cúi đầu; màn hình máy tính ngang tầm mắt.");
+    if (has("forward_head") || has("round_shoulder") || has("sit_slouch")) habits.push("Đưa điện thoại lên ngang mắt thay vì cúi đầu.");
     const worst = iss.length ? iss[0].sev : areas.some((a) => a.status === "mild") ? "mild" : "ok";
-    const deskNo = mode === "sit" ? PT.DESK_Q.filter((q) => desk[q.id] === "n").length : 0;
+    const deskNo = 0;
     const score = Math.max(0, Math.min(100, r.score - deskNo * 5));
     let type;
     if (mode === "stand") type = has("lordosis") && (has("round_shoulder") || has("forward_head")) ? "Vừa gù lưng trên vừa ưỡn lưng dưới" : has("lordosis") ? "Ưỡn lưng dưới, chổng mông" : has("hip_forward") ? "Đứng xõng hông (hông đẩy trước, ngực ngả sau)" : has("flat_back") ? "Lưng dưới thẳng đuột (mất độ cong)" : has("round_shoulder") && has("forward_head") ? "Đầu chồm trước – gù lưng trên" : has("forward_head") ? "Đầu chồm ra trước" : has("round_shoulder") ? "Gù lưng trên, vai cuộn" : iss.length ? "Hơi lệch khỏi tư thế thẳng" : "Tư thế đứng chuẩn";
-    else type = has("sit_slouch") ? "Ngồi gù, đổ người về trước" : has("sit_lean_back") ? "Ngồi ngả sau, đầu chồm trước" : has("forward_head") ? "Ngồi đầu chồm trước" : deskNo ? "Ngồi đúng, cần chỉnh bàn ghế" : "Ngồi đúng tư thế";
+    else type = has("sit_slouch") ? "Ngồi gù, đổ người về trước" : has("sit_lean_back") ? "Ngồi ngả sau, đầu chồm trước" : has("forward_head") ? "Ngồi đầu chồm trước" : "Ngồi đúng tư thế";
     const names = iss.slice(0, 2).map((i) => D.CORRECTIVE[i.key].name.toLowerCase());
     const summary = iss.length
       ? `Bạn đang bị: ${names.join(" và ")}. Lý do: một số cơ bị co rút kéo người bạn lệch đi (${[...new Set(muscles.short.map((x) => x.region.toLowerCase()))].slice(0, 3).join(", ")}), còn các cơ phía đối diện bị yếu nên không kéo lại được (${[...new Set(muscles.long.map((x) => x.region.toLowerCase()))].slice(0, 3).join(", ")}). Xem giải thích chi tiết bên dưới.`
-      : mode === "sit" ? `Tư thế ngồi của bạn gần chuẩn: tai – vai – hông gần thẳng đứng.${deskNo ? " Chỉ cần chỉnh lại bàn ghế theo gợi ý bên dưới." : " Giữ thói quen đứng dậy vận động định kỳ."}` : "Tư thế đứng của bạn gần chuẩn: tai – vai – hông – mắt cá gần nằm trên một đường thẳng. Các nhóm cơ trước và sau đang giữ người cân bằng.";
+      : mode === "sit" ? "Tư thế ngồi của bạn gần chuẩn: tai – vai – hông gần thẳng đứng. Giữ thói quen đứng dậy vận động định kỳ." : "Tư thế đứng của bạn gần chuẩn: tai – vai – hông – mắt cá gần nằm trên một đường thẳng. Các nhóm cơ trước và sau đang giữ người cân bằng.";
     const good = areas.filter((a) => a.status === "ok").slice(0, 3).map((a) => `${a.area}: ${a.note.charAt(0).toLowerCase() + a.note.slice(1)}`);
     const risks = iss.slice(0, 2).map((i) => (PT.ISSUE[i.key] || {}).risk).filter(Boolean);
     const st1 = fixes.filter((x) => STRETCHY.has(x.id)), st2 = fixes.filter((x) => !STRETCHY.has(x.id));
@@ -1056,19 +1057,21 @@
         ${r ? `<div class="pose-shot mt12"><img src="${r.img}" alt="Kết quả ${m.t}" loading="lazy"></div>${r.pt ? `<p class="small mt8"><b>${esc(r.pt.posture_type)}.</b> ${esc(r.pt.summary)}</p>${r.pt.findings.length ? `<p class="small mt8">${r.pt.findings.map((f) => `• <b>${esc(f.area)}:</b> ${esc(f.finding)}`).join("<br>")}</p>` : ""}` : ""}${r.metrics.length ? `<div class="chips">${r.metrics.map((x) => `<span class="tag ${x.state}">${x.label} ${x.value > 0 && x.unit === "%" ? "+" : ""}${n1(x.value)}${x.unit}</span>`).join("")}</div>` : ""}${!r.pt && r.metrics.length ? (r.issues.length ? `<p class="small mt8">${r.issues.map((i) => `• <b>${D.CORRECTIVE[i.key].name}</b>`).join("<br>")}</p>` : `<p class="small mt8">✓ Các điểm nằm trên một đường thẳng — tư thế cơ bản tốt.</p>`) : ""}<p class="hint mt8">Ngày ${fmtDate(r.date)}</p>` : ""}
         <div class="btns mt12"><button class="btn small" data-act="poseCam:${m.k}">${ICON.cam} Chụp hẹn giờ</button><button class="btn small sec" data-act="poseFile:${m.k}">Chọn ảnh</button></div></div>`;
     });
-    const a = S.posture.stand_attn, b = S.posture.stand_relax;
+    [["stand", "đứng", ["ear", "shoulder", "hip", "knee"], "tai→mắt cá"], ["sit", "ngồi", ["ear", "shoulder", "trunk"], "tai→hông"]].forEach(([md, vb, keys, base]) => {
+    const a = S.posture[md + "_attn"], b = S.posture[md + "_relax"];
     if (a && b) {
-      const rows = ["ear", "shoulder", "hip", "knee"].map((k) => { const x = a.metrics.find((m) => m.key === k), y = b.metrics.find((m) => m.key === k); return x && y ? [x.label, x.value, y.value] : null; }).filter(Boolean);
+      const rows = keys.map((k) => { const x = a.metrics.find((m) => m.key === k), y = b.metrics.find((m) => m.key === k); return x && y ? [x.label, x.value, y.value, x.unit] : null; }).filter(Boolean);
       const dHead = (b.metrics.find((m) => m.key === "ear")?.value || 0) - (a.metrics.find((m) => m.key === "ear")?.value || 0);
-      h += `<div class="card"><h3>Nghiêm vs thả lỏng</h3><p class="hint">Độ lệch so với đường dọi (% chiều cao tai→mắt cá; + là ra trước)</p><table class="tbl mt8"><tr><th>Điểm</th><th>Nghiêm</th><th>Thả lỏng</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td><td>${n1(r[1])}%</td><td>${n1(r[2])}%</td></tr>`).join("")}</table>
-        <p class="small mt8">${a.pass && !b.pass ? "Bạn <b>biết đứng đúng</b> nhưng khi thả lỏng thì lệch → đây là <b>thói quen</b>, sửa được nhanh bằng nhắc nhở + bài tập bên dưới." : !a.pass ? "Cả khi cố đứng nghiêm vẫn lệch → có thể do <b>cơ bị co ngắn / yếu</b>; cần bài giãn + tăng sức mạnh đều đặn 4–6 tuần rồi chụp lại." : "Cả hai tư thế đều tốt. Duy trì!"}${Math.abs(dHead) > 2 ? ` Khi thả lỏng đầu ${dHead > 0 ? "đưa ra trước" : "lùi sau"} thêm ${n1(Math.abs(dHead))}%.` : ""}</p></div>`;
+      h += `<div class="card"><h3>${md === "sit" ? "Ngồi" : "Đứng"} nghiêm vs thả lỏng</h3><p class="hint">Độ lệch so với đường dọi (% chiều cao ${base}; + là ra trước)</p><table class="tbl mt8"><tr><th>Điểm</th><th>Nghiêm</th><th>Thả lỏng</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td><td>${n1(r[1])}${r[3]}</td><td>${n1(r[2])}${r[3]}</td></tr>`).join("")}</table>
+        <p class="small mt8">${a.pass && !b.pass ? "Bạn <b>biết ${vb} đúng</b> nhưng khi thả lỏng thì lệch → đây là <b>thói quen</b>, sửa được nhanh bằng nhắc nhở + bài tập bên dưới." : !a.pass ? "Cả khi cố ${vb} nghiêm vẫn lệch → có thể do <b>cơ bị co ngắn / yếu</b>; cần bài giãn + tăng sức mạnh đều đặn 4–6 tuần rồi chụp lại." : "Cả hai tư thế đều tốt. Duy trì!"}${Math.abs(dHead) > 2 ? ` Khi thả lỏng đầu ${dHead > 0 ? "đưa ra trước" : "lùi sau"} thêm ${n1(Math.abs(dHead))}%.` : ""}</p></div>`;
     }
+    });
     const iss = postureIssues(), af = aiFixes();
     if (iss.length || af.length) {
       h += `<h2 class="sect-h">Chương trình sửa tư thế</h2><p class="sub">Đã tự thêm vào phần khởi động mỗi buổi tập. Làm 10–15' mỗi ngày, chụp lại sau 4 tuần.</p><div class="list">${af.length ? af.slice(0, 8).map((f) => `<div class="ex">${window.PD_TECH ? PD_TECH.fixPhoto(f) : ""}<h4>${esc(f.name)} <span class="muted">— ${esc(f.dose)}</span></h4>${f.how ? `<p class="rx">${esc(f.how)}</p>` : ""}<p class="rx muted">${esc(f.why)}</p></div>`).join("") : iss.map((k) => `<div class="ex"><h4>${D.CORRECTIVE[k].name}</h4>${D.CORRECTIVE[k].ex.map((e) => `<p class="rx">• ${e}</p>`).join("")}</div>`).join("")}</div>`;
     }
     if (S.aiConsent !== undefined) h += `<div class="card"><h3>PT-AI nhận xét thêm: ${S.aiConsent ? "đang cho phép" : "đang tắt"}</h3><p class="hint">${S.aiConsent ? "Khi bạn bấm \"Nhờ PT-AI xem thêm\", ảnh được gửi Google Gemini (bản miễn phí) để nhận xét; PickDee không lưu ảnh." : "Ảnh không rời máy. Bật lại nếu muốn nhờ PT-AI nhận xét thêm."}</p><button class="btn small sec mt8" data-act="aiToggle">${S.aiConsent ? "Tắt" : "Bật"}</button></div>`;
-    h += `<div class="card"><h3>Cách chụp cho chuẩn</h3><div class="guide"><b>1</b><span>Đặt điện thoại thẳng đứng, cao ngang hông, cách 2,5–3 m (dựa vào ghế/kệ).</span><b>2</b><span>Đứng <b>nghiêng 90°</b> so với máy, thấy trọn người từ đầu đến bàn chân.</span><b>3</b><span>Mặc đồ gọn, vén tóc để thấy tai, nền trơn, đủ sáng.</span><b>4</b><span>Đứng nghiêm: gót chụm, mắt nhìn thẳng. Thả lỏng: đứng tự nhiên. Ngồi máy tính: ngồi như lúc làm việc, thấy cả ghế và màn hình.</span><b>5</b><span>Dùng "Chụp hẹn giờ" 10 giây — máy kêu bíp rồi tự chụp.</span></div></div>`;
+    h += `<div class="card"><h3>Cách chụp cho chuẩn</h3><div class="guide"><b>1</b><span>Đặt điện thoại thẳng đứng, cao ngang hông, cách 2,5–3 m (dựa vào ghế/kệ).</span><b>2</b><span>Đứng <b>nghiêng 90°</b> so với máy, thấy trọn người từ đầu đến bàn chân.</span><b>3</b><span>Mặc đồ gọn, vén tóc để thấy tai, nền trơn, đủ sáng.</span><b>4</b><span>Đứng nghiêm: gót chụm, mắt nhìn thẳng. Thả lỏng: đứng tự nhiên. Ngồi nghiêm: lưng thẳng, mắt nhìn thẳng. Ngồi thả lỏng: ngồi tự nhiên. Khi ngồi, chụp nghiêng thấy cả ghế và bàn chân.</span><b>5</b><span>Dùng "Chụp hẹn giờ" 10 giây — máy kêu bíp rồi tự chụp.</span></div></div>`;
     return h;
   }
 
@@ -1809,7 +1812,7 @@
     const sm = document.createElement("canvas"); { const sc = Math.min(1, 520 / r.canvas.width); sm.width = r.canvas.width * sc; sm.height = r.canvas.height * sc; sm.getContext("2d").drawImage(r.canvas, 0, 0, sm.width, sm.height); }
     const rec = S.posture[k] = { date: dk(), score: r.score, pass: r.pass, metrics: r.metrics, issues: r.issues, img: sm.toDataURL("image/jpeg", 0.72), pt: buildPT(r, m.mode, S.desk), ai: null };
     save();
-    const deskQ = m.mode === "sit" ? `<div class="card" id="deskQ"><h3>3 câu về chỗ ngồi</h3><p class="hint">Ảnh khó thấy rõ bàn ghế — bấm để PT chấm đủ</p>${D.PT.DESK_Q.map((q) => `<div class="row mt8" style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span class="small">${q.q}</span><span style="display:flex;gap:6px;flex:none"><button class="btn small ${S.desk[q.id] === "y" ? "" : "sec"}" data-desk="${q.id}:y">Có</button><button class="btn small ${S.desk[q.id] === "n" ? "" : "sec"}" data-desk="${q.id}:n">Không</button></span></div>`).join("")}</div>` : "";
+    const deskQ = "";
     const machine = `<details class="card"><summary><b>Số đo chi tiết · ${r.score}/100 thẳng hàng</b></summary>
       <div class="list mt8">${r.metrics.map((x) => `<div class="row"><span class="t"><b>${x.label}</b><small>${x.hint}</small></span><span class="v">${x.value > 0 && x.unit === "%" ? "+" : ""}${n1(x.value)}${x.unit}</span><span class="tag ${x.state}">${SEVT[x.state]}</span></div>`).join("")}</div>
       <p class="hint">% = độ lệch ngang so với đường dọi, tính theo chiều cao ${m.mode === "sit" ? "tai→hông" : "tai→mắt cá"}. Dấu + là lệch ra trước.${r.contour ? " Đường xanh là viền lưng: 3 chấm = lưng trên, eo lưng, mông." : m.mode === "stand" ? " Chưa đo được đường cong lưng (nền rối/đồ rộng) — chụp nền trơn, đồ gọn để PT chấm cả ưỡn/gù." : ""}</p></details>`;
