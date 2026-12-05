@@ -1272,6 +1272,9 @@
   }
 
   /* =============== Món ăn: chụp ảnh & thêm =============== */
+  // giống app thật: không cho chụm 2 ngón phóng to / chạm đúp phóng to (iOS bỏ qua user-scalable=no; chạm đúp đã chặn bằng touch-action ở CSS)
+  ["gesturestart", "gesturechange", "gestureend"].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+  document.addEventListener("touchmove", (e) => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
   let pendingFood = null;
   function resizeImage(file, max, q = 0.82) {
     return new Promise((res, rej) => {
