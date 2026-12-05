@@ -655,7 +655,179 @@
     const arr = S.food[d] || [];
     return arr.reduce((a, m) => ({ kcal: a.kcal + m.kcal, p: a.p + m.p, c: a.c + m.c, f: a.f + m.f, fiber: a.fiber + (m.fiber || 0) }), { kcal: 0, p: 0, c: 0, f: 0, fiber: 0 });
   }
-  function mealGuess() { const h = new Date().getHours(); return h < 10 ? "sang" : h < 14 ? "trua" : h < 17 ? "chieu" : "toi"; }
+  function mealGuess() { if (wantMeal) return wantMeal; const h = new Date().getHours(); return h < 10 ? "sang" : h < 14 ? "trua" : h < 17 ? "chieu" : "toi"; }
+  /* =============== Bữa ăn chuẩn + NHẮC GHI BỮA ===============
+     Mỗi bữa có tỷ lệ calo + giờ nhắc. Quá giờ nhắc mà chưa ghi/chưa đánh dấu → thẻ nhắc đầu "Hôm nay"
+     + thông báo đẩy (Edge body-meal-push, chỉ gửi "đã ghi bữa X" — không gửi món ăn lên máy chủ). */
+  const SLOTS = [
+    { id: "sang", lbl: "bữa sáng", sh: 0.25, due: "09:30", win: "6:30–9:00" },
+    { id: "trua", lbl: "bữa trưa", sh: 0.35, due: "13:30", win: "11:00–13:00" },
+    { id: "chieu", lbl: "bữa phụ", sh: 0.1, due: "16:30", win: "15:00–16:00", opt: 1 },
+    { id: "toi", lbl: "bữa tối", sh: 0.3, due: "20:30", win: "18:00–20:00" }
+  ];
+  let wantMeal = null; // bấm "Chụp" từ thẻ nhắc → món lưu đúng vào bữa đó
+  const rmd = () => (S.remind ||= { phu: false, push: false, times: {} });
+  const slotDue = (s) => { const t = (rmd().times || {})[s.id] || s.due; const [h, m] = t.split(":").map(Number); return h + m / 60; };
+  const slotsOn = () => { const c = calc(), auto = c && c.conds.some((x) => x.id === "reflux" || x.id === "diabetes"); return SLOTS.filter((s) => !s.opt || rmd().phu || auto); };
+  const mealMark = (d) => ((S.mealMark ||= {})[d] ||= {});
+  const mealDone = (d, id) => (S.food[d] || []).some((f) => f.meal === id) || !!(S.mealMark && S.mealMark[d] && S.mealMark[d][id]);
+  const hasCond = (c, id) => c.conds.some((x) => x.id === id);
+  function missedSlots(d = dk()) {
+    const now = new Date(), hr = now.getHours() + now.getMinutes() / 60;
+    return slotsOn().filter((s) => hr >= slotDue(s) && !mealDone(d, s.id));
+  }
+  // lời nhắc theo bệnh lý — vì sao KHÔNG được bỏ bữa / quên ghi
+  function whyMeal(c) {
+    if (hasCond(c, "diabetes")) return "Với tiểu đường, bỏ hoặc trễ bữa dễ <b>tụt đường huyết</b> (nhất là khi đang uống thuốc/tiêm insulin) rồi ăn bù làm đường huyết vọt lên.";
+    if (hasCond(c, "reflux")) return "Dạ dày rỗng lâu làm <b>trào ngược nặng hơn</b> — ăn bữa nhỏ, đúng giờ.";
+    if (hasCond(c, "gout")) return "Nhịn đói làm <b>tăng acid uric</b>, dễ lên cơn gout.";
+    if (hasCond(c, "pregnant")) return "Mang thai/sau sinh cần ăn đủ và đều bữa — không để đói lâu.";
+    if (hasCond(c, "eating")) return "Ăn đều đặn, đủ bữa quan trọng hơn con số calo.";
+    if (hasCond(c, "kidney")) return "Bệnh thận cần kiểm soát lượng đạm và muối <b>từng bữa</b> — ghi lại để không vượt.";
+    if (hasCond(c, "hypertension") || hasCond(c, "heart")) return "Ghi từng bữa để kiểm soát <b>muối</b> — nước chấm, đồ kho, mì gói là nguồn muối lớn nhất.";
+    return "Không ghi thì app không biết bạn đã ăn gì — gợi ý bữa sau và số thâm hụt sẽ sai.";
+  }
+  function remindCard(c) {
+    const today = dk(), miss = missedSlots(today);
+    let h = "";
+    if (miss.length) {
+      const s = miss[0], names = miss.map((x) => x.lbl).join(", ");
+      h += `<div class="card" style="border:1.5px solid var(--red)"><h3 style="color:var(--red)">⏰ Chưa ghi ${names}</h3>
+        <p class="small mt8">Đã quá giờ ${s.lbl} (${s.win}). ${whyMeal(c)}</p>
+        <div class="btns mt12" style="flex-wrap:wrap"><button class="btn small" data-act="mealSnap:${s.id}">${ICON.cam} Chụp ${s.lbl}</button><button class="btn small sec" data-act="mealAte:${s.id}">Đã ăn, quên chụp</button><button class="btn small sec" data-act="mealSkip:${s.id}">Bỏ bữa này</button></div>
+        ${pushOK() && !rmd().push ? `<p class="hint mt12">🔔 <a href="#" data-act="pushOn" style="color:var(--accent);font-weight:600">Bật thông báo</a> để được nhắc cả khi đã đóng app.</p>` : ""}</div>`;
+    }
+    // hôm qua ghi thiếu
+    const y = dk(addDays(new Date(), -1)), ys = slotsOn().filter((s) => !s.opt);
+    const yDone = ys.filter((s) => mealDone(y, s.id)).length;
+    if (!miss.length && S.food[y] !== undefined && yDone < ys.length && S.seen.ymiss !== today) h += `<div class="coach"><span class="av" style="background:var(--fill)">📝</span><div><p><b>Hôm qua mới ghi ${yDone}/${ys.length} bữa chính.</b> Ghi đủ 3 bữa thì gợi ý và theo dõi bệnh lý mới chuẩn.</p></div></div>`;
+    return h;
+  }
+  /* ----- Gợi ý 1 bữa ăn CHUẨN (đủ nhóm, có gram/bát, tính đúng tổng) ----- */
+  // [tên, đơn vị, gram/đơn vị hoặc 100, kcal, đạm, thẻ]
+  const PROT = [
+    { n: "ức gà áp chảo/luộc (bỏ da)", p: 31, k: 165, tag: "" },
+    { n: "cá hấp/kho nhạt (basa, rô phi, cá thu)", p: 22, k: 130, tag: "fish" },
+    { n: "thịt bò nạc xào ít dầu", p: 26, k: 180, tag: "red" },
+    { n: "thịt lợn thăn luộc/rim nhạt", p: 22, k: 145, tag: "red" },
+    { n: "tôm luộc/hấp", p: 24, k: 99, tag: "shell" },
+    { n: "đậu phụ sốt cà chua", p: 8, k: 90, tag: "veg" }
+  ];
+  function protFor(c, seed) {
+    const veg = S.health.diet === "veg" || S.health.diet === "vegan";
+    let L = PROT.filter((x) => !veg || x.tag === "veg");
+    if (hasCond(c, "gout")) L = L.filter((x) => x.tag !== "shell" && x.tag !== "red");
+    if (hasCond(c, "lipid") || hasCond(c, "heart") || hasCond(c, "fattyliver")) L = L.filter((x) => x.tag !== "red" || x.n.includes("bò"));
+    const al = (S.health.allergy || "").toLowerCase();
+    L = L.filter((x) => !al || !al.split(/[,;]/).map((s) => s.trim()).filter(Boolean).some((a) => x.n.includes(a)));
+    if (!L.length) L = [PROT[5]];
+    return L[seed % L.length];
+  }
+  function mealBudget(c, slot) {
+    const today = dk(), tg = stampTarget(c), tt = dayTotals(today);
+    const open = slotsOn().filter((s) => !mealDone(today, s.id));
+    const unknown = missedSlots(today).filter((s) => s.id !== slot.id);
+    let k, p, why;
+    if (unknown.length || !open.length) { k = tg * slot.sh; p = c.protein * slot.sh; why = unknown.length ? `${unknown.map((x) => x.lbl).join(", ")} chưa ghi nên tính theo phần chuẩn` : ""; }
+    else {
+      const sum = open.reduce((a, s) => a + s.sh, 0);
+      k = (tg - tt.kcal) * slot.sh / sum; p = (c.protein - tt.p) * slot.sh / sum;
+      why = tt.kcal ? `chia phần còn lại (${n0(tg - tt.kcal)} kcal · ${n0(Math.max(0, c.protein - tt.p))} g đạm) cho ${open.length} bữa chưa ăn` : "";
+    }
+    k = clamp(k, tg * slot.sh * 0.6, tg * 0.42); p = clamp(p, slot.id === "chieu" ? 8 : 15, hasCond(c, "kidney") ? 25 : 55);
+    return { k: Math.round(k / 10) * 10, p: Math.round(p), why, over: tt.kcal >= tg };
+  }
+  function buildMeal(c, slot, seed) {
+    const b = mealBudget(c, slot), it = [], dia = hasCond(c, "diabetes");
+    const add = (t, k, p) => it.push({ t, k: Math.round(k), p: Math.round(p) });
+    if (slot.id === "chieu") {
+      add(dia ? "1 hộp sữa chua không đường" : "1 hộp sữa chua ít đường", 70, 4);
+      if (b.p > 10) add("1 ly sữa tươi không đường (220 ml)", 130, 7);
+      if (b.k > 230) add(dia ? "1 quả táo hoặc ổi (thay chuối)" : "1 quả chuối", 90, 1);
+      if (b.k > 330) add("1 nắm hạt (15 g: hạnh nhân, óc chó)", 90, 3);
+    } else if (slot.id === "sang") {
+      const eggs = clamp(Math.round((b.p * 0.5) / 6), 1, 3); add(`${eggs} quả trứng luộc/ốp ít dầu`, eggs * 75, eggs * 6);
+      let pl = b.p - eggs * 6;
+      if (pl > 12 && !hasCond(c, "kidney")) { add("1 ly sữa tươi không đường (220 ml)", 130, 7); pl -= 7; }
+      if (pl > 14 && !hasCond(c, "kidney")) add("1 muỗng whey pha nước (hoặc 1 hộp sữa chua Hy Lạp)", 120, 24);
+      const carbs = dia ? [["yến mạch nấu nước (50 g)", 190, 7], ["khoai lang luộc (1 củ 150 g)", 130, 2], ["bánh mì nguyên cám (2 lát)", 160, 7]] : [["bánh mì (1 ổ nhỏ)", 250, 8], ["yến mạch nấu sữa (50 g)", 190, 7], ["khoai lang luộc (1 củ 150 g)", 130, 2]];
+      const cb = carbs[seed % carbs.length], used = it.reduce((a, x) => a + x.k, 0), left = b.k - used - 30;
+      const q = clamp(Math.round(left / cb[1] * 2) / 2, 0.5, 2);
+      add(`${q === 1 ? "" : q.toString().replace(".", ",") + " × "}${cb[0]}`, cb[1] * q, cb[2] * q);
+      add("dưa leo / cà chua / rau sống", 30, 1);
+    } else {
+      const pr = protFor(c, seed + (slot.id === "toi" ? 1 : 0));
+      const g = clamp(Math.round((b.p * 0.8) / pr.p * 100 / 10) * 10, pr.tag === "veg" ? 150 : 80, pr.tag === "veg" ? 400 : 250);
+      add(`${g} g ${pr.n}`, pr.k * g / 100, pr.p * g / 100);
+      const pl = b.p - pr.p * g / 100;
+      if (pl >= 6 && !hasCond(c, "kidney")) { const e = Math.min(2, Math.ceil(pl / 6)), cur = it[0].k + 120 + 100 + e * 75; if (cur > b.k + 40) add(`${e + 1} lòng trắng trứng luộc`, (e + 1) * 17, (e + 1) * 3.6); else add(`${e} quả trứng (luộc hoặc hấp)`, e * 75, e * 6); }
+      add(`${slot.id === "toi" ? "1–2" : "2"} đĩa rau xanh luộc/xào ít dầu (~200 g)`, 50, 3);
+      add("canh rau nấu nhạt", 25, 1);
+      add("dầu ăn khi nấu (1 thìa 5 ml)", 45, 0);
+      const cb = dia ? (seed % 2 ? ["bát cơm gạo lứt", 216, 5] : ["củ khoai lang luộc (150 g)", 130, 2]) : ["bát cơm trắng (bát ăn cơm vừa)", 200, 4];
+      const used = it.reduce((a, x) => a + x.k, 0), q = clamp(Math.round((b.k - used) / cb[1] * 2) / 2, 0.5, dia ? 1.5 : 2.5);
+      add(`${q.toString().replace(".", ",")} ${cb[0]}`, cb[1] * q, cb[2] * q);
+    }
+    const tk = it.reduce((a, x) => a + x.k, 0), tp = it.reduce((a, x) => a + x.p, 0);
+    const notes = [];
+    if (dia) notes.push("Ăn theo thứ tự <b>rau → đạm → tinh bột</b>, đi bộ 10–15' sau ăn.");
+    if (hasCond(c, "hypertension") || hasCond(c, "heart") || hasCond(c, "kidney")) notes.push("<b>Ít muối:</b> không chấm thêm nước mắm/xì dầu, bỏ nước kho.");
+    if (hasCond(c, "reflux") && slot.id === "toi") notes.push("Ăn xong <b>trước 19:30</b>, không nằm trong 2–3 giờ sau ăn, tránh chua cay.");
+    if (hasCond(c, "gout")) notes.push("Tránh nội tạng, hải sản có vỏ, bia; uống thêm nước.");
+    if (hasCond(c, "lipid") || hasCond(c, "fattyliver")) notes.push("Bỏ da, mỡ; không chiên rán.");
+    if (S.health.allergy) notes.push(`Đã tránh: ${esc(S.health.allergy)}.`);
+    return { b, it, tk, tp, notes };
+  }
+  function mealPlanCard(c) {
+    const today = dk(), hr = new Date().getHours() + new Date().getMinutes() / 60;
+    const on = slotsOn();
+    const slot = on.find((s) => !mealDone(today, s.id) && hr < slotDue(s) + 1.5) || null;
+    if (!slot) return "";
+    const seed = (new Date().getDate() + (S.seen.mealSeed || 0));
+    const m = buildMeal(c, slot, seed);
+    if (m.b.over) return `<div class="sect">Gợi ý ${slot.lbl}</div><div class="card"><p class="small">Hôm nay đã ăn đủ calo mục tiêu. Nếu đói: <b>1–2 đĩa rau luộc + 100 g ức gà/cá hoặc 2 lòng trắng trứng</b> (~150 kcal) — no mà không vượt nhiều.</p></div>`;
+    return `<div class="sect">Gợi ý ${slot.lbl} <span class="muted" style="text-transform:none;letter-spacing:0">· nên ăn ${slot.win}</span></div><div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h3>~${n0(m.tk)} kcal · ${n0(m.tp)} g đạm</h3><button class="btn small sec" data-act="mealSwap">Đổi món</button></div>
+      ${m.b.why ? `<p class="hint">Mục tiêu bữa ~${n0(m.b.k)} kcal · ${m.b.p} g đạm — ${m.b.why}.</p>` : `<p class="hint">Mục tiêu bữa ~${n0(m.b.k)} kcal · ${m.b.p} g đạm.</p>`}
+      <div class="list mt8">${m.it.map((x) => `<div class="row"><span class="t"><b style="font-weight:500">${x.t}</b></span><span class="v" style="white-space:nowrap">${n0(x.k)}<small class="muted"> kcal${x.p ? " · " + x.p + " g" : ""}</small></span></div>`).join("")}</div>
+      ${m.notes.length ? `<p class="small mt8">${m.notes.join(" ")}</p>` : ""}
+      <div class="btns mt12"><button class="btn small" data-act="mealSnap:${slot.id}">${ICON.cam} Ăn xong chụp lại</button></div></div>`;
+  }
+  /* ----- Thông báo đẩy nhắc bữa (chạy cả khi đóng app) ----- */
+  const PUSH_URL = SB_URL + "/functions/v1/body-meal-push";
+  const VAPID = "BBTX2lpI1qdfCnsbAgEARxkgYeAPqmME7OnaGmx4rFzLMrhiAzK2xDS9fsswouwp4YPtEtX8TIQF68IEn6zSbgI";
+  const PUSH_LIVE = false; // bật khi Edge body-meal-push + bảng đã lên prod
+  const pushOK = () => PUSH_LIVE && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const pushTok = () => (rmd().tok ||= Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => (b % 36).toString(36)).join(""));
+  const pushTimes = () => Object.fromEntries(slotsOn().map((s) => [s.id, (rmd().times || {})[s.id] || s.due]));
+  const pushFlags = () => { const c = calc(); return c ? c.conds.map((x) => x.id).filter((x) => ["diabetes", "reflux", "gout", "kidney", "hypertension", "heart", "pregnant"].includes(x)).join(",") : ""; };
+  function pushPost(body) { return fetch(PUSH_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ t: pushTok() }, body)), keepalive: true }).then((r) => r.json()).catch(() => ({ ok: false })); }
+  function pushMark() { if (!rmd().push) return; const d = dk(); pushPost({ act: "mark", d, meals: slotsOn().filter((s) => mealDone(d, s.id)).map((s) => s.id) }); }
+  async function pushOn() {
+    if (!pushOK()) { toast("Máy này chưa hỗ trợ thông báo"); return; }
+    if (isIPhone() && !isStandalone()) { toast("iPhone: Thêm vào Màn hình chính rồi mở app từ biểu tượng mới bật được thông báo"); return; }
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") { toast("Bạn chưa cho phép thông báo — vào Cài đặt > Thông báo > PickDee PT để bật"); return; }
+    try {
+      const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
+      await navigator.serviceWorker.ready;
+      const k = atob(VAPID.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (VAPID.length % 4)) % 4));
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(k, (ch) => ch.charCodeAt(0)) });
+      const r = await pushPost({ act: "sub", sub: sub.toJSON(), times: pushTimes(), flags: pushFlags(), d: dk(), meals: slotsOn().filter((s) => mealDone(dk(), s.id)).map((s) => s.id) });
+      if (!r.ok) throw new Error(r.error || "lỗi máy chủ");
+      rmd().push = true; save(); render(); toast("Đã bật — quá giờ ăn mà chưa ghi, app sẽ nhắc");
+    } catch (e) { toast("Chưa bật được: " + (e.message || e)); }
+  }
+  function pushOff() { pushPost({ act: "off" }); rmd().push = false; save(); render(); toast("Đã tắt thông báo nhắc bữa"); }
+  function remindSettings() {
+    const r = rmd();
+    return `<div class="sect">Nhắc ghi bữa</div><div class="card">
+      <p class="small">Quá giờ dưới đây mà chưa chụp/ghi bữa, app nhắc ngay ở màn Hôm nay${r.push ? " và gửi thông báo lên điện thoại" : ""}.</p>
+      <div class="list mt8">${SLOTS.map((s) => `<div class="field"><label>${s.lbl[0].toUpperCase() + s.lbl.slice(1)}${s.opt ? ` <small class="muted">${slotsOn().includes(s) ? "(bật)" : "(tắt)"}</small>` : ""}</label><input type="time" data-rtime="${s.id}" value="${(r.times || {})[s.id] || s.due}"></div>`).join("")}</div>
+      <div class="btns mt12" style="flex-wrap:wrap"><button class="btn small sec" data-act="remPhu">${r.phu ? "Tắt" : "Bật"} nhắc bữa phụ</button>${r.push ? `<button class="btn small sec" data-act="pushOff">Tắt thông báo</button>` : pushOK() ? `<button class="btn small" data-act="pushOn">🔔 Bật thông báo điện thoại</button>` : ""}</div>
+      ${pushOK() && !r.push && isIPhone() && !isStandalone() ? `<p class="hint mt8">iPhone chỉ nhận thông báo khi mở app từ biểu tượng ngoài Màn hình chính.</p>` : ""}</div>`;
+  }
 
   /* =============== Lời Coach (tự động) =============== */
   function coachMessages() {
@@ -669,7 +841,6 @@
     const tt = dayTotals(today);
     const s = buildPlan().sess[new Date().getDay()];
     if (s.kind !== "rest" && !(S.log[today] && S.log[today].done)) out.push({ av: "🏋️", t: `<b>Hôm nay: ${esc(s.title)}.</b> ${s.kind === "strength" ? s.items.length + " bài, ~" + S.train.minutes + " phút." : ""} Đốt thêm ước tính ~${n0(sessionKcal(s))} kcal.`, act: ["Xem buổi tập", "session:" + new Date().getDay()] });
-    if (tt.kcal === 0 && hr >= 10) out.push({ av: "📸", t: "<b>Chưa ghi bữa nào hôm nay.</b> Chụp ảnh món ăn hoặc đồ uống (kể cả chai, lon, ly cà phê) — mình tự nhận và tính calo.", act: ["Chụp món ăn", "scanFood"] });
     const ad = c.ad;
     if (ad) {
       const target = c.rate;
@@ -753,6 +924,8 @@
     h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, tg, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
       <div><span>Mục tiêu</span><b>${n0(tg)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
       <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span> <a href="${scRun()}" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">↻ Cập nhật</a></p>` : ""}</div>`;
+    h += remindCard(c);
+    h += mealPlanCard(c);
     h += energyCards(c);
     if (showInstall()) h += installCard();
     if (syncOn()) {
@@ -1197,10 +1370,10 @@
       if (sp.exPlan) out.push({ av: "🏋️", t: `<b>Buổi ${kindName(sp.s.kind)} hôm nay chưa tập</b> — tập xong đốt thêm ~${n0(sp.exPlan)} kcal. Bỏ buổi thì thâm hụt hôm nay chỉ còn ~${n0(Math.max(0, projDef - sp.exPlan))} kcal.` });
       if (hr >= 20 && tt.kcal > 300 && tt.kcal < floorK(c) * 0.8) out.push({ av: "⚠️", t: `<b>Hôm nay mới ăn ${n0(tt.kcal)} kcal</b> — quá thấp, dễ mất cơ và ăn bù ngày mai. Ăn thêm bữa nhẹ có đạm (sữa chua, trứng) cho đủ ~${n0(floorK(c))} kcal.` });
     } else if (c.type === "muscle") {
-      if (hr >= 17 && left > 300) out.push({ av: "🍌", t: `<b>Còn thiếu ${n0(left)} kcal để tăng cơ.</b> Thêm: ${pickFoods(ADDS, left).map((x) => `${x[0]} (~${x[1]})`).join(", ")}.` });
+      if (hr >= 17 && left > 300 && tt.kcal > 0) out.push({ av: "🍌", t: `<b>Còn thiếu ${n0(left)} kcal để tăng cơ.</b> Thêm: ${pickFoods(ADDS, left).map((x) => `${x[0]} (~${x[1]})`).join(", ")}.` });
       if (sp.exPlan && sp.s.kind === "strength") out.push({ av: "🏋️", t: `<b>Buổi tạ hôm nay chưa tập</b> — không tập thì calo dư thành mỡ, không thành cơ.` });
     } else if (Math.abs(left) > 300 && hr >= 18) out.push({ av: "⚖️", t: left < 0 ? `<b>Vượt ${n0(-left)} kcal.</b> Đi bộ ~${walkMin(-left, w)} phút để giữ cân.` : `<b>Còn ${n0(left)} kcal.</b> Ăn đủ để giữ cân và giữ cơ.` });
-    if (hr >= 15 && tt.p < c.protein * 0.7) out.push({ av: "🥚", t: `<b>Còn thiếu ${n0(c.protein - tt.p)} g đạm.</b> Bữa tới: 150 g ức gà/cá (~35 g) + 2 lòng trắng trứng (~7 g), hoặc 1 muỗng whey (~24 g).` });
+    { const open = slotsOn().filter((x) => !mealDone(dk(), x.id)).length; if (tt.kcal > 0 && hr >= 15 && tt.p < c.protein * 0.7) out.push({ av: "🥚", t: `<b>Còn thiếu ${n0(c.protein - tt.p)} g đạm</b>${open ? ` — ${open} bữa còn lại, mỗi bữa ~${n0((c.protein - tt.p) / open)} g. Xem thực đơn gợi ý ở trên.` : ". Thêm 1 ly sữa không đường + 1 hộp sữa chua Hy Lạp (~16 g) hoặc 1 muỗng whey (~24 g)."}` }); }
     // so với lộ trình
     if (gp && gp.hasW && gp.days >= 10 && gp.planned != null && Math.abs(gp.planned) >= 0.2) {
       const behind = isLoss(c) ? gp.actual - gp.planned : c.type === "muscle" ? gp.planned - gp.actual : 0;
@@ -1556,6 +1729,7 @@
       h += `<div class="card mt12"><div style="display:flex;justify-content:space-between;align-items:center"><div><h3>Nước</h3><p class="hint">${n0(wt)} / ${n0(c.water)} ml</p></div><div class="btns" style="flex:none"><button class="btn small sec" data-act="water:-250">−</button><button class="btn small" data-act="water:250">+250 ml</button></div></div></div>`;
     }
     h += `<div class="card"><h3>Nguyên tắc đĩa ăn</h3><p class="small mt8">½ đĩa <b>rau</b> · ¼ đĩa <b>đạm</b> (bằng lòng bàn tay) · ¼ đĩa <b>tinh bột</b> (bằng nắm tay) · 1 ngón cái <b>chất béo</b>.</p><p class="small mt8">Đạm chia đều 4 bữa, mỗi bữa ${Math.round(c.protein / 4)} g. Tinh bột dồn quanh giờ tập.</p>${c.conds.filter((x) => x.food).map((x) => `<p class="small mt8"><b>${x.name}:</b> ${x.food}</p>`).join("")}${S.health.allergy ? `<p class="small mt8"><b>Dị ứng/không ăn:</b> ${esc(S.health.allergy)}</p>` : ""}</div>`;
+    h += remindSettings();
     return h;
   }
   function mealIdea(k, tg, c) {
@@ -1773,18 +1947,29 @@
       renderFoodResult(); toast("Đã tính lại theo ghi chú");
     } catch (e) { btn.disabled = false; btn.textContent = "Tính lại theo ghi chú"; toast(e.message); }
   }
+  // sai số của TỪNG món (nhãn gần như chắc, ước lượng thì theo độ chắc chắn) → cộng lại ra khoảng thật
+  function kcalBand(d, keep, mult) {
+    let lo = 0, hi = 0;
+    d.items.forEach((it, i) => {
+      if (!keep[i]) return;
+      const k = it.kcal * mult[i];
+      const m = it.source === "nhan" ? 0.02 : it.confidence >= 0.8 ? 0.12 : it.confidence >= 0.6 ? 0.2 : 0.32;
+      lo += k * (1 - m); hi += k * (1 + m);
+    });
+    return [Math.round(lo), Math.round(hi)];
+  }
   function renderFoodResult() {
     const pf = pendingFood; const d = pf.d; const body = Sheet.body(); if (!body) return;
     const nt = $("#fNote"), draft = nt ? nt.value : null, st = body.scrollTop; // giữ chữ đang gõ + vị trí cuộn khi vẽ lại
     const tot = d.items.reduce((a, it, i) => pf.keep[i] ? { k: a.k + it.kcal * pf.mult[i], p: a.p + it.protein * pf.mult[i], c: a.c + it.carbs * pf.mult[i], f: a.f + it.fat * pf.mult[i] } : a, { k: 0, p: 0, c: 0, f: 0 });
     Sheet.el.querySelector("h2").textContent = d.meal_name || "Kết quả";
     body.innerHTML = `<div class="pose-shot" style="max-height:240px"><img src="${pf.img}" alt="" style="object-fit:cover;max-height:240px"></div>
-      <div class="card" style="text-align:center"><div class="big-num">${n0(tot.k)}</div><small class="muted">kcal · Đạm ${n0(tot.p)} g · Tinh bột ${n0(tot.c)} g · Béo ${n0(tot.f)} g</small><p class="small muted mt8" style="margin-bottom:0">${d.items.every((it) => it.source === "nhan") ? "✓ Số lấy ĐÚNG theo bảng dinh dưỡng in trên nhãn — không phải ước lượng." : "~ Ước lượng từ ảnh, lệch khoảng ±20%. Món đóng gói nên chụp thêm nhãn để lấy số chính xác."}</p></div>
+      <div class="card" style="text-align:center"><div class="big-num">${n0(tot.k)}</div><small class="muted">kcal · Đạm ${n0(tot.p)} g · Tinh bột ${n0(tot.c)} g · Béo ${n0(tot.f)} g</small><p class="small muted mt8" style="margin-bottom:0">${(() => { const b = kcalBand(d, pf.keep, pf.mult); return d.items.every((it) => it.source === "nhan") ? "✓ Số lấy ĐÚNG theo bảng dinh dưỡng in trên nhãn — không phải ước lượng." : `Khoảng thật nhiều khả năng rơi vào <b>${n0(b[0])}–${n0(b[1])} kcal</b>. Món đóng gói nên chụp nhãn để lấy số chính xác.`; })()}</p></div>
       ${d.items.some((it) => it.source !== "nhan") ? `<button class="btn sec" style="margin:0 0 14px" data-act="scanLabel">${ICON.cam} Chụp bảng dinh dưỡng trên nhãn (lấy số chính xác)</button>` : ""}
       ${(d.questions || []).length ? `<div class="sect mt0">Coach hỏi thêm cho chuẩn</div><div class="card">${d.questions.map((q) => `<p style="margin:0 0 6px"><b>${esc(q.q)}</b></p><div class="chips" style="margin-bottom:10px">${q.options.map((o) => `<button class="chip" data-act="fans" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`).join("")}<p class="hint" style="margin:0">Bấm 1 ý là tự tính lại.</p></div>` : ""}
       ${drinkPanel(d)}
       <div class="sect mt0">Từng thành phần — chỉnh khẩu phần nếu cần</div><div class="list">${d.items.map((it, i) => `<div class="ex" style="opacity:${pf.keep[i] ? 1 : 0.4}"><div style="display:flex;justify-content:space-between;gap:8px"><h4>${esc(it.name)}</h4><b style="font-variant-numeric:tabular-nums">${n0(it.kcal * pf.mult[i])} kcal</b></div><p class="rx">${esc(it.portion)} · ~${n0(it.grams * pf.mult[i])} g · Đ ${n1(it.protein * pf.mult[i])} · TB ${n1(it.carbs * pf.mult[i])} · B ${n1(it.fat * pf.mult[i])}${it.source === "nhan" ? ' · <span class="tag ok">theo nhãn sản phẩm</span>' : it.ref ? ' · <span class="tag">theo bảng món Việt</span>' : ""}${it.source !== "nhan" && it.confidence < 0.6 ? ' · <span class="tag mild">chưa chắc — nên chụp nhãn</span>' : ""}</p>
-        <div class="logrow">${[0.5, 0.75, 1, 1.5, 2].map((m) => `<button class="chip ${pf.mult[i] === m ? "on" : ""}" data-act="fmult:${i}:${m}">×${m}</button>`).join("")}<button class="chip" data-act="fkeep:${i}" aria-label="Bỏ món">${pf.keep[i] ? "Bỏ" : "Thêm lại"}</button></div></div>`).join("")}</div>
+        ${it.source !== "nhan" && it.basis ? `<p class="cue">Ước theo: ${esc(it.basis)}</p>` : ""}<div class="logrow">${[0.5, 0.75, 1, 1.5, 2].map((m) => `<button class="chip ${pf.mult[i] === m ? "on" : ""}" data-act="fmult:${i}:${m}">×${m}</button>`).join("")}<button class="chip" data-act="fkeep:${i}" aria-label="Bỏ món">${pf.keep[i] ? "Bỏ" : "Thêm lại"}</button></div></div>`).join("")}</div>
       ${d.hidden_calories ? `<div class="warn y">${ICON.info}<div><b>Calo ẩn:</b> ${esc(d.hidden_calories)}</div></div>` : ""}
       ${d.warnings.map((w) => `<div class="warn">${ICON.warn}<div>${esc(w)}</div></div>`).join("")}
       ${d.coach_note ? `<div class="list"><div class="coach"><span class="av" style="background:var(--fill)">🧑‍🏫</span><div><p>${esc(d.coach_note)}</p>${d.swap_tip ? `<p class="small muted mt8">Đổi món: ${esc(d.swap_tip)}</p>` : ""}</div></div></div>` : ""}
@@ -1818,7 +2003,8 @@
   }
   function addEntry(e) {
     (S.food[foodDay] ||= []).push(Object.assign({ id: uid(), t: Date.now() }, e));
-    save();
+    if (foodDay === dk() && e.meal && S.mealMark && S.mealMark[foodDay]) delete S.mealMark[foodDay][e.meal];
+    wantMeal = null; save(); pushMark();
   }
 
   /* =============== Tư thế: camera hẹn giờ + phân tích =============== */
@@ -2029,6 +2215,18 @@
       reset: () => {
         Sheet.open("Xoá toàn bộ dữ liệu?", `<p>Hồ sơ, nhật ký ăn, cân nặng, kết quả tư thế trên máy này sẽ bị xoá vĩnh viễn. Nên <b>sao lưu</b> trước.</p><div class="btns mt12"><button class="btn sec" data-act="export">Sao lưu trước</button><button class="btn" style="background:var(--red);color:#fff" data-act="resetYes">Xoá hết</button></div>`);
       },
+      mealSnap: () => { wantMeal = a1; clearTimeout(window._wmT); window._wmT = setTimeout(() => { wantMeal = null; }, 5 * 60e3); Sheet.el && Sheet.close(); const f = $("#fileFood"); f.value = ""; f.click(); },
+      mealAte: () => { const s = SLOTS.find((x) => x.id === a1); const c = calc(); const k = Math.round(stampTarget(c) * s.sh / 10) * 10;
+        Sheet.open(`Đã ăn ${s.lbl} — ăn cỡ nào?`, `<p class="small">Không có ảnh thì app ghi <b>ước lượng</b> theo cỡ bữa. Lần sau chụp trước khi ăn để số chuẩn hơn.</p><div class="list mt12">${[["Ít", 0.7], ["Vừa", 1], ["Nhiều", 1.35]].map(([n, m]) => `<button class="row" data-act="mealEst:${a1}:${m}"><span class="t"><b>${n}</b><small>~${n0(k * m)} kcal · ${n0(c.protein * s.sh * m * 0.8)} g đạm</small></span>${ICON.chev}</button>`).join("")}</div><div class="btns mt12" style="flex-direction:column"><button class="btn" data-act="mealSnap:${a1}">${ICON.cam} Vẫn còn đồ ăn — chụp</button><button class="btn sec" data-act="addFoodFor:${a1}">Tìm đúng món đã ăn</button></div>`); },
+      mealEst: () => { const s = SLOTS.find((x) => x.id === a1), c = calc(), m = +a2, k = Math.round(stampTarget(c) * s.sh * m / 10) * 10; foodDay = dk(); addEntry({ meal: a1, name: `${s.lbl[0].toUpperCase() + s.lbl.slice(1)} (ước lượng, không ảnh)`, kcal: k, p: Math.round(c.protein * s.sh * m * 0.8), c: Math.round(k * 0.5 / 4), f: Math.round(k * 0.3 / 9), src: "est" }); Sheet.close(); render(); toast("Đã ghi ước lượng " + s.lbl); },
+      addFoodFor: () => { wantMeal = a1; foodDay = dk(); Sheet.close(); setTimeout(() => { addFoodSheet(); pendingFood.manualMeal = a1; }, 250); },
+      mealSkip: () => { const s = SLOTS.find((x) => x.id === a1), c = calc(); mealMark(dk())[a1] = "skip"; save(); pushMark(); render();
+        toast(`Đã ghi bỏ ${s.lbl}`);
+        if (hasCond(c, "diabetes") || hasCond(c, "reflux")) Sheet.open(`Bỏ ${s.lbl} — lưu ý`, `<p>${hasCond(c, "diabetes") ? "Nếu thấy <b>run tay, vã mồ hôi, chóng mặt, hoa mắt</b> → ăn ngay 15 g đường (½ ly nước cam hoặc 3 viên kẹo), 15 phút sau đo lại đường huyết." : "Đừng để đói quá 4 giờ — ăn nhẹ 1 hộp sữa chua hoặc 1 quả chuối."}</p><p class="small mt8">Bữa sau app chia lại calo nhưng không cho ăn bù quá 40% cả ngày.</p><div class="btns mt12"><button class="btn" data-act="sheetClose">Đã hiểu</button></div>`); },
+      mealSwap: () => { S.seen.mealSeed = (S.seen.mealSeed || 0) + 1; save(); render(); },
+      pushOn: () => pushOn(),
+      pushOff: () => pushOff(),
+      remPhu: () => { rmd().phu = !rmd().phu; save(); render(); if (rmd().push) pushPost({ act: "times", times: pushTimes(), flags: pushFlags() }); },
       resetYes: () => { localStorage.removeItem(KEY); S = structuredClone(DEF); Sheet.close(); tab = "today"; render(); toast("Đã xoá dữ liệu"); }
     };
     if (A[act]) { e.preventDefault(); A[act](); }
@@ -2049,6 +2247,7 @@
   });
   document.addEventListener("change", (e) => {
     const el = e.target;
+    if (el.dataset.rtime && /^\d{2}:\d{2}$/.test(el.value)) { (rmd().times ||= {})[el.dataset.rtime] = el.value; save(); if (rmd().push) pushPost({ act: "times", times: pushTimes(), flags: pushFlags() }); toast("Đã đổi giờ nhắc"); }
     if (el.dataset.wkey) { clearTimeout(window._wT); autoWatch(el.dataset.wkey, true); }
     if (el.tagName === "SELECT" && el.dataset.bind) { setP(el.dataset.bind, el.value); if (el.dataset.re && Sheet.el) { const b = Sheet.body(); b.innerHTML = wizHTML(); } }
   });
