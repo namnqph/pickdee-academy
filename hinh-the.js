@@ -752,7 +752,7 @@
     const tg = stampTarget(c); const left = tg - tt.kcal;
     h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, tg, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
       <div><span>Mục tiêu</span><b>${n0(tg)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
-      <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span></p>` : ""}</div>`;
+      <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span> <a href="${scRun()}" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">↻ Cập nhật</a></p>` : ""}</div>`;
     h += energyCards(c);
     if (showInstall()) h += installCard();
     if (syncOn()) {
