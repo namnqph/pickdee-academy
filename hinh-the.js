@@ -609,6 +609,28 @@
   // calo thật của buổi đã tập: số đồng hồ nếu có, không thì ước tính (chỉ khi đã bấm hoàn thành)
   function doneKcal(dateKey, s) { const L = S.log[dateKey]; if (!L || !L.done || !s || s.kind === "rest") return 0; const c = calc(); const w = c ? watchNet(L, c.bmr) : null; return w != null ? w : sessionKcal(s) || 0; }
 
+  // Số đồng hồ TỰ LƯU khi nhập (không cần bấm nút). loud = lúc rời ô: báo lỗi nếu số sai.
+  function watchStat(L, c) {
+    const W = L.watch; if (!W || !c) return "";
+    return `✓ Đã tự lưu · tính vào app <b>${n0(watchNet(L, c.bmr))} kcal đốt thêm</b>${W.type === "total" ? ` (đã trừ ${n0((c.bmr / 1440) * W.min)} kcal cơ thể tự đốt khi nghỉ)` : ""} · buổi tập đã đánh dấu hoàn thành`;
+  }
+  function autoWatch(wkey, loud) {
+    const [key, d] = wkey.split("|"), st = $("#wStat"); if (!$("#wK")) return;
+    const s = buildPlan(dateOfDay(+d)).sess[+d];
+    const kc = num($("#wK").value), mi = num($("#wM").value) || (s && s.min) || 60, hr = num($("#wH").value), type = $("#wType").value;
+    const bad = (m) => { if (st) st.innerHTML = loud ? `<span style="color:var(--orange)">${m}</span>` : ""; };
+    if (!$("#wK").value.trim()) return bad("");
+    if (!kc || kc < 10 || kc > 3000) return bad("Calo không hợp lệ (10–3.000) — chưa lưu");
+    if (mi < 5 || mi > 400) return bad("Số phút tập 5–400 — chưa lưu");
+    if (hr && (hr < 50 || hr > 220)) return bad("Nhịp tim không hợp lệ (50–220) — chưa lưu");
+    const c = calc(); const net = c ? watchNet({ watch: { kcal: kc, min: mi, type } }, c.bmr) : kc;
+    if (net / mi > 20) return bad("Calo quá cao so với thời gian — kiểm tra lại loại calo. Chưa lưu");
+    const L = (S.log[key] ||= { sets: {} }), was = L.watch;
+    L.watch = { kcal: kc, min: mi, hr: hr || null, type }; L.est = s ? sessionKcal(s) : null; L.done = true; delete L.undone;
+    save(); render(); if (st) st.innerHTML = watchStat(L, c);
+    document.querySelectorAll(`[data-act="doneSession:${key}"]`).forEach((b) => (b.textContent = "✓ Đã hoàn thành — bỏ đánh dấu"));
+    if (loud && !was) toast("Đã tự lưu số đồng hồ · " + n0(net) + " kcal");
+  }
   /* lịch sử tạ để gợi ý tăng tiến */
   function lastLog(exName, before) {
     const ds = Object.keys(S.log).filter((d) => d < before).sort().reverse();
@@ -1426,14 +1448,14 @@
     if (s.kind !== "rest" && syncOn() && S.dev[key]) h += `<div class="warn g mt12">${ICON.ok}<div>Đồng hồ ghi cả ngày ${fmtDM(key)}: <b>${n0(S.dev[key].a || 0)} kcal vận động</b>${S.dev[key].e ? `, ${S.dev[key].e} phút tập` : ""}${S.dev[key].s ? `, ${n0(S.dev[key].s)} bước` : ""}. Đã dùng để tính calo của bạn.</div></div>`;
     if (s.kind !== "rest" && hasWatch()) {
       const W = L.watch || {}; const c = calc();
-      h += `<div class="card mt12"><h3>⌚ Số đo từ đồng hồ</h3><p class="hint">Apple Watch, Garmin, Huawei, Xiaomi… — nhập sau buổi tập để app dùng số thật thay cho ước tính (~${n0(sessionKcal(s))} kcal)</p>
-        <div class="list mt8"><div class="field"><label>Đồng hồ ghi</label><select id="wType"><option value="active" ${W.type !== "total" ? "selected" : ""}>Calo vận động</option><option value="total" ${W.type === "total" ? "selected" : ""}>Tổng calo</option></select></div>
+      h += `<div class="card mt12"><h3>⌚ Số đo từ đồng hồ</h3><p class="hint">Apple Watch, Garmin, Huawei, Xiaomi… — nhập sau buổi tập để app dùng số thật thay cho ước tính (~${n0(sessionKcal(s))} kcal). Nhập xong là app <b>tự lưu</b>.</p>
+        <div class="list mt8"><div class="field"><label>Đồng hồ ghi</label><select id="wType" data-wkey="${key}|${d}"><option value="active" ${W.type !== "total" ? "selected" : ""}>Calo vận động</option><option value="total" ${W.type === "total" ? "selected" : ""}>Tổng calo</option></select></div>
         <p class="hint" style="padding:6px 16px">Apple Watch: lấy số <b>“Calo hoạt động”</b> (Active) → chọn Calo vận động. Garmin: số <b>“Calo”</b> của hoạt động đã gồm cả phần nghỉ → chọn Tổng calo, app tự trừ.</p>
-        <div class="field"><label>Calo</label><input id="wK" inputmode="numeric" placeholder="vd 420" value="${esc(W.kcal || "")}"><span class="muted">kcal</span></div>
-        <div class="field"><label>Thời gian</label><input id="wM" inputmode="numeric" placeholder="${s.min || 60}" value="${esc(W.min || "")}"><span class="muted">phút</span></div>
-        <div class="field"><label>Nhịp tim TB</label><input id="wH" inputmode="numeric" placeholder="không bắt buộc" value="${esc(W.hr || "")}"><span class="muted">bpm</span></div></div>
-        ${L.watch && c ? `<p class="small mt8">Tính vào app: <b>${n0(watchNet(L, c.bmr))} kcal đốt thêm</b>${W.type === "total" ? ` (đã trừ ${n0((c.bmr / 1440) * W.min)} kcal cơ thể tự đốt khi nghỉ)` : ""}</p>` : ""}
-        <div class="btns mt8"><button class="btn small" data-act="saveWatch:${key}:${d}">Lưu số đồng hồ</button>${L.watch ? `<button class="btn sec small" data-act="delWatch:${key}:${d}">Xoá</button>` : ""}</div></div>`;
+        <div class="field"><label>Calo</label><input id="wK" data-wkey="${key}|${d}" inputmode="numeric" placeholder="vd 420" value="${esc(W.kcal || "")}"><span class="muted">kcal</span></div>
+        <div class="field"><label>Thời gian</label><input id="wM" data-wkey="${key}|${d}" inputmode="numeric" placeholder="${s.min || 60}" value="${esc(W.min || "")}"><span class="muted">phút</span></div>
+        <div class="field"><label>Nhịp tim TB</label><input id="wH" data-wkey="${key}|${d}" inputmode="numeric" placeholder="không bắt buộc" value="${esc(W.hr || "")}"><span class="muted">bpm</span></div></div>
+        <p class="small mt8" id="wStat">${watchStat(L, c)}</p>
+        ${L.watch ? `<div class="btns mt8"><button class="btn sec small" data-act="delWatch:${key}:${d}">Xoá số đồng hồ</button></div>` : ""}</div>`;
     }
     h += `<button class="btn mt12" data-act="doneSession:${key}">${L.done ? "✓ Đã hoàn thành — bỏ đánh dấu" : "Hoàn thành buổi tập"}</button>`;
     Sheet.open(s.title, h);
@@ -1867,18 +1889,6 @@
       syncPull: async () => { toast("Đang tải…"); const ok = await pullSync(true); render(); syncSheet(); toast(ok ? "Đã cập nhật số từ đồng hồ" : "Chưa lấy được — kiểm tra mạng / Phím tắt"); },
       weekSet: () => { const w = baseWeek(); w[+a1] = a2; S.train.week = w; S.train.days = w.filter((k) => k !== "rest").length; save(); render(); const b = Sheet.body(); const st = b.scrollTop; weekSheet(); Sheet.body().scrollTop = st; },
       weekAuto: () => { S.train.week = null; S.train.days = clamp(S.train.days, 2, 7); save(); render(); weekSheet(); toast("App đã tự xếp lại lịch"); },
-      saveWatch: () => {
-        const kc = num($("#wK").value), mi = num($("#wM").value), hr = num($("#wH").value), type = $("#wType").value;
-        if (!kc || kc < 10 || kc > 3000) { toast("Calo không hợp lệ (10–3.000)"); return; }
-        if (!mi || mi < 5 || mi > 400) { toast("Nhập số phút tập (5–400)"); return; }
-        if (hr && (hr < 50 || hr > 220)) { toast("Nhịp tim không hợp lệ"); return; }
-        const c = calc(); const L = (S.log[a1] ||= { sets: {} });
-        const tmp = { watch: { kcal: kc, min: mi, type } }; const net = c ? watchNet(tmp, c.bmr) : kc;
-        if (net / mi > 20) { toast("Số calo quá cao so với thời gian — kiểm tra lại loại calo"); return; }
-        const s = buildPlan(dateOfDay(+a2)).sess[+a2];
-        L.watch = { kcal: kc, min: mi, hr: hr || null, type }; L.est = s ? sessionKcal(s) : null; L.done = true;
-        save(); render(); sessionSheet(+a2); toast("Đã lưu số đồng hồ · tính " + n0(net) + " kcal");
-      },
       delWatch: () => { if (S.log[a1]) delete S.log[a1].watch; save(); render(); sessionSheet(+a2); toast("Đã xoá số đồng hồ"); },
       doneSession: () => { const L = (S.log[a1] ||= { sets: {} }); L.done = !L.done; if (!L.done) L.undone = true; save(); Sheet.close(); render(); toast(L.done ? "Tuyệt vời! Đã ghi buổi tập" : "Đã bỏ đánh dấu"); },
       weigh: () => weighSheet(),
@@ -1940,6 +1950,7 @@
       const pv = $("#wizPrev"); if (pv) pv.innerHTML = wizPreview();
       if (el.tagName === "SELECT" && el.dataset.re && Sheet.el) { const b = Sheet.body(); const st = b.scrollTop; b.innerHTML = wizHTML(); b.scrollTop = st; }
     }
+    if (el.dataset.wkey) { clearTimeout(window._wT); window._wT = setTimeout(() => autoWatch(el.dataset.wkey, false), 600); }
     if (el.dataset.log) {
       const [d, name, f] = el.dataset.log.split("|");
       const L = (S.log[d] ||= { sets: {} }); L.sets ||= {}; (L.sets[name] ||= {})[f] = el.value; save();
@@ -1947,6 +1958,7 @@
   });
   document.addEventListener("change", (e) => {
     const el = e.target;
+    if (el.dataset.wkey) { clearTimeout(window._wT); autoWatch(el.dataset.wkey, true); }
     if (el.tagName === "SELECT" && el.dataset.bind) { setP(el.dataset.bind, el.value); if (el.dataset.re && Sheet.el) { const b = Sheet.body(); b.innerHTML = wizHTML(); } }
   });
   $("#fileFood").addEventListener("change", (e) => onFoodFile(e.target.files[0]));
