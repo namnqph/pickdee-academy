@@ -1694,13 +1694,13 @@
   // bảng món Việt chuẩn gửi kèm để AI neo số theo bảng (không tự đoán lung tung)
   let foodRef = "";
   const foodRefText = () => foodRef || (foodRef = D.FOODS.map((f) => `${f[0]}|${f[1]}|${f[2]}g|${f[3]}kcal|${f[4]}/${f[5]}/${f[6]}`).join("\n"));
-  async function foodScanCall(image, ctx, note) {
+  async function foodScanCall(image, ctx, note, label) {
     // tự ngắt sau 35 giây và báo bằng tiếng Việt — trước đây Safari ném "Load failed" khó hiểu
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 35000);
     let res;
     try {
-      res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image, context: ctx, note, ref: foodRefText() }) });
+      res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image, context: ctx, note, ref: foodRefText(), ...(label ? { label } : {}) }) });
     } catch (e) {
       throw new Error(e && e.name === "AbortError" ? "Chờ quá lâu — mạng chỗ bạn đang chậm. Thử lại hoặc thêm bằng tay." : "Không gọi được máy chủ — kiểm tra mạng (Wi-Fi/4G) rồi thử lại.");
     } finally { clearTimeout(timer); }
@@ -1720,13 +1720,28 @@
     ["Thêm quẩy", "Thêm trứng", "Ăn một nửa", "Uống kèm trà đá", "Uống kèm nước ngọt", "Nhiều dầu mỡ"].forEach((x) => out.length < 8 && !out.some((y) => key(y) === key(x)) && out.push(x));
     return out.slice(0, 8);
   }
+  async function onLabelFile(file) {
+    const pf = pendingFood; if (!file || !pf) return;
+    let r;
+    try { r = await resizeImage(file, 1600, 0.92); } catch (e) { toast(e.message); return; }
+    toast("Đang đọc nhãn…");
+    try {
+      const d = await foodScanCall(pf.img, pf.ctx || "", pf.note || "", r.data);
+      if (pendingFood !== pf || !Sheet.el) return;
+      if (!d.is_food) throw new Error("Chưa đọc được nhãn — chụp lại gần hơn, đủ sáng, giữ nhãn phẳng");
+      pf.label = r.data;
+      Object.assign(pf, { d, mult: d.items.map(() => 1), keep: d.items.map(() => true) });
+      renderFoodResult();
+      toast(d.items.some((it) => it.source === "nhan") ? "Đã lấy số theo nhãn" : "Vẫn chưa đọc rõ nhãn — thử chụp lại gần hơn");
+    } catch (e) { toast(e.message); }
+  }
   async function foodRecalc(btn) {
     const pf = pendingFood; if (!pf) return;
     const note = ($("#fNote") || {}).value ? $("#fNote").value.trim() : "";
     if (!note) { toast("Ghi thêm món hoặc cách ăn trước, ví dụ: thêm 2 cái quẩy"); return; }
     pf.note = note; btn.disabled = true; btn.textContent = "Đang tính lại…";
     try {
-      const d = await foodScanCall(pf.img, pf.ctx || "", note);
+      const d = await foodScanCall(pf.img, pf.ctx || "", note, pf.label);
       if (pendingFood !== pf || !Sheet.el) return;
       if (!d.is_food) throw new Error("AI chưa đọc được ảnh, thử chụp lại");
       Object.assign(pf, { d, mult: d.items.map(() => 1), keep: d.items.map(() => true), justRecalc: true });
@@ -1739,9 +1754,10 @@
     const tot = d.items.reduce((a, it, i) => pf.keep[i] ? { k: a.k + it.kcal * pf.mult[i], p: a.p + it.protein * pf.mult[i], c: a.c + it.carbs * pf.mult[i], f: a.f + it.fat * pf.mult[i] } : a, { k: 0, p: 0, c: 0, f: 0 });
     Sheet.el.querySelector("h2").textContent = d.meal_name || "Kết quả";
     body.innerHTML = `<div class="pose-shot" style="max-height:240px"><img src="${pf.img}" alt="" style="object-fit:cover;max-height:240px"></div>
-      <div class="card" style="text-align:center"><div class="big-num">${n0(tot.k)}</div><small class="muted">kcal · Đạm ${n0(tot.p)} g · Tinh bột ${n0(tot.c)} g · Béo ${n0(tot.f)} g</small><p class="small muted mt8" style="margin-bottom:0">~ Ước lượng từ ảnh, lệch khoảng ±20%. Cân đều mỗi tuần, app tự chỉnh lại calo theo cân thật.</p></div>
+      <div class="card" style="text-align:center"><div class="big-num">${n0(tot.k)}</div><small class="muted">kcal · Đạm ${n0(tot.p)} g · Tinh bột ${n0(tot.c)} g · Béo ${n0(tot.f)} g</small><p class="small muted mt8" style="margin-bottom:0">${d.items.every((it) => it.source === "nhan") ? "✓ Số lấy ĐÚNG theo bảng dinh dưỡng in trên nhãn — không phải ước lượng." : "~ Ước lượng từ ảnh, lệch khoảng ±20%. Món đóng gói nên chụp thêm nhãn để lấy số chính xác."}</p></div>
+      ${d.items.some((it) => it.source !== "nhan") ? `<button class="btn sec" style="margin:0 0 14px" data-act="scanLabel">${ICON.cam} Chụp bảng dinh dưỡng trên nhãn (lấy số chính xác)</button>` : ""}
       ${(d.questions || []).length ? `<div class="sect mt0">Coach hỏi thêm cho chuẩn</div><div class="card">${d.questions.map((q) => `<p style="margin:0 0 6px"><b>${esc(q.q)}</b></p><div class="chips" style="margin-bottom:10px">${q.options.map((o) => `<button class="chip" data-act="fans" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`).join("")}<p class="hint" style="margin:0">Bấm 1 ý là tự tính lại.</p></div>` : ""}
-      <div class="sect mt0">Từng thành phần — chỉnh khẩu phần nếu cần</div><div class="list">${d.items.map((it, i) => `<div class="ex" style="opacity:${pf.keep[i] ? 1 : 0.4}"><div style="display:flex;justify-content:space-between;gap:8px"><h4>${esc(it.name)}</h4><b style="font-variant-numeric:tabular-nums">${n0(it.kcal * pf.mult[i])} kcal</b></div><p class="rx">${esc(it.portion)} · ~${n0(it.grams * pf.mult[i])} g · Đ ${n1(it.protein * pf.mult[i])} · TB ${n1(it.carbs * pf.mult[i])} · B ${n1(it.fat * pf.mult[i])}${it.ref ? ' · <span class="tag">theo bảng món Việt</span>' : ""}${it.confidence < 0.6 ? ' · <span class="tag mild">chưa chắc</span>' : ""}</p>
+      <div class="sect mt0">Từng thành phần — chỉnh khẩu phần nếu cần</div><div class="list">${d.items.map((it, i) => `<div class="ex" style="opacity:${pf.keep[i] ? 1 : 0.4}"><div style="display:flex;justify-content:space-between;gap:8px"><h4>${esc(it.name)}</h4><b style="font-variant-numeric:tabular-nums">${n0(it.kcal * pf.mult[i])} kcal</b></div><p class="rx">${esc(it.portion)} · ~${n0(it.grams * pf.mult[i])} g · Đ ${n1(it.protein * pf.mult[i])} · TB ${n1(it.carbs * pf.mult[i])} · B ${n1(it.fat * pf.mult[i])}${it.source === "nhan" ? ' · <span class="tag ok">theo nhãn sản phẩm</span>' : it.ref ? ' · <span class="tag">theo bảng món Việt</span>' : ""}${it.source !== "nhan" && it.confidence < 0.6 ? ' · <span class="tag mild">chưa chắc — nên chụp nhãn</span>' : ""}</p>
         <div class="logrow">${[0.5, 0.75, 1, 1.5, 2].map((m) => `<button class="chip ${pf.mult[i] === m ? "on" : ""}" data-act="fmult:${i}:${m}">×${m}</button>`).join("")}<button class="chip" data-act="fkeep:${i}" aria-label="Bỏ món">${pf.keep[i] ? "Bỏ" : "Thêm lại"}</button></div></div>`).join("")}</div>
       ${d.hidden_calories ? `<div class="warn y">${ICON.info}<div><b>Calo ẩn:</b> ${esc(d.hidden_calories)}</div></div>` : ""}
       ${d.warnings.map((w) => `<div class="warn">${ICON.warn}<div>${esc(w)}</div></div>`).join("")}
@@ -1929,6 +1945,7 @@
       water: () => { const k = foodDay === dk() || tab === "today" ? dk() : foodDay; S.water[k] = Math.max(0, (S.water[k] || 0) + +a1); save(); render(); if (+a1 > 0) toast("+" + a1 + " ml nước"); },
       adj: () => { S.kcalAdj = (S.kcalAdj || 0) + +a1; S.seen.adj = dk(); S.adjLog.push({ d: dk(), v: +a1 }); save(); render(); toast("Đã chỉnh " + (+a1 > 0 ? "+" : "") + a1 + " kcal/ngày"); },
       scanFood: () => { Sheet.el && Sheet.close(); const f = $("#fileFood"); f.value = ""; f.click(); },
+      scanLabel: () => { const f = $("#fileLabel"); if (!f) return; f.value = ""; f.click(); },
       addFood: () => addFoodSheet(),
       pickFood: () => { const f = D.FOODS[+a1]; addEntry({ meal: pendingFood?.manualMeal || mealGuess(), name: f[0] + " (" + f[1] + ")", kcal: f[3], p: f[4], c: f[5], f: f[6], fiber: f[7], src: "db" }); toast("Đã thêm " + f[0]); render(); },
       amealset: () => { pendingFood = Object.assign(pendingFood || {}, { manualMeal: a1 }); const segEl = el.parentElement; const btns = [...segEl.querySelectorAll("button")]; btns.forEach((b) => b.classList.toggle("on", b === el)); segEl.querySelector(".thumb").style.transform = `translateX(${btns.indexOf(el) * 100}%)`; },
@@ -1995,6 +2012,7 @@
     if (el.tagName === "SELECT" && el.dataset.bind) { setP(el.dataset.bind, el.value); if (el.dataset.re && Sheet.el) { const b = Sheet.body(); b.innerHTML = wizHTML(); } }
   });
   $("#fileFood").addEventListener("change", (e) => onFoodFile(e.target.files[0]));
+  $("#fileLabel") && $("#fileLabel").addEventListener("change", (e) => onLabelFile(e.target.files[0]));
   $("#filePose").addEventListener("change", (e) => poseFromFile(fileTarget.pose, e.target.files[0]));
   $("#fileImport").addEventListener("change", async (e) => {
     const f = e.target.files[0]; if (!f) return;

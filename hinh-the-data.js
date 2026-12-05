@@ -215,7 +215,7 @@
     // ĐỒ UỐNG — người Việt uống nhiều, calo "ẩn" hay bị bỏ sót
     ["Nước lọc", "1 chai 500ml", 500, 0, 0, 0, 0, 0],
     ["Trà đá / trà xanh không đường", "1 cốc", 250, 0, 0, 0, 0, 0],
-    ["Trà đóng chai có đường (Cozy, C2, Không Độ)", "1 chai 455ml", 455, 180, 0, 45, 0, 0],
+    ["Trà vải / trà đào Cozy đóng chai", "1 chai 455ml", 455, 73, 0, 18, 0, 0],
     ["Trà chanh", "1 cốc", 350, 130, 0, 33, 0, 0],
     ["Trà tắc / trà đào", "1 ly", 400, 180, 0, 45, 0, 0],
     ["Trà sữa trân châu size L", "1 ly", 700, 650, 5, 105, 22, 0],
