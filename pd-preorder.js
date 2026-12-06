@@ -15,6 +15,8 @@
       tagline: "MẶT VỢT SIÊU NHÁM THẾ HỆ MỚI",
       price: 2499000,
       list_price: 3199000,
+      /* Giá khi HẾT chương trình đặt trước (anh Nam 06/12) — chỉ hiện để khách biết */
+      after_price: 2750000,
       eta_text: "Dự kiến giao ngày 10/12/2026",
       eta_short: "Giao ngày 10/12",
       /* Đồng hồ đếm ngược đè lên ảnh (giờ VN). Qua mốc → đồng hồ tự ẩn,
@@ -106,6 +108,7 @@
       ".pd-pre-deposit-opt input{margin-top:2px;accent-color:#ffc934}" +
       ".pd-pre-deposit-opt .pd-pre-opt-main{font-size:13.5px;font-weight:800;color:#0b0b0b}" +
       ".pd-pre-deposit-opt .pd-pre-opt-sub{display:block;margin-top:2px;font-size:12px;font-weight:600;color:#6b6b6b;line-height:1.5}" +
+      ".pd-promo-after{align-self:flex-start;font-size:11px;font-weight:800;color:#ffc934;line-height:1.3}" +
       /* Đồng hồ đếm ngược đè lên ảnh MVP Pro */
       ".pd-cd{position:absolute;left:0;right:0;bottom:0;z-index:3;pointer-events:none;padding:22px 6px 7px;text-align:center;color:#fff;background:linear-gradient(to top,rgba(0,0,0,.92) 0%,rgba(0,0,0,.78) 62%,rgba(0,0,0,0) 100%);font-family:inherit}" +
       ".pd-cd-lb{display:block;white-space:nowrap;font-size:9px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#ffc934;margin-bottom:2px}" +
@@ -153,6 +156,9 @@
               : "") +
           "</span>" +
           '<span class="pd-promo-meta">Tặng ' + escapeHtml(giftShort(p.gifts)) + " · " + escapeHtml(p.eta_short) + "</span>" +
+          (p.after_price > p.price
+            ? '<span class="pd-promo-after">Hết đặt trước: ' + money(p.after_price) + "</span>"
+            : "") +
           '<span class="pd-promo-cta">Đặt trước <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>' +
         "</span>" +
         '<span class="pd-promo-img"><img src="' + escapeHtml(p.card_image || p.banner_image || p.thumb_image) + '" width="600" height="820" alt="' + escapeHtml(p.title) + '" loading="eager" decoding="async"></span>' +
@@ -184,6 +190,9 @@
           "💳 <b>Cọc 70%</b> = " + money(deposit) + "/cây (còn " + money(rest) +
           " thanh toán khi PickDee báo hàng về), hoặc <b>thanh toán 100%</b> ngay." +
         "</div>" +
+        (p.after_price > p.price
+          ? '<div class="pd-pre-row">⏰ Hết đặt trước giá lên <b>' + money(p.after_price) + "</b> — đặt ngay tiết kiệm <b>" + money(p.after_price - p.price) + "</b>.</div>"
+          : "") +
         '<div class="pd-pre-row">🛡️ Bảo hành 3 tháng lỗi nhà sản xuất • đồng kiểm khi nhận hàng</div>' +
         '<span class="pd-pre-eta">📦 ' + escapeHtml(p.eta_text) + "</span>" +
       "</div>";
