@@ -15,8 +15,11 @@
       tagline: "MẶT VỢT SIÊU NHÁM THẾ HỆ MỚI",
       price: 2499000,
       list_price: 3199000,
-      eta_text: "Dự kiến giao khoảng 10/12/2026",
-      eta_short: "Giao khoảng 10/12",
+      eta_text: "Dự kiến giao ngày 10/12/2026",
+      eta_short: "Giao ngày 10/12",
+      /* Đồng hồ đếm ngược đè lên ảnh (giờ VN). Qua mốc → đồng hồ tự ẩn,
+         KHÔNG tự báo "hàng về" (chỉ anh Nam báo có hàng). */
+      eta_at: "2026-12-10T00:00:00+07:00",
       deposit_percents: [70, 100],
       gifts: [
         "01 áo chính hãng ESS/ON",
@@ -103,6 +106,21 @@
       ".pd-pre-deposit-opt input{margin-top:2px;accent-color:#ffc934}" +
       ".pd-pre-deposit-opt .pd-pre-opt-main{font-size:13.5px;font-weight:800;color:#0b0b0b}" +
       ".pd-pre-deposit-opt .pd-pre-opt-sub{display:block;margin-top:2px;font-size:12px;font-weight:600;color:#6b6b6b;line-height:1.5}" +
+      /* Đồng hồ đếm ngược đè lên ảnh MVP Pro */
+      ".pd-cd{position:absolute;left:0;right:0;bottom:0;z-index:3;pointer-events:none;padding:22px 6px 7px;text-align:center;color:#fff;background:linear-gradient(to top,rgba(0,0,0,.92) 0%,rgba(0,0,0,.78) 62%,rgba(0,0,0,0) 100%);font-family:inherit}" +
+      ".pd-cd-lb{display:block;white-space:nowrap;font-size:9px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#ffc934;margin-bottom:2px}" +
+      ".pd-cd-row{display:flex;justify-content:center;align-items:flex-start;gap:2px}" +
+      ".pd-cd-u{display:flex;flex-direction:column;align-items:center;min-width:0}" +
+      ".pd-cd-n{font-size:22px;font-weight:900;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#fff}" +
+      ".pd-cd-t{font-size:8px;font-weight:700;letter-spacing:.06em;color:rgba(255,255,255,.7);margin-top:2px;text-transform:uppercase}" +
+      ".pd-cd-s{font-size:18px;font-weight:900;line-height:1.05;color:#ffc934}" +
+      ".pd-cd--lg{padding:40px 10px 14px}" +
+      ".pd-cd--lg .pd-cd-lb{font-size:13px;margin-bottom:6px}" +
+      ".pd-cd--lg .pd-cd-row{gap:8px}" +
+      ".pd-cd--lg .pd-cd-n{font-size:clamp(38px,11vw,56px)}" +
+      ".pd-cd--lg .pd-cd-t{font-size:11px;margin-top:4px}" +
+      ".pd-cd--lg .pd-cd-s{font-size:clamp(30px,8vw,44px)}" +
+      "@media (min-width:701px){.pd-promo .pd-cd-n{font-size:28px}.pd-promo .pd-cd-s{font-size:22px}.pd-promo .pd-cd-lb{font-size:10.5px}}" +
       ".pd-pre-deposit-note{margin-top:9px;font-size:12px;font-weight:600;color:rgba(255,255,255,.72);line-height:1.55}";
 
     var tag = document.createElement("style");
@@ -139,6 +157,7 @@
         "</span>" +
         '<span class="pd-promo-img"><img src="' + escapeHtml(p.card_image || p.banner_image || p.thumb_image) + '" width="600" height="820" alt="' + escapeHtml(p.title) + '" loading="eager" decoding="async"></span>' +
       "</a>";
+    mountCountdown(slot.querySelector(".pd-promo-img"), p.product_id, "sm");
   }
 
   /* ---------- Thẻ trên trang sản phẩm ---------- */
@@ -170,6 +189,51 @@
       "</div>";
   }
 
+  /* ---------- Đồng hồ đếm ngược đè lên ảnh ---------- */
+  var cdTimers = [];
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function mountCountdown(host, key, size) {
+    if (!host) return;
+    var p = key ? findPreorder(key) : PD_PREORDERS[0];
+    if (!p || !p.eta_at) return;
+    var end = new Date(p.eta_at).getTime();
+    if (!(end > Date.now())) return;
+    injectStyle();
+    var old = host.querySelector(":scope > .pd-cd");
+    if (old) old.remove();
+    var box = document.createElement("span");
+    box.className = "pd-cd" + (size === "lg" ? " pd-cd--lg" : "");
+    box.setAttribute("role", "timer");
+    var units = [["d", "Ngày"], ["h", "Giờ"], ["m", "Phút"], ["s", "Giây"]];
+    box.innerHTML =
+      '<span class="pd-cd-lb">' + (size === "lg"
+        ? "Giao hàng " + escapeHtml(p.eta_short.replace(/^Giao\s*/i, "")) + " · còn"
+        : "Giao " + escapeHtml(p.eta_short.replace(/^Giao\s*(ngày\s*)?/i, "")) + " · còn") + "</span>" +
+      '<span class="pd-cd-row">' +
+        units.map(function (u, i) {
+          return (i ? '<span class="pd-cd-s" aria-hidden="true">:</span>' : "") +
+            '<span class="pd-cd-u"><span class="pd-cd-n" data-u="' + u[0] + '">00</span><span class="pd-cd-t">' + u[1] + "</span></span>";
+        }).join("") +
+      "</span>";
+    host.appendChild(box);
+    var els = {};
+    units.forEach(function (u) { els[u[0]] = box.querySelector('[data-u="' + u[0] + '"]'); });
+    var timer;
+    function tick() {
+      if (!box.isConnected) { clearInterval(timer); return; }
+      var left = Math.floor((end - Date.now()) / 1000);
+      if (left <= 0) { clearInterval(timer); box.remove(); return; }
+      els.d.textContent = pad2(Math.floor(left / 86400));
+      els.h.textContent = pad2(Math.floor(left % 86400 / 3600));
+      els.m.textContent = pad2(Math.floor(left % 3600 / 60));
+      els.s.textContent = pad2(left % 60);
+      box.setAttribute("aria-label", "Còn " + els.d.textContent + " ngày " + els.h.textContent + " giờ " + els.m.textContent + " phút tới ngày giao");
+    }
+    tick();
+    timer = setInterval(tick, 1000);
+    cdTimers.push(timer);
+  }
+
   /* Đọc ghi chú "[ĐẶT TRƯỚC] ..." của đơn để Admin hiện ĐÚNG số tiền khách
      đã cọc và số còn phải thu. Không phải đơn đặt trước → null. */
   function parseOrderNote(note) {
@@ -199,6 +263,7 @@
     money: money,
     injectStyle: injectStyle,
     renderBanner: renderBanner,
-    renderProductCard: renderProductCard
+    renderProductCard: renderProductCard,
+    mountCountdown: mountCountdown
   };
 })(window);
