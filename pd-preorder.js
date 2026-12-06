@@ -19,9 +19,11 @@
       after_price: 2750000,
       eta_text: "Dự kiến giao ngày 10/12/2026",
       eta_short: "Giao ngày 10/12",
-      /* Đồng hồ đếm ngược đè lên ảnh (giờ VN). Qua mốc → đồng hồ tự ẩn,
+      /* Chương trình đặt trước KẾT THÚC hết ngày 10/12 (anh Nam 06/12).
+         Đồng hồ trên ảnh đếm tới mốc này; qua mốc: đồng hồ ẩn, giá hiện
+         after_price (DB đổi cùng lúc bằng cron pd-mvppro-het-preorder-2750).
          KHÔNG tự báo "hàng về" (chỉ anh Nam báo có hàng). */
-      eta_at: "2026-12-10T00:00:00+07:00",
+      end_at: "2026-12-11T00:00:00+07:00",
       deposit_percents: [70, 100],
       gifts: [
         "01 áo chính hãng ESS/ON",
@@ -36,6 +38,13 @@
       card_image: "/img/shop/mvp-pro-card.webp?v=1"
     }
   ];
+
+  /* Hết chương trình đặt trước → giá sau chương trình */
+  PD_PREORDERS.forEach(function (p) {
+    if (p.end_at && p.after_price && Date.now() >= new Date(p.end_at).getTime()) {
+      p.price = p.after_price;
+    }
+  });
 
   /* Tên quà gọn cho thẻ ưu đãi: "01 áo chính hãng ESS/ON" → "áo" */
   function giftShort(gifts) {
@@ -157,7 +166,7 @@
           "</span>" +
           '<span class="pd-promo-meta">Tặng ' + escapeHtml(giftShort(p.gifts)) + " · " + escapeHtml(p.eta_short) + "</span>" +
           (p.after_price > p.price
-            ? '<span class="pd-promo-after">Hết đặt trước: ' + money(p.after_price) + "</span>"
+            ? '<span class="pd-promo-after">Từ 11/12: ' + money(p.after_price) + "</span>"
             : "") +
           '<span class="pd-promo-cta">Đặt trước <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>' +
         "</span>" +
@@ -191,7 +200,7 @@
           " thanh toán khi PickDee báo hàng về), hoặc <b>thanh toán 100%</b> ngay." +
         "</div>" +
         (p.after_price > p.price
-          ? '<div class="pd-pre-row">⏰ Hết đặt trước giá lên <b>' + money(p.after_price) + "</b> — đặt ngay tiết kiệm <b>" + money(p.after_price - p.price) + "</b>.</div>"
+          ? '<div class="pd-pre-row">⏰ Hết ngày 10/12 giá lên <b>' + money(p.after_price) + "</b> — đặt ngay tiết kiệm <b>" + money(p.after_price - p.price) + "</b>.</div>"
           : "") +
         '<div class="pd-pre-row">🛡️ Bảo hành 3 tháng lỗi nhà sản xuất • đồng kiểm khi nhận hàng</div>' +
         '<span class="pd-pre-eta">📦 ' + escapeHtml(p.eta_text) + "</span>" +
@@ -204,8 +213,8 @@
   function mountCountdown(host, key, size) {
     if (!host) return;
     var p = key ? findPreorder(key) : PD_PREORDERS[0];
-    if (!p || !p.eta_at) return;
-    var end = new Date(p.eta_at).getTime();
+    if (!p || !p.end_at) return;
+    var end = new Date(p.end_at).getTime();
     if (!(end > Date.now())) return;
     injectStyle();
     var old = host.querySelector(":scope > .pd-cd");
@@ -216,7 +225,7 @@
     var units = [["d", "Ngày"], ["h", "Giờ"], ["m", "Phút"], ["s", "Giây"]];
     box.innerHTML =
       (size === "lg"
-        ? '<span class="pd-cd-lb">Giao hàng ' + escapeHtml(p.eta_short.replace(/^Giao\s*/i, "")) + " · còn</span>"
+        ? '<span class="pd-cd-lb">Hết giá đặt trước sau</span>'
         : "") +
       '<span class="pd-cd-row">' +
         units.map(function (u, i) {
@@ -236,7 +245,7 @@
       els.h.textContent = pad2(Math.floor(left % 86400 / 3600));
       els.m.textContent = pad2(Math.floor(left % 3600 / 60));
       els.s.textContent = pad2(left % 60);
-      box.setAttribute("aria-label", "Còn " + els.d.textContent + " ngày " + els.h.textContent + " giờ " + els.m.textContent + " phút tới ngày giao");
+      box.setAttribute("aria-label", "Còn " + els.d.textContent + " ngày " + els.h.textContent + " giờ " + els.m.textContent + " phút là hết đặt trước");
     }
     tick();
     timer = setInterval(tick, 1000);
