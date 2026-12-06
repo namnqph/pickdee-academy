@@ -466,9 +466,11 @@
      gửi calo vận động, calo nghỉ, bước, cân, phút tập lên Edge body-sync theo MÃ ĐỒNG BỘ ngẫu nhiên → app tự lấy về.
      Android: web không đọc được dữ liệu → nhập tay sau buổi tập. */
   const SYNC_URL = SB_URL + "/functions/v1/body-sync";
-  const SC_NAME = "PickDee Sync";
+  // Phím tắt mới "PickDee Garmin" (tên KHÔNG dấu: tên có dấu bị macOS lưu dạng NFD → gọi theo tên báo "không tìm thấy").
+  // Mã đồng bộ được iPhone hỏi 1 lần LÚC CÀI (câu hỏi nhập) → không phải sửa Phím tắt. Người cài bản cũ "PickDee Sync" giữ tên cũ.
+  const scName = () => S.sync.scName || (S.sync.last ? "PickDee Sync" : "PickDee Garmin");
   // link iCloud Phím tắt theo hãng — bản Garmin lọc Nguồn = Connect (tránh cộng đôi bước iPhone + Garmin)
-  const SC_LINKS = { garmin: "https://www.icloud.com/shortcuts/0467c48d120a4a37a3546d422a6f59e4" };
+  const SC_LINKS = { garmin: "https://www.icloud.com/shortcuts/e74b7aff2055479da886d6499d8ebaef" };
   const scLink = () => SC_LINKS[S.sync.device] || "";
   const DEVS = [["none", "Không dùng"], ["apple", "Apple Watch"], ["garmin", "Garmin"], ["other", "Hãng khác"]];
   const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -479,7 +481,7 @@
     return S.sync.token;
   }
   // nút "Cập nhật từ đồng hồ": chạy Phím tắt, mã đồng bộ truyền thẳng vào Phím tắt → người dùng không phải chép/dán mã
-  const scRun = () => `shortcuts://run-shortcut?name=${encodeURIComponent(SC_NAME)}&input=text&text=${syncToken()}`;
+  const scRun = () => `shortcuts://run-shortcut?name=${encodeURIComponent(scName())}&input=text&text=${syncToken()}`;
   async function pullSync(force) {
     if (!syncOn() || !S.sync.token) return false;
     if (!force && Date.now() - (S.sync.pulled || 0) < 10 * 60e3) return false;
@@ -1724,17 +1726,21 @@
     else if (hasWatch() && sy.phone === "android") h += `<div class="card"><h3>Android</h3><p class="small mt8">Trang web hiện chưa đọc được dữ liệu sức khoẻ trên Android. Sau mỗi buổi tập, bấm vào buổi đó và nhập số calo đồng hồ ghi — mất khoảng 30 giây. Có từ 3 buổi nhập, app tự chỉnh các số ước tính cho đúng với bạn.</p>${sy.device === "garmin" ? `<p class="hint mt8">Kết nối thẳng tài khoản Garmin: PickDee đang đăng ký với Garmin, có sẽ báo bạn.</p>` : ""}</div>`;
     else if (syncOn()) {
       const tk = syncToken();
-      const step1 = { apple: "Apple Watch tự ghi vào app Sức khoẻ — không cần làm gì thêm.", garmin: "Mở app <b>Garmin Connect</b> → <b>Thêm</b> (≡) → <b>Cài đặt</b> → <b>Ứng dụng kết nối</b> → <b>Apple Sức khoẻ</b> → bật Calo hoạt động, Bước, Cân nặng.", other: "Mở app của đồng hồ (Huawei Sức khoẻ, Mi Fitness, Zepp, Amazfit…) → bật <b>đồng bộ sang Apple Sức khoẻ</b>. (Đồng hồ Samsung chưa hỗ trợ Apple Sức khoẻ — hãy nhập tay sau buổi tập.)" }[sy.device];
-      h += `<div class="card"><h3>Cài 1 lần — 3 bước</h3>
-        <p class="small mt8"><b>1.</b> ${step1}</p>
-        <p class="small mt12"><b>2.</b> Bấm cài Phím tắt “${SC_NAME}” → <b>Thêm phím tắt</b>.</p>
-        ${scLink() ? `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scLink()}" target="_blank" rel="noopener">Cài Phím tắt ${SC_NAME}</a>` : `<p class="hint mt8">Phím tắt đang được chuẩn bị — có sẽ hiện nút cài ở đây.</p>`}
-        <p class="small mt12"><b>3.</b> Bấm nút dưới. Lần đầu iPhone hỏi quyền → bấm <b>Cho phép</b> (đọc Sức khoẻ, gửi PickDee). Xong quay lại app.</p>
-        <a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scRun()}">⌚ Lấy số từ đồng hồ</a>
-        <p class="small mt12"><b>4. Cho tự chạy, không cần bấm:</b> bấm <b>Chép mã</b> dưới → mở app Phím tắt → giữ “${SC_NAME}” → Sửa → khối cuối “Nhận nội dung của URL” → ô <b>t</b>: xoá biến cũ, dán mã. Rồi sang tab <b>Tự động hoá</b> → + → <b>Ứng dụng</b> → chọn ${S.sync.device === "garmin" ? "Garmin Connect" : "app đồng hồ"} → <b>Bị đóng</b> → <b>Chạy ngay</b> → chọn ${SC_NAME}.</p>
-        <div class="field mt8" style="display:flex;gap:8px;align-items:center"><code style="flex:1;user-select:all;-webkit-user-select:all;word-break:break-all">${esc(tk)}</code><button class="btn small sec" data-act="syncCopy">Chép mã</button></div>
-        <p class="hint">Mã này riêng cho máy này — mỗi người một mã. Không dùng chung Phím tắt đã dán mã của người khác.</p>
-        <p class="hint mt8">Đã cài Tự động hoá trên iPhone thì số tự về, không cần bấm gì. Nếu đồng hồ không gửi số quá 1 ngày, trang Hôm nay sẽ hiện nút vàng để lấy tay. Buổi tập đồng hồ ghi được sẽ tự đánh dấu đã tập.</p></div>`;
+      const step1 = { apple: "Apple Watch tự ghi vào app Sức khoẻ — không cần làm gì thêm.", garmin: "Mở app <b>Garmin Connect</b> → <b>Thêm</b> (≡) → <b>Cài đặt</b> → <b>Ứng dụng kết nối</b> → <b>Apple Sức khoẻ</b> → bật <b>tất cả</b> các mục (calo, bước, cân nặng…).", other: "Mở app của đồng hồ (Huawei Sức khoẻ, Mi Fitness, Zepp, Amazfit…) → bật <b>đồng bộ sang Apple Sức khoẻ</b>. (Đồng hồ Samsung chưa hỗ trợ Apple Sức khoẻ — hãy nhập tay sau buổi tập.)" }[sy.device];
+      const app = sy.device === "garmin" ? "Garmin Connect" : "app đồng hồ";
+      const B = (t) => `<span style="display:inline-flex;width:26px;height:26px;border-radius:13px;background:var(--accent);color:#000;font-weight:700;align-items:center;justify-content:center;margin-right:8px;flex:none">${t}</span>`;
+      const step = (n, title, body) => `<div style="display:flex;align-items:flex-start;margin-top:16px">${B(n)}<div style="flex:1"><b>${title}</b><div class="small mt8">${body}</div></div></div>`;
+      h += `<div class="card"><h3>Cài 1 lần — khoảng 2 phút</h3><p class="hint">Làm lần lượt từ trên xuống. Xong là số tự về, không phải bấm gì nữa.</p>
+        ${step(1, `Cho ${app} gửi số sang Sức khoẻ`, step1)}
+        ${step(2, "Cài Phím tắt PickDee", scLink() ? `Bấm nút vàng → <b>Thêm phím tắt</b>. Khi iPhone hiện ô <b>“Dán mã đồng bộ”</b>: giữ ngón tay vào ô → bấm <b>Dán</b> → <b>Thêm phím tắt</b>. (App đã tự chép sẵn mã cho bạn.)
+          <button class="btn mt8" style="width:100%" data-act="scInstall">Cài Phím tắt PickDee</button>` : `<span class="hint">Phím tắt cho loại đồng hồ này đang được chuẩn bị.</span>`)}
+        ${step(3, "Lấy số lần đầu", `Bấm nút dưới. iPhone hỏi quyền → bấm <b>Cho phép</b> hết. Xong quay lại app này.
+          <a class="btn sec mt8" style="text-decoration:none;display:block;text-align:center" href="${scRun()}">⌚ Lấy số từ đồng hồ</a>`)}
+        ${step(4, "Cho tự chạy (nên làm)", `Mở app <b>Phím tắt</b> → tab <b>Tự động hoá</b> (dưới cùng) → nút <b>+</b> → kéo xuống chọn <b>Ứng dụng</b> → chọn <b>${app}</b> → tích <b>Bị đóng</b> → chọn <b>Chạy ngay</b> → <b>Tiếp</b> → chọn <b>${esc(scName())}</b>.<br>Từ đó mỗi lần bạn mở rồi đóng ${app}, số tự gửi về PickDee.`)}
+        <details class="mt12"><summary class="hint">iPhone không hỏi mã / cần mã để dán tay?</summary>
+          <div class="field mt8" style="display:flex;gap:8px;align-items:center"><code style="flex:1;user-select:all;-webkit-user-select:all;word-break:break-all">${esc(tk)}</code><button class="btn small sec" data-act="syncCopy">Chép mã</button></div>
+          <p class="hint">Mã riêng cho máy này — mỗi người một mã, không dùng chung Phím tắt với người khác.</p></details>
+        <p class="hint mt12">Quá 1 ngày đồng hồ không gửi số, trang Hôm nay sẽ hiện nút vàng để lấy tay. Buổi tập đồng hồ ghi được tự đánh dấu đã tập.</p></div>`;
       const days = Object.keys(S.dev).sort().reverse().slice(0, 7);
       h += `<div class="card"><h3>Dữ liệu đã nhận</h3><p class="hint">${sy.last ? "Lần cuối: " + new Date(sy.last).toLocaleString("vi-VN") : "Chưa nhận lần nào"}</p>${days.length ? `<table class="tbl mt8"><tr><th>Ngày</th><th>Vận động</th><th>Bước</th><th>Cân</th></tr>${days.map((d) => { const v = S.dev[d]; return `<tr><td>${fmtDM(d)}</td><td>${v.a != null ? n0(v.a) : "–"}</td><td>${v.s != null ? n0(v.s) : "–"}</td><td>${v.w != null ? n1(v.w) : "–"}</td></tr>`; }).join("")}</table>` : ""}
         <div class="btns mt12"><a class="btn sec" style="text-decoration:none" href="${scRun()}">Đồng bộ ngay</a><button class="btn sec" data-act="syncPull">Tải lại số</button></div>
@@ -2199,6 +2205,11 @@
       syncOpen: () => { e.preventDefault(); syncSheet(); },
       syncDev: () => { S.sync.device = a1; if (a1 !== "none" && !S.sync.phone) S.sync.phone = isIOS() ? "ios" : "android"; save(); render(); syncSheet(); },
       syncPhone: () => { S.sync.phone = a1; save(); render(); syncSheet(); },
+      scInstall: () => { // chép mã + mở link CÙNG một lần chạm (iOS chặn mở link sau await) → iPhone hỏi "Dán mã" là có sẵn để dán
+        const link = scLink(); S.sync.scName = "PickDee Garmin"; save();
+        try { navigator.clipboard.writeText(syncToken()).catch(() => {}); } catch (_) {}
+        const w = window.open(link, "_blank"); if (!w) location.href = link;
+      },
       syncCopy: async () => { try { await navigator.clipboard.writeText(syncToken()); toast("Đã chép mã đồng bộ"); } catch (_) { toast("Giữ lâu vào mã để chép"); } },
       syncPull: async () => { toast("Đang tải…"); const ok = await pullSync(true); render(); syncSheet(); toast(ok ? "Đã cập nhật số từ đồng hồ" : "Chưa lấy được — kiểm tra mạng / Phím tắt"); },
       weekSet: () => { const w = baseWeek(); w[+a1] = a2; S.train.week = w; S.train.days = w.filter((k) => k !== "rest").length; save(); render(); const b = Sheet.body(); const st = b.scrollTop; weekSheet(); Sheet.body().scrollTop = st; },
