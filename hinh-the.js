@@ -972,7 +972,8 @@
     if (showInstall()) h += installCard();
     if (syncOn()) {
       if (!S.sync.last) h += `<button class="row card" style="width:100%" data-act="syncOpen"><span class="t"><b>⌚ Kết nối đồng hồ — làm 1 lần</b><small>Để app tự lấy calo, bước chân, cân nặng mỗi ngày</small></span>${ICON.chev}</button>`;
-      else if (Date.now() - S.sync.last > 2 * 3600e3) h += `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scRun()}">⌚ Cập nhật số từ đồng hồ</a><p class="hint" style="text-align:center">Bấm 1 lần — xong quay lại đây, số tự hiện.</p>`;
+      else if (Date.now() - S.sync.last > 26 * 3600e3) h += `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scRun()}">⌚ Cập nhật số từ đồng hồ</a><p class="hint" style="text-align:center">Đồng hồ chưa gửi số từ ${new Date(S.sync.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} — tự đồng bộ có thể đã tắt. Bấm 1 lần để lấy số.</p>`;
+      else h += `<p class="hint mt8" style="text-align:center">⌚ Tự đồng bộ đồng hồ · lần cuối ${new Date(S.sync.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} · <a href="${scRun()}" style="color:var(--accent);font-weight:600">Cập nhật ngay</a></p>`; // tự động hoá iPhone chạy khi đóng Connect → không cần nút to
     }
     h += `<div class="list">${coachMessages().map((m) => `<div class="coach"><span class="av" style="background:var(--fill)">${m.av}</span><div><p>${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.act[1] === "wizard" ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`;
     const s = buildPlan().sess[new Date().getDay()];
@@ -1730,7 +1731,7 @@
         ${scLink() ? `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scLink()}" target="_blank" rel="noopener">Cài Phím tắt ${SC_NAME}</a>` : `<p class="hint mt8">Phím tắt đang được chuẩn bị — có sẽ hiện nút cài ở đây.</p>`}
         <p class="small mt12"><b>3.</b> Bấm nút dưới. Lần đầu iPhone hỏi quyền → bấm <b>Cho phép</b> (đọc Sức khoẻ, gửi PickDee). Xong quay lại app.</p>
         <a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scRun()}">⌚ Lấy số từ đồng hồ</a>
-        <p class="hint mt8">Từ đó mỗi ngày chỉ cần bấm nút “Cập nhật số từ đồng hồ” ở trang Hôm nay. Buổi tập đồng hồ ghi được sẽ tự đánh dấu đã tập.</p></div>`;
+        <p class="hint mt8">Đã cài Tự động hoá trên iPhone thì số tự về, không cần bấm gì. Nếu đồng hồ không gửi số quá 1 ngày, trang Hôm nay sẽ hiện nút vàng để lấy tay. Buổi tập đồng hồ ghi được sẽ tự đánh dấu đã tập.</p></div>`;
       const days = Object.keys(S.dev).sort().reverse().slice(0, 7);
       h += `<div class="card"><h3>Dữ liệu đã nhận</h3><p class="hint">${sy.last ? "Lần cuối: " + new Date(sy.last).toLocaleString("vi-VN") : "Chưa nhận lần nào"}</p>${days.length ? `<table class="tbl mt8"><tr><th>Ngày</th><th>Vận động</th><th>Bước</th><th>Cân</th></tr>${days.map((d) => { const v = S.dev[d]; return `<tr><td>${fmtDM(d)}</td><td>${v.a != null ? n0(v.a) : "–"}</td><td>${v.s != null ? n0(v.s) : "–"}</td><td>${v.w != null ? n1(v.w) : "–"}</td></tr>`; }).join("")}</table>` : ""}
         <div class="btns mt12"><a class="btn sec" style="text-decoration:none" href="${scRun()}">Đồng bộ ngay</a><button class="btn sec" data-act="syncPull">Tải lại số</button></div>
