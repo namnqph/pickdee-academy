@@ -62,12 +62,19 @@
     return Number(n || 0).toLocaleString("vi-VN") + "đ";
   }
 
+  /* Qua end_at → hết đặt trước: sản phẩm bán như hàng có sẵn (anh Nam 06/12:
+     từ 11/12 có hàng, không ghi "đặt trước" nữa) — không cọc, không thẻ đặt trước. */
+  function isActive(p) {
+    return !p.end_at || Date.now() < new Date(p.end_at).getTime();
+  }
+
   function findPreorder(key) {
     if (key == null) return null;
     var idNum = Number(key);
     var slug = String(key);
     for (var i = 0; i < PD_PREORDERS.length; i++) {
       var p = PD_PREORDERS[i];
+      if (!isActive(p)) continue;
       if ((!isNaN(idNum) && p.product_id === idNum) || p.slug === slug) return p;
     }
     return null;
@@ -147,6 +154,7 @@
     var p = key ? findPreorder(key) : PD_PREORDERS[0];
     if (!p) return;
     injectStyle();
+    var live = isActive(p);
 
     var save = Number(p.list_price || 0) - Number(p.price || 0);
 
@@ -155,7 +163,7 @@
       '<a class="pd-promo pd-promo--gold" href="./shop-product?id=' + encodeURIComponent(p.product_id) + '" aria-label="' + escapeHtml(p.title + " " + money(p.price)) + '">' +
         '<span class="pd-promo-glow" aria-hidden="true"></span>' +
         '<span class="pd-promo-body">' +
-          '<span class="pd-promo-tag"><i></i>Mở đặt trước</span>' +
+          '<span class="pd-promo-tag"><i></i>' + (live ? "Mở đặt trước" : "Vợt mới") + "</span>" +
           '<span class="pd-promo-title">' + escapeHtml(p.short_title || p.title) + "</span>" +
           '<span class="pd-promo-price">' +
             '<span class="pd-promo-now">' + money(p.price) + "</span>" +
@@ -164,11 +172,11 @@
                 '<span class="pd-promo-save">-' + money(save) + "</span></span>"
               : "") +
           "</span>" +
-          '<span class="pd-promo-meta">Tặng ' + escapeHtml(giftShort(p.gifts)) + " · " + escapeHtml(p.eta_short) + "</span>" +
-          (p.after_price > p.price
+          '<span class="pd-promo-meta">Tặng ' + escapeHtml(giftShort(p.gifts)) + " · " + (live ? escapeHtml(p.eta_short) : "Freeship") + "</span>" +
+          (live && p.after_price > p.price
             ? '<span class="pd-promo-after">Từ 11/12: ' + money(p.after_price) + "</span>"
             : "") +
-          '<span class="pd-promo-cta">Đặt trước <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>' +
+          '<span class="pd-promo-cta">' + (live ? "Đặt trước" : "Mua ngay") + ' <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>' +
         "</span>" +
         '<span class="pd-promo-img"><img src="' + escapeHtml(p.card_image || p.banner_image || p.thumb_image) + '" width="600" height="820" alt="' + escapeHtml(p.title) + '" loading="eager" decoding="async"></span>' +
       "</a>";
