@@ -206,9 +206,9 @@
     box.setAttribute("role", "timer");
     var units = [["d", "Ngày"], ["h", "Giờ"], ["m", "Phút"], ["s", "Giây"]];
     box.innerHTML =
-      '<span class="pd-cd-lb">' + (size === "lg"
-        ? "Giao hàng " + escapeHtml(p.eta_short.replace(/^Giao\s*/i, "")) + " · còn"
-        : "Giao " + escapeHtml(p.eta_short.replace(/^Giao\s*(ngày\s*)?/i, "")) + " · còn") + "</span>" +
+      (size === "lg"
+        ? '<span class="pd-cd-lb">Giao hàng ' + escapeHtml(p.eta_short.replace(/^Giao\s*/i, "")) + " · còn</span>"
+        : "") +
       '<span class="pd-cd-row">' +
         units.map(function (u, i) {
           return (i ? '<span class="pd-cd-s" aria-hidden="true">:</span>' : "") +
