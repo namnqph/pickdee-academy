@@ -442,22 +442,53 @@
     if (pattern === "carry") return { sets: 3, reps: [30, 40], unit: "m", note: "tạ nặng vừa", rest: "60 giây" };
     if (pattern === "calf") return { sets: 3, reps: [12, 15], note: "hạ chậm 3 giây", rest: "45 giây" };
     if (pattern === "cuff") return { sets: 2, reps: [12, 15], note: "nhẹ, chậm", rest: "30 giây" };
+    if (pattern === "pbx") return { sets: lvl ? 3 : 2, reps: [6, 10], per: "mỗi bên", note: "nhanh, dứt khoát — dừng khi bắt đầu chậm đi", rest: "60 giây" };
+    if (pattern === "forearm") return { sets: 3, reps: [12, 15], per: "mỗi tay", note: "hạ chậm 3–4 giây, hơi mỏi được, đau nhói thì dừng", rest: "30 giây" };
     return { sets: 3, reps: [10, 12], note: "", rest: "60 giây" };
   }
 
-  function strengthSession(key, rotate) {
+  // ước tính phút của 1 bài: số hiệp × (thời gian làm + nghỉ); bài "mỗi bên/mỗi chân" làm gấp đôi
+  const restSec = (r) => { const m = String(r || "").match(/(\d+)(?:–(\d+))?\s*(phút|giây)/); if (!m) return 60; const v = m[2] ? (+m[1] + +m[2]) / 2 : +m[1]; return m[3] === "phút" ? v * 60 : v; };
+  const itemMin = (it) => (it.sets * ((/mỗi (bên|chân|tay)/.test(it.per || "") ? 70 : 40) + restSec(it.rest))) / 60;
+  // tuần GIẢM TẢI: cứ 6 tuần (người mới 8 tuần) tính từ ngày bắt đầu kế hoạch → 1 tuần nhẹ cho gân, khớp, thần kinh hồi phục
+  function deloadInfo(ref = new Date()) {
+    const st = S.goal.startDate; if (!st) return null;
+    const per = (+S.train.level || 0) === 0 ? 8 : 6;
+    const wk = Math.round((mondayOf(ref) - mondayOf(new Date(st + "T12:00:00"))) / (7 * 864e5)) + 1; // tuần thứ wk (1 = tuần đầu)
+    if (wk < 1) return null;
+    return { wk, per, on: wk % per === 0, next: per - (wk % per) };
+  }
+  const isDeload = (ref) => { const x = deloadInfo(ref); return !!(x && x.on); };
+  function strengthSession(key, rotate, o = {}) {
     const t = TEMPL[key];
     const pb = S.train.sports.includes("pickleball");
-    const pats = t.p.filter((p) => !(p === "calf" && !pb && key.startsWith("A")));
-    const items = [];
+    const ids = S.health.conds;
+    let pats = t.p.filter((p) => !(p === "calf" && !pb && key.startsWith("A")));
+    // người chơi Pickleball: buổi B/C/thân dưới thêm 1 bài bước ngang/xoay hông; buổi A/thân trên thêm cẳng tay (phòng đau khuỷu)
+    if (pb && ["B", "C", "L1", "L2"].includes(key)) pats.splice(Math.max(1, pats.indexOf("core")), 0, "pbx");
+    if ((pb && ["A", "U1"].includes(key)) || ids.includes("elbow")) pats.push("forearm");
+    if (o.prePb) pats = pats.filter((p) => p !== "calf"); // nhón gót lệch tâm gây mỏi bắp chân → không tập hôm trước khi đánh
+    let items = [];
     pats.forEach((p, i) => {
       const e = pickEx(p, rotate + (p === "core" ? i : 0));
       if (!e) return;
       const r = rx(p, i);
       items.push({ id: key + "-" + p, pattern: p, name: e.n, cue: e.cue, ...r, lower: ["squat", "hinge", "single"].includes(p), main: MAIN.includes(p) });
     });
-    const cardioFinisher = (S.goal.type === "fat_loss" || S.goal.type === "weight_loss") && S.train.sports.includes("cardio");
-    return { kind: "strength", key, title: t.name, items, cardioFinisher, min: kindMin("strength") };
+    if (o.prePb) items.forEach((it) => { if (it.lower) it.note = `RPE ≤ 7 · mai đánh Pickleball, chừa sức cho chân`; });
+    if (o.deload) items.forEach((it) => { it.sets = Math.max(2, it.sets - 1); if (it.main || it.lower) it.note = "nhẹ: tạ ~85–90% lần trước, dừng khi còn 3–4 lần"; });
+    let cardioFinisher = (S.goal.type === "fat_loss" || S.goal.type === "weight_loss") && S.train.sports.includes("cardio") && !o.deload;
+    // vừa thời gian người dùng chọn: bỏ bài phụ ít quan trọng nhất trước (luôn giữ ≥ 3 bài)
+    const budget = +S.train.minutes || 60;
+    const prio = (it) => it.main ? 0 : it.pattern === "single" ? 1 : it.pattern === "pbx" ? 2 : it.pattern === "forearm" ? (ids.includes("elbow") ? 2 : 4) : it.pattern === "cuff" ? (ids.includes("shoulder") ? 2 : 4) : it.pattern === "core" ? 3 : it.pattern === "calf" ? (pb ? 3 : 5) : 5;
+    const total = () => 13 + (cardioFinisher ? 15 : 0) + items.reduce((a, it) => a + itemMin(it), 0); // 8' khởi động + 5' thả lỏng
+    if (cardioFinisher && total() > budget + 3) cardioFinisher = false;
+    let cut = 0;
+    while (total() > budget + 3 && items.length > 3) {
+      let k = 0; items.forEach((it, i) => { if (prio(it) >= prio(items[k])) k = i; });
+      items.splice(k, 1); cut++;
+    }
+    return { kind: "strength", key, title: t.name, items, cardioFinisher, min: kindMin("strength"), deload: !!o.deload, prePb: !!o.prePb, cut };
   }
 
   // lịch tự động theo số buổi + bộ môn → mảng 7 ngày (CN=0): "strength" | "cardio" | "pb" | "rest"
@@ -527,13 +558,15 @@
     let R = 0, P = 0, C = 0;
     if (sp.has("strength")) R = g === "muscle" ? Math.min(4, Math.max(2, days - (sp.has("pickleball") && days > 3 ? 1 : 0))) : Math.min(3, Math.max(2, Math.round(days / 2)));
     R = Math.min(R, days);
+    if (sp.has("pickleball") && days >= 3 && R >= days) R = days - 1; // đã chọn Pickleball thì luôn có ≥ 1 buổi đánh
     let rem = days - R;
     if (sp.has("pickleball")) P = sp.has("cardio") && rem >= 2 ? Math.min(rem - 1, 2) : Math.min(rem, 3);
     rem -= P;
     if (sp.has("cardio")) C = rem; else if (sp.has("pickleball")) { P += rem; } else if (sp.has("strength") && R < 4) { R += Math.min(rem, 4 - R); }
     rem = days - R - P - C; C += Math.max(0, rem);
     // Xếp ngày: kháng lực xen kẽ, Pickleball ưu tiên thứ 7
-    const SLOTS = { 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 6], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6], 7: [1, 2, 3, 4, 5, 6, 0] }[days];
+    let SLOTS = { 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 6], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6], 7: [1, 2, 3, 4, 5, 6, 0] }[days];
+    if (P && !SLOTS.includes(6)) SLOTS = [...SLOTS.slice(0, -1), 6]; // có Pickleball: ngày tập cuối dời sang T7 (người chơi hay đánh cuối tuần)
     const seq = [], others = [...Array(P).fill("pb"), ...Array(C).fill("cardio")];
     let rs = R;
     while (rs || others.length) {
@@ -542,8 +575,18 @@
     }
     const week = Array(7).fill("rest");
     SLOTS.forEach((d, i) => (week[d % 7] = seq[i] || "rest"));
-    if (P && week[6] !== "pb") { const k = week.indexOf("pb"); if (k >= 0) { week[k] = week[6]; week[6] = "pb"; } }
-    return week;
+    // xếp lại các buổi trong những ngày tập (ngày nghỉ giữ nguyên) theo điểm phạt nhỏ nhất:
+    // tạ toàn thân 2 ngày liền (cơ chưa hồi 48h) · tạ 3 ngày liền (tách thân trên/dưới) · tạ sát hôm đánh Pickleball · Pickleball không vào T7
+    const pen = (w) => { let x = 0; for (let d = 0; d < 7; d++) { const a = w[d], n = w[(d + 1) % 7], n2 = w[(d + 2) % 7];
+      if (a === "strength" && n === "strength") x += R >= 4 ? (n2 === "strength" ? 5 : 0) : 10;
+      if (a === "strength" && n === "pb") x += 1; if (a === "pb" && n === "pb") x += 0.5; }
+      if (P && w[6] !== "pb") x += 2; return x; };
+    const vals = SLOTS.map((d) => week[d % 7]);
+    let best = week.slice(), bp = pen(week);
+    const perm = (arr, used, cur) => { if (cur.length === arr.length) { const w = Array(7).fill("rest"); SLOTS.forEach((d, i) => (w[d % 7] = cur[i])); const q = pen(w); if (q < bp) { bp = q; best = w; } return; }
+      const seen = new Set(); arr.forEach((v, i) => { if (used[i] || seen.has(v)) return; seen.add(v); used[i] = 1; cur.push(v); perm(arr, used, cur); cur.pop(); used[i] = 0; }); };
+    perm(vals, [], []);
+    return best;
   }
   // lịch CỐ ĐỊNH của người dùng (nếu đã tự chỉnh), không thì lịch tự động
   function baseWeek() { const w = S.train.week; return Array.isArray(w) && w.length === 7 ? w.slice() : autoWeek(); }
@@ -556,23 +599,25 @@
     const order = [1, 2, 3, 4, 5, 6, 0];
     const R = kinds.filter((k) => k === "strength").length;
     const KEYS = R >= 4 ? ["U1", "L1", "U2", "L2"] : ["A", "B", "C"];
-    const sess = {}; let rot = 0, ci = 0;
+    const sess = {}; let rot = 0, ci = 0; const dl = isDeload(ref);
+    const prePbOf = (d) => kinds[d] === "strength" && kinds[(d + 1) % 7] === "pb";
+    const allPre = R > 0 && order.filter(prePbOf).length >= R; // ngày tạ nào cũng sát hôm đánh → không hạ cường độ (không thì chân không bao giờ được tập nặng)
     order.forEach((d) => {
       const v = kinds[d];
-      sess[d] = v === "pb" ? pbSession() : v === "cardio" ? cardioSession(ci++) : v === "strength" ? strengthSession(KEYS[rot % KEYS.length], rot++) : restSession(d);
+      sess[d] = v === "pb" ? pbSession() : v === "cardio" ? cardioSession(ci++, dl) : v === "strength" ? strengthSession(KEYS[rot % KEYS.length], rot++, { deload: dl, prePb: prePbOf(d) && !allPre }) : restSession(d);
       sess[d].changed = kinds[d] !== base[d]; sess[d].baseKind = base[d];
     });
     const cnt = (k) => kinds.filter((x) => x === k).length;
-    return { days: 7 - cnt("rest"), R, P: cnt("pb"), C: cnt("cardio"), sess, kinds, base };
+    return { days: 7 - cnt("rest"), R, P: cnt("pb"), C: cnt("cardio"), sess, kinds, base, deload: dl };
   }
 
-  function cardioSession(i) {
+  function cardioSession(i, deload) {
     const c = calc(); const av = avoidTags(); const lvl = +S.train.level || 0;
     const z2 = c ? c.zones.z2 : [110, 130];
     const knee = av.has("nhay");
     const min = kindMin("cardio");
     const mode = knee ? "Đạp xe / máy elliptical / bơi" : "Đi bộ dốc, chạy chậm hoặc đạp xe";
-    const intervals = i % 2 === 1 && lvl >= 1 && !av.has("hiit") && !parqYes().length && (S.goal.type === "fat_loss" || S.goal.type === "weight_loss");
+    const intervals = !deload && i % 2 === 1 && lvl >= 1 && !av.has("hiit") && !parqYes().length && (S.goal.type === "fat_loss" || S.goal.type === "weight_loss");
     return intervals
       ? { kind: "cardio", title: "Cardio ngắt quãng", items: [
           { name: "Khởi động vùng 1–2", rx: "8 phút tăng dần" },
@@ -652,7 +697,7 @@
   /* lịch sử tạ để gợi ý tăng tiến */
   function lastLog(exName, before) {
     const ds = Object.keys(S.log).filter((d) => d < before).sort().reverse();
-    for (const d of ds) { const e = S.log[d] && S.log[d].sets && S.log[d].sets[exName]; if (e && (e.kg || e.reps)) return { d, ...e }; }
+    for (const d of ds) { const e = S.log[d] && S.log[d].sets && S.log[d].sets[exName]; if (e && (e.kg || e.reps) && !isDeload(new Date(d + "T12:00:00"))) return { d, ...e }; }
     return null;
   }
   function suggestion(it, d) {
@@ -882,6 +927,8 @@
     if (!Object.keys(S.posture).length) out.push({ av: "📐", t: "<b>Chưa kiểm tra tư thế.</b> Chụp 1 ảnh nghiêng khi đứng — mình sẽ đo 5 điểm tai–vai–hông–gối–mắt cá và thêm bài sửa vào khởi động.", act: ["Kiểm tra ngay", "tab:posture"] });
     const lastW = S.weights.slice().sort((a, b) => b.d.localeCompare(a.d))[0];
     if (!lastW || (new Date(today) - new Date(lastW.d)) / 864e5 >= 3) out.push({ av: "⚖️", t: "<b>Cân sáng nay:</b> sau khi đi vệ sinh, trước khi ăn. Cân đều mỗi sáng giúp app tự hiệu chỉnh TDEE thật của bạn.", act: ["Nhập cân nặng", "weigh"] });
+    const lwa = (S.waists || []).at(-1);
+    if (["fat_loss", "recomp", "weight_loss"].includes(S.goal.type) && lastW && lastW.d === today && (!lwa || (new Date(today) - new Date(lwa.d)) / 864e5 >= 7)) out.push({ av: "📏", t: "<b>Đo vòng eo tuần này:</b> thước dây ngang rốn, thở ra nhẹ. Cân có thể đứng yên do nước, nhưng eo nhỏ lại là đang mất mỡ thật.", act: ["Ghi vòng eo", "weigh"] });
     const tt = dayTotals(today);
     const s = buildPlan().sess[new Date().getDay()];
     if (s.kind !== "rest" && !(S.log[today] && S.log[today].done)) out.push({ av: "🏋️", t: `<b>Hôm nay: ${esc(s.title)}.</b> ${s.kind === "strength" ? s.items.length + " bài, ~" + S.train.minutes + " phút." : ""} Đốt thêm ước tính ~${n0(sessionKcal(s))} kcal.`, act: ["Xem buổi tập", "session:" + new Date().getDay()] });
@@ -1025,7 +1072,7 @@
     if (c.milestones.length) {
       h += `<div class="card"><h3>Lộ trình theo mốc</h3><p class="hint">Ước tính — app so với cân thật mỗi tuần và tự chỉnh</p><table class="tbl mt8"><tr><th>Tuần</th><th>Ngày</th><th>Cân</th>${c.bf != null ? "<th>% mỡ</th>" : ""}${c.wa ? "<th>Eo</th>" : ""}</tr>${c.milestones.map((m) => `<tr><td>${m.wk}</td><td>${fmtDM(m.date)}</td><td>${n1(m.kg)} kg</td>${c.bf != null ? `<td>${n1(m.bf)}%</td>` : ""}${c.wa ? `<td>${n1(m.waist)} cm</td>` : ""}</tr>`).join("")}</table></div>`;
     }
-    h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div><h3>Cân nặng</h3><p class="hint">${S.weights.length} lần ghi · đường vàng = xu hướng</p></div><button class="btn small" data-act="weigh">Ghi cân</button></div>${weightChart(c)}</div>`;
+    h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div><h3>Cân nặng</h3><p class="hint">${S.weights.length} lần ghi · đường vàng = xu hướng</p></div><button class="btn small" data-act="weigh">Ghi cân</button></div>${weightChart(c)}${waistLine()}</div>`;
 
     // Sức khoẻ
     const py = parqYes();
@@ -1067,6 +1114,12 @@
     if (pl.R) act.push(`${pl.R} buổi kháng lực`); if (pl.P) act.push(`${pl.P} buổi Pickleball`); if (pl.C) act.push(`${pl.C} buổi cardio`);
     parts.push(`, tập <b>${act.join(" + ")}</b>/tuần, đi ${n0(c.steps)} bước/ngày, ngủ 7–9 giờ.`);
     return parts.join("");
+  }
+  // vòng eo: chỉ số tiến bộ quan trọng nhất khi siết cơ (cân đứng yên mà eo nhỏ lại = đang mất mỡ, tăng cơ)
+  function waistLine() {
+    const ws = S.waists || []; if (!ws.length) return `<p class="hint mt8">Mỗi tuần đo vòng eo 1 lần (ngang rốn, sáng sớm) khi ghi cân — cân đứng yên mà eo nhỏ lại là bạn đang mất mỡ.</p>`;
+    const a = ws[0], b = ws.at(-1), dd = b.cm - a.cm;
+    return `<p class="small mt8">📏 Vòng eo <b>${n1(b.cm)} cm</b> (${fmtDM(b.d)})${ws.length > 1 ? ` · ${dd < 0 ? "giảm" : dd > 0 ? "tăng" : "giữ"} ${n1(Math.abs(dd))} cm từ ${fmtDM(a.d)}` : ""}</p>`;
   }
   function weightChart(c) {
     const ws = S.weights.slice().sort((a, b) => a.d.localeCompare(b.d)).slice(-60);
@@ -1648,12 +1701,14 @@
     const wkK = order.reduce((a, d) => a + (pl.sess[d].kind === "rest" ? 0 : sessionKcal(pl.sess[d]) || 0), 0);
     h += `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><h3>Tuần này: ${pl.days} buổi tập · ${7 - pl.days} ngày nghỉ</h3><p class="small mt8">Đốt thêm ước tính ~${n0(wkK)} kcal/tuần${c.wr ? ` · đã hiệu chỉnh theo ${c.wr.n} buổi đồng hồ đo` : ""}</p></div></div>
       <p class="hint mt8">Bấm vào từng ngày để đổi buổi tập hoặc nghỉ. Muốn đổi cố định mọi tuần thì bấm nút dưới.</p><button class="btn sec small mt8" data-act="weekEdit">Chỉnh lịch cố định hằng tuần</button></div>`;
+    const dli = deloadInfo();
+    if (pl.deload) h += `<div class="warn g">${ICON.info}<div><b>Tuần ${dli.wk}: tuần giảm tải.</b> Buổi tạ bớt 1 hiệp, tạ nhẹ ~10–15%, không chạy ngắt quãng. Pickleball vẫn đánh bình thường.</div></div>`;
     h += calCard();
     h += `<button class="row card" style="width:100%" data-act="syncOpen"><span class="t"><b>⌚ Đồng hồ thông minh</b><small>${!S.sync.device ? "Chọn đồng hồ bạn dùng (hoặc không dùng)" : !hasWatch() ? "Không dùng — app ước tính từ lịch tập" : syncOn() ? (S.sync.last ? "Đồng bộ lần cuối " + new Date(S.sync.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "Chưa nhận dữ liệu — bấm để cài") : "Android: nhập số đồng hồ sau mỗi buổi"}</small></span>${ICON.chev}</button>`;
     h += `<div class="list">${order.map((d, i) => { const s = pl.sess[d]; const date = addDays(monday, i); const isT = d === now.getDay(); const done = S.log[dk(date)] && S.log[dk(date)].done;
       return `<button class="row" data-act="session:${d}"><span class="daybox ${isT ? "today" : ""}"><small>${WD[d]}</small><b>${date.getDate()}</b></span><span class="t"><span class="kind k-${s.kind}">${kindName(s.kind)}</span><b>${esc(s.title)}${done ? " ✓" : ""}</b><small>${s.changed ? "✎ Đã đổi riêng ngày này · " : ""}${s.kind === "rest" ? "Đi bộ + giãn cơ" : `~${s.min}' · ${kcalLabel(dk(date), s)}`}</small></span>${ICON.chev}</button>`; }).join("")}</div>`;
     h += `<div class="card"><h3>Vùng nhịp tim của bạn</h3><p class="hint">${num(S.profile.rhr) ? "Karvonen (có nhịp tim nghỉ)" : "Theo % nhịp tối đa — nhập nhịp tim nghỉ để chính xác hơn"}</p><table class="tbl mt8">${[["Vùng 1", "Hồi phục", "z1"], ["Vùng 2", "Đốt mỡ, nền tảng sức bền", "z2"], ["Vùng 3", "Pickleball đánh đôi", "z3"], ["Vùng 4", "Ngưỡng — ngắt quãng", "z4"], ["Vùng 5", "Tối đa", "z5"]].map((z, i) => { const zc = c.conds.reduce((m, x) => Math.min(m, x.zoneCap || 5), 5), off = i + 1 > zc; return `<tr${off ? ' style="opacity:.45"' : ""}><td><b>${z[0]}</b></td><td class="muted">${off ? "KHÔNG tập — bác sĩ tim mạch chưa cho" : z[1]}</td><td style="text-align:right">${c.zones[z[2]][0]}–${c.zones[z[2]][1]}</td></tr>`; }).join("")}</table></div>`;
-    h += `<div class="card"><h3>Nguyên tắc của Coach</h3><p class="small mt8"><b>RPE</b> = mức gắng sức 1–10. RPE 8 = còn khoảng 2 lần nữa mới kiệt.</p><p class="small mt8"><b>Tăng tiến kép:</b> đạt số lần cao nhất ở mọi hiệp → buổi sau tăng 2,5 kg (thân trên) / 5 kg (thân dưới). App tự nhắc dựa trên số bạn ghi.</p><p class="small mt8"><b>Pickleball:</b> khởi động 10' bắt buộc — chấn thương phổ biến nhất là gân Achilles, bắp chân, vai và khuỷu tay.</p><p class="small mt8"><b>Hít thở:</b> thở ra khi dùng lực, không nín thở${c.conds.some((x) => x.id === "hypertension") ? " (rất quan trọng với huyết áp cao)" : ""}.</p></div>`;
+    h += `<div class="card"><h3>Nguyên tắc của Coach</h3><p class="small mt8"><b>RPE</b> = mức gắng sức 1–10. RPE 8 = còn khoảng 2 lần nữa mới kiệt.</p><p class="small mt8"><b>Tăng tiến kép:</b> hiệp cuối đạt số lần cao nhất → buổi sau tăng ~4–5% (tạ đơn nhẹ +1 kg, tạ đòn +2,5 kg). Hụt nhiều lần → giảm 10%. App tự nhắc dựa trên số bạn ghi.</p>${dli ? `<p class="small mt8"><b>Giảm tải:</b> cứ ${dli.per} tuần có 1 tuần nhẹ để cơ thể hồi phục${dli.on ? " — tuần này" : ` — còn ${dli.next} tuần nữa`}.</p>` : ""}<p class="small mt8"><b>Pickleball:</b> khởi động 10' bắt buộc — chấn thương phổ biến nhất là gân Achilles, bắp chân, vai và khuỷu tay.</p><p class="small mt8"><b>Hít thở:</b> thở ra khi dùng lực, không nín thở${c.conds.some((x) => x.id === "hypertension") ? " (rất quan trọng với huyết áp cao)" : ""}.</p></div>`;
     h += `<button class="btn sec" data-act="wizard:3">Đổi số buổi / bộ môn / dụng cụ</button>`;
     return h;
   }
@@ -1665,10 +1720,13 @@
     let h = `<p class="sub mt0">${WD[d]} ${fmtDate(date)} · <span class="kind k-${s.kind}">${kindName(s.kind)}</span>${s.kind !== "rest" ? ` · ${kcalLabel(key, s)}` : ""}</p>`;
     h += `<div class="card"><h3>Ngày này bạn muốn</h3><p class="hint">Bận, mệt hay muốn tập thêm — đổi riêng ngày ${fmtDM(key)}, lịch các tuần khác giữ nguyên</p><div class="chips mt8">${KOPT.map((o) => `<button class="chip ${s.kind === o[0] ? "on" : ""}" data-act="setDay:${d}:${o[0]}">${o[1]}</button>`).join("")}</div>${s.changed ? `<button class="btn sec small mt8" data-act="clearOv:${d}">Về lịch gốc (${kindName(s.baseKind)})</button>` : ""}<button class="btn sec small mt8" data-act="fixDay:${d}:${s.kind}">Giữ “${kindName(s.kind)}” cho mọi ${WD[d]}</button></div>`;
     if (s.kind === "strength") {
+      if (s.deload) h += `<div class="warn g">${ICON.info}<div><b>Tuần giảm tải.</b> Bớt 1 hiệp mỗi bài, tạ nhẹ hơn ~10–15%. Không phải lười — cơ, gân và khớp hồi phục tuần này thì tuần sau mới tăng tạ tiếp được.</div></div>`;
+      if (s.prePb) h += `<div class="warn y">${ICON.info}<div><b>Mai đánh Pickleball:</b> bài chân giữ RPE ≤ 7, đã bỏ nhón gót lệch tâm để bắp chân, gân Achilles không mỏi khi vào sân.</div></div>`;
+      if (s.cut) h += `<p class="hint">Đã rút gọn ${s.cut} bài phụ cho vừa ${S.train.minutes} phút. Muốn đủ bài thì chọn buổi dài hơn ở “Đổi số buổi / bộ môn”.</p>`;
       h += `<div class="sect mt0">Khởi động 8–10'</div><div class="list"><div class="ex">${warmup().map((w) => `<p class="rx">• ${esc(w)}</p>`).join("")}</div></div><div class="sect">Bài chính</div><div class="list">`;
       s.items.forEach((it, i) => {
         const lg = L.sets[it.name] || {};
-        const sg = suggestion(it, key);
+        const sg = s.deload ? (() => { const L0 = lastLog(it.name, key); return L0 && +L0.kg ? `Tuần giảm tải: dùng ~<b>${Math.round(+L0.kg * 0.875 * 2) / 2} kg</b> (lần trước ${L0.kg} kg), dừng khi còn 3–4 lần — tuần sau quay lại mức cũ và tăng tiếp` : ""; })() : suggestion(it, key);
         h += `<div class="ex">${window.PD_TECH ? PD_TECH.thumb(it.name) : ""}<h4>${esc(it.name)}</h4><p class="rx">${it.sets} hiệp × ${it.reps[0]}–${it.reps[1]}${it.unit ? " " + it.unit : " lần"}${it.per ? " " + it.per : ""} · ${it.note} · nghỉ ${it.rest}</p><p class="cue">${esc(it.cue)}</p>${window.PD_TECH && PD_TECH.has(it.name) ? `<button class="btn sec small mt8 techbtn" data-act="tech:${d}:${i}">▶ Cách tập đúng</button>` : ""}${sg ? `<p class="sugg">${sg}</p>` : ""}
           <div class="logrow"><input inputmode="decimal" placeholder="kg" aria-label="Mức tạ" value="${esc(lg.kg || "")}" data-log="${esc(key)}|${esc(it.name)}|kg"><span class="muted">×</span><input inputmode="numeric" placeholder="lần" aria-label="Số lần hiệp cuối" value="${esc(lg.reps || "")}" data-log="${esc(key)}|${esc(it.name)}|reps"><span class="small muted">hiệp cuối</span></div></div>`;
       });
@@ -2175,7 +2233,7 @@
       sheetClose: () => Sheet.close(),
       wizNext: () => {
         const err = wizValidate(); if (err) { toast(err); return; }
-        if (wizStep === 0 && num(S.profile.weight)) logWeight(num(S.profile.weight), true);
+        if (wizStep === 0 && num(S.profile.weight)) logWeight(num(S.profile.weight), true); if (wizStep === 0 && num(S.profile.waist) && !(S.waists || []).length) { S.waists = [{ d: dk(), cm: num(S.profile.waist) }]; save(); }
         if (wizStep === 2 && !S.goal.startDate) { S.goal.startDate = dk(); S.goal.startW = S.profile.weight; save(); }
         if (wizStep < WIZ.length - 1) { wizStep++; Sheet.el.querySelector("h2").textContent = WIZ[wizStep]; Sheet.body().innerHTML = wizHTML(); Sheet.body().scrollTop = 0; }
         else { if (!S.goal.startDate) { S.goal.startDate = dk(); S.goal.startW = S.profile.weight; } save(); Sheet.close(); toast("Đã lập kế hoạch cho bạn"); }
@@ -2217,7 +2275,7 @@
       delWatch: () => { if (S.log[a1]) delete S.log[a1].watch; save(); render(); sessionSheet(+a2); toast("Đã xoá số đồng hồ"); },
       doneSession: () => { const L = (S.log[a1] ||= { sets: {} }); L.done = !L.done; if (!L.done) L.undone = true; save(); Sheet.close(); render(); toast(L.done ? "Tuyệt vời! Đã ghi buổi tập" : "Đã bỏ đánh dấu"); },
       weigh: () => weighSheet(),
-      saveWeight: () => { const v = num($("#wIn").value); const wa = num($("#waIn").value); if (!v || v < 30 || v > 250) { toast("Cân nặng không hợp lệ"); return; } logWeight(v); if (wa) { S.profile.waist = wa; save(); } Sheet.close(); render(); toast("Đã ghi " + n1(v) + " kg"); },
+      saveWeight: () => { const v = num($("#wIn").value); const wa = num($("#waIn").value); if (!v || v < 30 || v > 250) { toast("Cân nặng không hợp lệ"); return; } logWeight(v); if (wa) { if (wa < 40 || wa > 200) { toast("Vòng eo không hợp lệ"); return; } S.waists = (S.waists || []).filter((x) => x.d !== dk()); S.waists.push({ d: dk(), cm: wa }); S.waists.sort((a, b) => a.d.localeCompare(b.d)); S.profile.waist = String(wa); save(); } Sheet.close(); render(); toast("Đã ghi " + n1(v) + " kg"); },
       water: () => { const k = foodDay === dk() || tab === "today" ? dk() : foodDay; S.water[k] = Math.max(0, (S.water[k] || 0) + +a1); save(); render(); if (+a1 > 0) toast("+" + a1 + " ml nước"); },
       adj: () => { S.kcalAdj = (S.kcalAdj || 0) + +a1; S.seen.adj = dk(); S.adjLog.push({ d: dk(), v: +a1 }); save(); render(); toast("Đã chỉnh " + (+a1 > 0 ? "+" : "") + a1 + " kcal/ngày"); },
       scanFood: () => { Sheet.el && Sheet.close(); const f = $("#fileFood"); f.value = ""; f.click(); },

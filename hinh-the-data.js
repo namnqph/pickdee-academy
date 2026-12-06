@@ -39,7 +39,7 @@
     { id: "kidney", group: "Tim mạch – chuyển hoá", name: "Bệnh thận mạn", redFlag: true, proteinCap: 0.8,
       food: "KHÔNG ăn đạm cao: app giới hạn đạm 0,8 g/kg. Phải theo phác đồ bác sĩ thận." },
     { id: "lowback", group: "Cơ – xương – khớp", name: "Đau lưng dưới / thoát vị đĩa đệm",
-      avoid: ["gap_cot_song", "hinge_nang"],
+      avoid: ["gap_cot_song", "hinge_nang", "xoay_manh"],
       train: "Không gập bụng (crunch/sit-up), không deadlift nặng giai đoạn đầu. Ưu tiên McGill Big 3: curl-up McGill, bird-dog, side plank. Giữ lưng trung tính." },
     { id: "knee", group: "Cơ – xương – khớp", name: "Đau gối / thoái hoá khớp gối",
       avoid: ["nhay", "squat_sau"],
@@ -56,14 +56,14 @@
       avoid: ["nhay"],
       train: "Bắt buộc khởi động bắp chân. Nhón gót lệch tâm 3×12, đứng 1 chân 3×30s. Pickleball: giày đế bằng có đỡ cổ chân." },
     { id: "osteoporosis", group: "Cơ – xương – khớp", name: "Loãng xương",
-      avoid: ["gap_cot_song", "nhay"],
+      avoid: ["gap_cot_song", "nhay", "xoay_manh"],
       train: "Tập kháng lực RẤT có lợi nhưng tránh gập/xoắn cột sống có tạ. Không bật nhảy mạnh." },
     { id: "asthma", group: "Khác", name: "Hen suyễn",
       train: "Khởi động ≥ 15'. Mang thuốc xịt theo. Dừng ngay khi khò khè." },
     { id: "reflux", group: "Khác", name: "Trào ngược dạ dày",
       food: "Không tập trong 2 giờ sau bữa chính. Chia 5–6 bữa nhỏ, bớt cà phê, đồ chua cay, đồ chiên." },
     { id: "pregnant", group: "Khác", name: "Đang mang thai / sau sinh < 6 tháng", redFlag: true,
-      avoid: ["nin_tho", "max", "hiit", "nhay"], rpeCap: 6, noDeficit: true,
+      avoid: ["nin_tho", "max", "hiit", "nhay", "xoay_manh"], rpeCap: 6, noDeficit: true,
       train: "Cần bác sĩ sản cho phép. Không nằm ngửa lâu sau 3 tháng đầu, không nín thở.",
       food: "KHÔNG ăn thâm hụt calo. App giữ mức duy trì." },
     { id: "eating", group: "Khác", name: "Từng rối loạn ăn uống", redFlag: true, noDeficit: true,
@@ -127,6 +127,16 @@
     cuff: [
       { n: "Xoay ngoài vai với dây (External Rotation)", place: "both", lvl: 0, tags: [], cue: "Khuỷu kẹp sát người, xoay cẳng tay ra ngoài chậm." },
       { n: "Face Pull", place: "both", lvl: 0, tags: [], cue: "Kéo dây về ngang mắt, tách hai tay — chỉnh vai tròn." }
+    ],
+    // Pickleball: di chuyển ngang + hãm đà + xoay hông (sân Pickleball 80% là bước ngang, dừng gấp, xoay thân)
+    pbx: [
+      { n: "Bước ngang với dây kháng lực (Band Lateral Walk)", place: "both", lvl: 0, tags: [], cue: "Dây quanh gối/cổ chân, gối hơi chùng, bước ngang không kéo lê chân — giữ gối thẳng hướng mũi chân." },
+      { n: "Lunge ngang (Lateral Lunge)", place: "both", lvl: 1, tags: ["squat_sau"], cue: "Bước ngang rộng, đẩy hông ra sau, gối thẳng hướng mũi chân, đạp mạnh về giữa — tập đúng động tác chạy ngang đỡ bóng." },
+      { n: "Ném bóng tạ xoay hông (Med-ball Rotational Throw)", place: "both", lvl: 1, tags: ["xoay_manh"], cue: "Đứng nghiêng vào tường, xoay từ HÔNG rồi mới tới vai, ném mạnh dứt khoát — đúng chuỗi lực cú forehand/drive. Bóng 2–4 kg." }
+    ],
+    // cẳng tay: phòng đau khuỷu (pickleball elbow) — lệch tâm duỗi cổ tay
+    forearm: [
+      { n: "Duỗi cổ tay lệch tâm (Eccentric Wrist Extension)", place: "both", lvl: 0, tags: [], cue: "Cẳng tay tì đùi, tay kia giúp nâng tạ 1–3 kg lên, rồi tự hạ CHẬM 3–4 giây. Hơi mỏi được, đau nhói thì dừng." }
     ]
   };
 
