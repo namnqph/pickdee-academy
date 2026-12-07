@@ -525,7 +525,9 @@
   // Mặc định bật cho máy đã cài bản cũ "PickDee Sync" (anh Nam — Phím tắt mới tự đồng bộ iCloud sang iPhone); người khác bật trong Đồng hồ.
   const SC_FAST = "PickDee Cap nhat";
   const scFastOn = () => S.sync.device === "garmin" && (S.sync.cn ?? scName() === "PickDee Sync");
-  const scUpd = () => (scFastOn() ? `shortcuts://run-shortcut?name=${encodeURIComponent(SC_FAST)}&input=text&text=${syncToken()}` : scRun());
+  // 07/12 22h anh chốt: chạy Phím tắt bằng nút/link thì iPhone LUÔN hiện thanh "đang chạy" sát camera, không tắt được
+  // → nút ↻ chỉ MỞ Garmin Connect (gcm-ciq://); tự động hoá "Khi Connect bị đóng" chạy PickDee Sync NGẦM gửi số.
+  const scUpd = () => (scFastOn() ? "gcm-ciq://" : scRun());
   // chọn bài tập đồng hồ khớp buổi theo lịch: cùng môn trước; không có thì mọi bài ≥20 phút (đã tập môn khác vẫn tính là có tập)
   const WK_NAME = { pb: "Pickleball", strength: "Tập sức mạnh", cardio: "Cardio", mobility: "Giãn cơ", other: "Bài tập" };
   function pickWorkouts(xs, kind) {
@@ -1100,7 +1102,7 @@
     const tg = stampTarget(c); const left = tg - tt.kcal;
     h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, tg, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
       <div><span>Mục tiêu</span><b>${n0(tg)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
-      <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""}${S.dev[today].x ? `<br>🏅 ${wkLine(S.dev[today].x)}` : ""} <span class="muted">(${devAtLine(today)})</span> <a href="${scUpd()}" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">↻ Cập nhật</a></p>${devStale(today) ? `<p class="hint mt8" style="color:var(--accent)">⚠️ Đồng hồ chưa có số mới từ ${hm(S.sync.at[today])} — ${scFastOn() ? "bấm <b>↻ Cập nhật</b> — iPhone tự mở Garmin Connect, chờ ~25 giây rồi gửi số, xong vuốt về PickDee." : `mở ${S.sync.device === "garmin" ? "<b>Garmin Connect</b>" : "app của đồng hồ"} chờ đồng bộ xong, rồi bấm <b>Cập nhật</b>.`}</p>` : ""}` : ""}</div>`;
+      <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""}${S.dev[today].x ? `<br>🏅 ${wkLine(S.dev[today].x)}` : ""} <span class="muted">(${devAtLine(today)})</span> <a href="${scUpd()}" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">↻ Cập nhật</a></p>${devStale(today) ? `<p class="hint mt8" style="color:var(--accent)">⚠️ Đồng hồ chưa có số mới từ ${hm(S.sync.at[today])} — ${scFastOn() ? "bấm <b>↻ Cập nhật</b> để mở Garmin Connect, chờ ~25 giây cho đồng hồ đẩy số, rồi thoát Connect — số tự gửi về PickDee." : `mở ${S.sync.device === "garmin" ? "<b>Garmin Connect</b>" : "app của đồng hồ"} chờ đồng bộ xong, rồi bấm <b>Cập nhật</b>.`}</p>` : ""}` : ""}</div>`;
     h += remindCard(c);
     h += backupNag();
     h += mealPlanCard(c);
@@ -2306,7 +2308,7 @@
       const days = Object.keys(S.dev).sort().reverse().slice(0, 7);
       h += `<div class="card"><h3>Dữ liệu đã nhận</h3><p class="hint">${sy.last ? "Lần cuối: " + new Date(sy.last).toLocaleString("vi-VN") : "Chưa nhận lần nào"}</p>${days.length ? `<table class="tbl mt8"><tr><th>Ngày</th><th>Vận động</th><th>Bước</th><th>Cân</th></tr>${days.map((d) => { const v = S.dev[d]; return `<tr><td>${fmtDM(d)}</td><td>${v.a != null ? n0(v.a) : "–"}</td><td>${v.s != null ? n0(v.s) : "–"}</td><td>${v.w != null ? n1(v.w) : "–"}</td></tr>`; }).join("")}</table>` : ""}
         <div class="btns mt12"><a class="btn sec" style="text-decoration:none" href="${scUpd()}">Đồng bộ ngay</a><button class="btn sec" data-act="syncPull">Tải lại số</button></div>
-        ${sy.device === "garmin" ? `<label class="mt12" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-scfast="1" ${scFastOn() ? "checked" : ""} style="margin-top:3px"><span class="small"><b>Nút Cập nhật tự mở Garmin Connect</b><br><span class="hint">Cần Phím tắt <b>${SC_FAST}</b> trong app Phím tắt. Bấm Cập nhật → iPhone mở Connect, chờ ~25 giây cho đồng hồ đẩy số, gửi về PickDee.</span></span></label>` : ""}
+        ${sy.device === "garmin" ? `<label class="mt12" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-scfast="1" ${scFastOn() ? "checked" : ""} style="margin-top:3px"><span class="small"><b>Nút Cập nhật mở Garmin Connect</b><br><span class="hint">Bấm Cập nhật → mở Connect, chờ ~25 giây cho đồng hồ đẩy số rồi thoát Connect. Cần tự động hoá iPhone: <b>Khi Garmin Connect bị đóng</b> → chạy Phím tắt ${esc(scName())} (tắt "Thông báo khi chạy").</span></span></label>` : ""}
         <p class="hint mt8">Chỉ gửi vài con số mỗi ngày (calo, bước, cân, phút tập) kèm mã ngẫu nhiên — không tên, không số điện thoại. Tự xoá sau 120 ngày.</p></div>`;
     }
     Sheet.open("Đồng hồ thông minh", h);
