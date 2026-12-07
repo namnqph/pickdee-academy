@@ -2637,8 +2637,15 @@
     x.name = v; x.edited = true; x.cook = m[2].toLowerCase();
     pf.d.items[i] = x;
     // luộc/hấp: dòng "Dầu mỡ…" chỉ dành cho món này thì bỏ luôn
-    if (/luộc|hấp/i.test(m[2])) pf.d.items.forEach((y, j) => { if (j !== i && isOilItem(y) && new RegExp(base, "i").test(y.name + " " + (y.basis || ""))) pf.keep[j] = false; });
+    if (/luộc|hấp/i.test(m[2])) dropOilFor(i, base);
     return true;
+  }
+  // món đổi sang luộc/hấp → bỏ dòng "Dầu mỡ…" riêng của món đó (tránh tính dầu 2 lần)
+  function dropOilFor(i, base) {
+    const pf = pendingFood, w = String(base || "").toLowerCase().replace(COOK_RE, "").trim().split(/\s+/).slice(0, 2).join(" ");
+    if (!w) return 0; const re = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); let n = 0;
+    pf.d.items.forEach((y, j) => { if (j !== i && pf.keep[j] && isOilItem(y) && re.test(y.name + " " + (y.basis || ""))) { pf.keep[j] = false; n++; } });
+    return n;
   }
   // câu "Bạn ăn mấy bát cơm?" → đặt cơm đúng N bát (150 g/bát, 195 kcal) tại máy — AI tự đoán cơm lúc 0 lúc 2 bát
   function foodRiceLocal(v) {
@@ -2669,7 +2676,8 @@
     if (!(kk > 0)) x.kcal = Math.round(x.protein * 4 + x.carbs * 4 + x.fat * 9) || x.kcal;
     x.name = name; x.edited = true; x.basis = ""; x.ref = false; x.confidence = Math.max(x.confidence || 0, 0.7);
     pf.d.items[i] = x; pf.edit = -1;
-    renderFoodResult(); toast("Đã sửa " + name);
+    const to = cookOf(name), dropped = (to === "luộc" || to === "hấp") && cookOf(it.name) !== to ? dropOilFor(i, name) : 0;
+    renderFoodResult(); toast("Đã sửa " + name + (dropped ? " · đã bỏ dòng dầu mỡ của món này" : ""));
   }
   // câu hỏi "mâm mấy người" → chia lại tại máy (không cần AI, không bị "AI đang bận")
   function foodPeopleLocal(v) {
