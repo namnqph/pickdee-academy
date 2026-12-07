@@ -1018,7 +1018,7 @@
     safe(() => (c.flags || []).forEach((f) => out.push({ k: "fl:" + plainTxt(f.t).slice(0, 60), av: f.lv === "r" ? "⛔" : "⚠️", t: f.t, red: f.lv === "r" })));
     return out;
   }
-  const bellSeen = () => (S.seen.bell ||= []);
+  const bellSeen = () => (S.seen.bell2 ||= []);
   function updateBell() {
     const box = $("#navAct"); if (!box) return;
     let n = 0; try { const seen = new Set(bellSeen()); n = bellItems().filter((x) => !seen.has(x.k)).length; } catch (e) { console.warn("bell", e); }
@@ -1027,15 +1027,20 @@
   function bellSheet() {
     const items = bellItems(), seen = new Set(bellSeen()), r = rmd();
     const list = items.length
-      ? `<div class="list">${items.map((m) => `<div class="coach"><span class="av" style="background:${m.red ? "rgba(255,59,48,.16)" : "var(--fill)"}">${m.av}</span><div style="flex:1"><p>${seen.has(m.k) ? "" : '<span class="bdot"></span>'}${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.red ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`
+      ? `<div class="list">${items.map((m) => `<div class="coach press" data-bk="${esc(m.k)}"><span class="av" style="background:${m.red ? "rgba(255,59,48,.16)" : "var(--fill)"}">${m.av}</span><div style="flex:1"><p>${seen.has(m.k) ? "" : '<span class="bdot"></span>'}${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.red ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`
       : `<div class="card" style="text-align:center"><p style="font-size:2rem;margin:4px 0">🔔</p><p class="small">Không có thông báo nào — bạn đang làm tốt!</p></div>`;
     const push = !pushOK() ? "" : r.push
       ? `<div class="card"><p class="small">🔔 Thông báo điện thoại <b style="color:var(--green)">đang bật</b> — quá giờ ăn mà chưa ghi, app gửi nhắc cả khi đã đóng app.</p><div class="btns mt8"><button class="btn small sec" data-act="pushOff">Tắt thông báo điện thoại</button></div></div>`
       : `<div class="card"><p class="small">Bật thông báo để được nhắc ghi bữa cả khi đã đóng app.</p>${isIPhone() && !isStandalone() ? `<p class="hint mt8">iPhone chỉ nhận thông báo khi mở app từ biểu tượng ngoài Màn hình chính.</p>` : ""}<div class="btns mt8"><button class="btn small" data-act="pushOn">🔔 Bật thông báo điện thoại</button></div></div>`;
     const body = Sheet.open("Thông báo", list + push, { onClose: () => updateBell() });
     body.closest(".sheet").dataset.bell = "1";
-    S.seen.bell = [...new Set([...bellSeen(), ...items.map((x) => x.k)])].slice(-300); save();
-    updateBell();
+    // chỉ thông báo anh BẤM vào mới thành "đã xem" (mất chấm đỏ + bớt số trên chuông)
+    body.addEventListener("click", (e) => {
+      const row = e.target.closest("[data-bk]"); if (!row) return;
+      const k = row.dataset.bk; if (!bellSeen().includes(k)) { S.seen.bell2 = [...bellSeen(), k].slice(-300); save(); }
+      const dot = row.querySelector(".bdot"); if (dot) dot.remove();
+      updateBell();
+    });
   }
   setInterval(() => { if (!document.hidden) updateBell(); }, 60e3);
 
