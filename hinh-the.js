@@ -1014,9 +1014,17 @@
     const safe = (f) => { try { f(); } catch (e) { console.warn("bell", e); } };
     safe(() => missedSlots(d).forEach((s) => out.push({ k: "meal:" + d + ":" + s.id, av: "⏰", t: `<b>Chưa ghi ${s.lbl}</b> — đã quá giờ (${s.win}).`, act: ["Chụp " + s.lbl, "mealSnap:" + s.id], red: 1 })));
     safe(() => { const why = needBackup(); if (why) out.push({ k: "bk:" + d, av: "💾", t: `<b>Sao lưu dữ liệu</b> — ${why}`, act: ["Sao lưu", "backup"], red: 1 }); });
-    safe(() => coachMessages().forEach((m) => { if (m.av === "💡" || m.av === "✅" || m.av === "👋") return; out.push({ k: "co:" + d + ":" + plainTxt(m.t).slice(0, 60), av: m.av, t: m.t, act: m.act }); }));
-    safe(() => (c.flags || []).forEach((f) => out.push({ k: "fl:" + plainTxt(f.t).slice(0, 60), av: f.lv === "r" ? "⛔" : "⚠️", t: f.t, red: f.lv === "r" })));
+    safe(() => coachMessages().forEach((m) => { if (m.av === "💡" || m.av === "✅" || m.av === "👋") return; out.push({ k: "co:" + d + ":" + m.av, av: m.av, t: m.t, act: m.act }); }));
+    safe(() => (c.flags || []).forEach((f) => out.push({ k: "fl:" + plainTxt(f.t).slice(0, 60), av: f.lv === "r" ? "⛔" : "⚠️", t: f.t, red: f.lv === "r", act: flagAct(f.t) })));
     return out;
+  }
+  // nút cho từng cảnh báo — bấm là tới đúng chỗ sửa
+  function flagAct(t) {
+    const x = plainTxt(t);
+    if (/^Ngủ /.test(x)) return ["Sửa giờ ngủ", "wizField:0:profile.sleep"];
+    if (/Hạn |Cân mục tiêu|BMI|Dưới 18 tuổi|Calo đã chạm sàn/.test(x)) return ["Xem mục tiêu", "wizard:2"];
+    if (/Thuốc|thận|Mang thai/.test(x)) return ["Xem sức khoẻ", "wizard:1"];
+    return ["Xem chi tiết", "tab:body"];
   }
   const bellSeen = () => (S.seen.bell2 ||= []);
   function updateBell() {
@@ -2897,6 +2905,7 @@
       xferPaste: () => xferPaste(),
       sheetClose: () => Sheet.close(),
       bell: () => bellSheet(),
+      wizField: () => { wizard(+a1); setTimeout(() => { const f = document.getElementById("f-" + a2); if (f) { f.scrollIntoView({ block: "center", behavior: RM ? "auto" : "smooth" }); f.focus({ preventScroll: true }); f.closest(".field")?.animate([{ background: "rgba(255,201,52,.35)" }, { background: "transparent" }], { duration: 1600 }); } }, 450); },
       wizNext: () => {
         const err = wizValidate(); if (err) { toast(err); return; }
         if (wizStep === 0) { S.profile.phone = validPhone(S.profile.phone); save(); cloudAuto(); }
