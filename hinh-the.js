@@ -513,6 +513,16 @@
   }
   // nút "Cập nhật từ đồng hồ": chạy Phím tắt, mã đồng bộ truyền thẳng vào Phím tắt → người dùng không phải chép/dán mã
   const scRun = () => `shortcuts://run-shortcut?name=${encodeURIComponent(scName())}&input=text&text=${syncToken()}`;
+  // chọn bài tập đồng hồ khớp buổi theo lịch: cùng môn trước; không có thì mọi bài ≥20 phút (đã tập môn khác vẫn tính là có tập)
+  const WK_NAME = { pb: "Pickleball", strength: "Tập sức mạnh", cardio: "Cardio", mobility: "Giãn cơ", other: "Bài tập" };
+  function pickWorkouts(xs, kind) {
+    let m = xs.filter((w) => w.k === kind);
+    if (!m.length) m = xs.filter((w) => w.k !== "mobility" && (w.m || 0) >= 20);
+    if (!m.length) return null;
+    const kc = m.reduce((z, w) => z + (w.kc || 0), 0), mi = m.reduce((z, w) => z + (w.m || 0), 0);
+    return { kc: kc || null, m: mi || null, n: m.map((w) => WK_NAME[w.k] || w.n).join(" + ") };
+  }
+  const wkLine = (xs) => (xs || []).map((w) => `${WK_NAME[w.k] || w.n}${w.m ? " " + w.m + " phút" : ""}${w.kc ? " · " + n0(w.kc) + " kcal" : ""}`).join(", ");
   async function pullSync(force) {
     if (!syncOn() || !S.sync.token) return false;
     if (!force && Date.now() - (S.sync.pulled || 0) < 10 * 60e3) return false;
@@ -522,7 +532,7 @@
       if (!j.ok) return false;
       let changed = false, newest = 0;
       (j.days || []).forEach((x) => {
-        const v = { a: x.active_kcal, r: x.resting_kcal, s: x.steps, w: x.weight_kg != null ? +x.weight_kg : null, e: x.exercise_min };
+        const v = { a: x.active_kcal, r: x.resting_kcal, s: x.steps, w: x.weight_kg != null ? +x.weight_kg : null, e: x.exercise_min, x: Array.isArray(x.workouts) && x.workouts.length ? x.workouts : null };
         if (JSON.stringify(S.dev[x.day]) !== JSON.stringify(v)) { S.dev[x.day] = v; changed = true; }
         newest = Math.max(newest, Date.parse(x.updated_at) || 0);
         // cân từ cân thông minh/Sức khoẻ: chỉ thêm ngày chưa tự ghi tay
@@ -531,7 +541,14 @@
         try {
           const sd = buildPlan().sess[new Date(x.day + "T12:00:00").getDay()];
           const L = S.log[x.day];
-          if (sd && sd.kind !== "rest" && !(L && (L.done || L.undone)) && ((v.e || 0) >= 20 || (v.a || 0) >= 350)) { const N = (S.log[x.day] ||= { sets: {} }); N.done = true; N.auto = true; changed = true; }
+          // bài tập bấm trên đồng hồ (Pickleball / sức mạnh / cardio) → đánh dấu đúng buổi + dùng calo THẬT của buổi
+          const wm = sd && sd.kind !== "rest" && v.x ? pickWorkouts(v.x, sd.kind) : null;
+          if (wm && !(L && L.undone)) {
+            const N = (S.log[x.day] ||= { sets: {} });
+            const W = { kcal: wm.kc, min: wm.m || sd.min || 60, hr: null, type: "active", src: "dev", n: wm.n };
+            if (!N.done) { N.done = true; N.auto = true; changed = true; }
+            if (wm.kc && (!N.watch || N.watch.src === "dev") && JSON.stringify(N.watch) !== JSON.stringify(W)) { N.watch = W; N.est = sessionKcal(sd); changed = true; }
+          } else if (sd && sd.kind !== "rest" && !(L && (L.done || L.undone)) && ((v.e || 0) >= 20 || (v.a || 0) >= 350)) { const N = (S.log[x.day] ||= { sets: {} }); N.done = true; N.auto = true; changed = true; }
         } catch (_) {}
       });
       if (changed) { S.weights.sort((a, b) => a.d.localeCompare(b.d)); const lw = S.weights.at(-1); if (lw && lw.src === "dev") S.profile.weight = String(lw.kg); }
@@ -1014,7 +1031,7 @@
     const tg = stampTarget(c); const left = tg - tt.kcal;
     h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, tg, "var(--accent)", n0(Math.abs(left)), left >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend">
       <div><span>Mục tiêu</span><b>${n0(tg)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
-      <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span> <a href="${scRun()}" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">↻ Cập nhật</a></p>` : ""}</div>`;
+      <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""}${S.dev[today].x ? `<br>🏅 ${wkLine(S.dev[today].x)}` : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span> <a href="${scRun()}" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">↻ Cập nhật</a></p>` : ""}</div>`;
     h += remindCard(c);
     h += mealPlanCard(c);
     h += energyCards(c);
@@ -1740,7 +1757,7 @@
     const cn = condObjs().filter((x) => x.train);
     if (cn.length && s.kind !== "rest") h += `<div class="warn y mt12">${ICON.info}<div>${cn.map((x) => `<b>${x.name}:</b> ${x.train}`).join("<br>")}</div></div>`;
     if (s.kind !== "rest" && !hasWatch()) h += `<p class="hint mt12">Có đồng hồ Apple Watch / Garmin? <a href="#" data-act="syncOpen">Bật đồng bộ</a> để app dùng số đo thật.</p>`;
-    if (s.kind !== "rest" && syncOn() && S.dev[key]) h += `<div class="warn g mt12">${ICON.ok}<div>Đồng hồ ghi cả ngày ${fmtDM(key)}: <b>${n0(S.dev[key].a || 0)} kcal vận động</b>${S.dev[key].e ? `, ${S.dev[key].e} phút tập` : ""}${S.dev[key].s ? `, ${n0(S.dev[key].s)} bước` : ""}. Đã dùng để tính calo của bạn.</div></div>`;
+    if (s.kind !== "rest" && syncOn() && S.dev[key]) h += `<div class="warn g mt12">${ICON.ok}<div>Đồng hồ ghi cả ngày ${fmtDM(key)}: <b>${n0(S.dev[key].a || 0)} kcal vận động</b>${S.dev[key].e ? `, ${S.dev[key].e} phút tập` : ""}${S.dev[key].s ? `, ${n0(S.dev[key].s)} bước` : ""}.${S.dev[key].x ? ` Bài tập: <b>${wkLine(S.dev[key].x)}</b>.` : ""} Đã dùng để tính calo của bạn.</div></div>`;
     if (s.kind !== "rest" && hasWatch()) {
       const W = L.watch || {}; const c = calc();
       h += `<div class="card mt12"><h3>⌚ Số đo từ đồng hồ</h3><p class="hint">Apple Watch, Garmin, Huawei, Xiaomi… — nhập sau buổi tập để app dùng số thật thay cho ước tính (~${n0(sessionKcal(s))} kcal). Nhập xong là app <b>tự lưu</b>.</p>
