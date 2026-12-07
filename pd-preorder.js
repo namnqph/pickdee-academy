@@ -133,12 +133,14 @@
       ".pd-cd-n{font-size:22px;font-weight:900;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#fff}" +
       ".pd-cd-t{font-size:8px;font-weight:700;letter-spacing:.06em;color:rgba(255,255,255,.7);margin-top:2px;text-transform:uppercase}" +
       ".pd-cd-s{font-size:18px;font-weight:900;line-height:1.05;color:#ffc934}" +
-      ".pd-cd--lg{padding:40px 10px 14px}" +
-      ".pd-cd--lg .pd-cd-lb{font-size:13px;margin-bottom:6px}" +
-      ".pd-cd--lg .pd-cd-row{gap:8px}" +
-      ".pd-cd--lg .pd-cd-n{font-size:clamp(38px,11vw,56px)}" +
-      ".pd-cd--lg .pd-cd-t{font-size:11px;margin-top:4px}" +
-      ".pd-cd--lg .pd-cd-s{font-size:clamp(30px,8vw,44px)}" +
+      /* Trang SP: viên nhỏ ở góc trên phải ảnh (anh Nam 07/12: đồng hồ to giữa ảnh thô) */
+      ".pd-cd--lg{left:auto;bottom:auto;top:12px;right:12px;padding:6px 11px 6px 9px;border-radius:999px;background:rgba(10,10,10,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,201,52,.35);display:flex;align-items:center;gap:7px;text-align:left;box-shadow:0 4px 14px rgba(0,0,0,.35)}" +
+      ".pd-cd--lg .pd-cd-dot{width:6px;height:6px;border-radius:50%;background:#ffc934;flex:none;animation:pdCdDot 1.6s ease-in-out infinite}" +
+      "@keyframes pdCdDot{0%,100%{opacity:1}50%{opacity:.35}}" +
+      ".pd-cd--lg .pd-cd-lb{margin:0;font-size:9.5px;letter-spacing:.08em;color:rgba(255,201,52,.95)}" +
+      ".pd-cd--lg .pd-cd-time{font-size:13px;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums;color:#fff;white-space:nowrap}" +
+      ".pd-cd--lg .pd-cd-time i{font-style:normal;font-weight:600;font-size:11px;color:rgba(255,255,255,.7);margin:0 4px 0 2px}" +
+      "@media (prefers-reduced-motion:reduce){.pd-cd--lg .pd-cd-dot{animation:none}}" +
       "@media (min-width:701px){.pd-promo .pd-cd-n{font-size:28px}.pd-promo .pd-cd-s{font-size:22px}.pd-promo .pd-cd-lb{font-size:10.5px}}" +
       ".pd-pre-deposit-note{margin-top:9px;font-size:12px;font-weight:600;color:rgba(255,255,255,.72);line-height:1.55}";
 
@@ -231,16 +233,17 @@
     box.className = "pd-cd" + (size === "lg" ? " pd-cd--lg" : "");
     box.setAttribute("role", "timer");
     var units = [["d", "Ngày"], ["h", "Giờ"], ["m", "Phút"], ["s", "Giây"]];
-    box.innerHTML =
-      (size === "lg"
-        ? '<span class="pd-cd-lb">Hết giá đặt trước sau</span>'
-        : "") +
-      '<span class="pd-cd-row">' +
+    box.innerHTML = size === "lg"
+      ? '<span class="pd-cd-dot" aria-hidden="true"></span>' +
+        '<span class="pd-cd-lb">Giá đặt trước còn</span>' +
+        '<span class="pd-cd-time"><span data-u="d">00</span><i>ngày</i>' +
+        '<span data-u="h">00</span>:<span data-u="m">00</span>:<span data-u="s">00</span></span>'
+      : '<span class="pd-cd-row">' +
         units.map(function (u, i) {
           return (i ? '<span class="pd-cd-s" aria-hidden="true">:</span>' : "") +
             '<span class="pd-cd-u"><span class="pd-cd-n" data-u="' + u[0] + '">00</span><span class="pd-cd-t">' + u[1] + "</span></span>";
         }).join("") +
-      "</span>";
+        "</span>";
     host.appendChild(box);
     var els = {};
     units.forEach(function (u) { els[u[0]] = box.querySelector('[data-u="' + u[0] + '"]'); });
