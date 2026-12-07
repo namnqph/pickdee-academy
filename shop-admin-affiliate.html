@@ -47,6 +47,11 @@
     .stat b { display: block; font-size: 18px; font-weight: 950; color: #ffc934; line-height: 1.2; }
     .stat span { font-size: 10.5px; color: rgba(255,255,255,.55); font-weight: 700; }
     #msg { margin: 0 0 12px; font-weight: 800; color: #ffb3b3; }
+    .pord { margin-top: 10px; display: grid; gap: 8px; }
+    .po { padding: 12px; border-radius: 12px; background: #0f0f0f; border: 1px solid rgba(255,255,255,.06); line-height: 1.5; }
+    .po .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .po a { color: #ffc934; text-decoration: none; }
+    .po ul { margin: 6px 0; padding-left: 18px; }
   </style>
   <link rel="manifest" href="/shop-admin.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -176,8 +181,30 @@
           '<div class="stat"><b>' + Number(p.orders || 0) + '</b><span>đơn</span></div>' +
           '<div class="stat"><b>' + Number(p.paddles_done || 0) + '</b><span>vợt đã giao</span></div>' +
         "</div>" +
-        '<div class="muted" style="margin-top:4px">Hoa hồng đã chuyển: ' + money(p.paid_total) + " · không tính đơn huỷ</div></div>";
+        '<div class="muted" style="margin-top:4px">Hoa hồng đã chuyển: ' + money(p.paid_total) + " · không tính đơn huỷ</div>" +
+        (Number(p.orders || 0) > 0 ? '<button class="btn ghost" type="button" data-orders="' + p.id + '" style="margin-top:10px;width:100%">Xem khách đã mua (' + Number(p.orders) + ' đơn)</button><div class="pord hidden" id="pord' + p.id + '"></div>' : "") +
+        "</div>";
     }).join("") : '<div class="muted">Chưa có ai đăng ký.</div>';
+  }
+
+  const SHIP = { not_shipped: "chưa giao", shipping: "đang giao", shipped: "đang giao", delivered: "đã giao", returned: "hoàn hàng" };
+  function renderOrder(o) {
+    const st = o.order_status === "cancelled" ? "đã huỷ"
+      : o.payment_status !== "paid" ? PAY[o.payment_status] || o.payment_status
+      : o.order_status === "completed" ? "khách đã nhận"
+      : SHIP[o.shipping_status] || ORD[o.order_status] || o.order_status;
+    const items = (o.items || []).map(function (i) {
+      return "<li>" + esc(i.name) + (i.variant ? " · " + esc(i.variant) : "") + " × " + Number(i.qty) + "</li>";
+    }).join("");
+    return '<div class="po">' +
+      '<div class="top"><a href="/shop-admin-order?id=' + Number(o.id) + '"><b>' + esc(o.order_code) + "</b></a>" +
+      '<span class="tag' + (o.order_status === "cancelled" ? " bad" : "") + '">' + esc(st) + "</span></div>" +
+      '<div class="muted">' + new Date(o.created_at).toLocaleDateString("vi-VN") + "</div>" +
+      "<div><b>" + esc(o.customer_name) + '</b> · <a href="tel:' + esc(o.phone) + '">' + esc(o.phone) + "</a></div>" +
+      '<div class="muted">' + esc(o.address) + "</div>" +
+      "<ul>" + items + "</ul>" +
+      '<div class="muted">Tổng ' + money(o.total_amount) + (o.amount_received != null ? " · đã nhận " + money(o.amount_received) : "") + (o.tracking_code ? " · mã VĐ " + esc(o.tracking_code) : "") + "</div>" +
+      "</div>";
   }
 
   document.addEventListener("click", async function (e) {
@@ -187,6 +214,17 @@
       if (b.dataset.copy) {
         await navigator.clipboard.writeText(b.dataset.copy);
         b.textContent = "✓ Đã chép";
+        return;
+      }
+      if (b.dataset.orders) {
+        const box = $("pord" + b.dataset.orders);
+        if (!box.classList.contains("hidden")) { box.classList.add("hidden"); b.textContent = b.textContent.replace("Ẩn", "Xem"); return; }
+        b.disabled = true;
+        const list = await rpc("aff_admin_partner_orders", { p_partner_id: Number(b.dataset.orders) });
+        box.innerHTML = (list || []).map(renderOrder).join("") || '<div class="muted">Chưa có đơn.</div>';
+        box.classList.remove("hidden");
+        b.textContent = b.textContent.replace("Xem", "Ẩn");
+        b.disabled = false;
         return;
       }
       if (b.dataset.pay || b.dataset.unpay) {
