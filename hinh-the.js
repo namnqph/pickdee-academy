@@ -42,7 +42,7 @@
     train: { sports: ["strength", "cardio", "pickleball"], days: 4, minutes: 60, place: "gym", level: 0, pbLevel: 1, steps: "", week: null, cyc: 1 },
     dayOv: {},
     sync: { device: "", phone: "", token: "", last: 0, pulled: 0 }, dev: {},
-    posture: {}, food: {}, water: {}, weights: [], waists: [], photos: [], inbody: [], backup: {}, cloud: {}, log: {}, kcalAdj: 0, adjLog: [], seen: {}, labels: []
+    posture: {}, food: {}, water: {}, weights: [], waists: [], photos: [], inbody: [], backup: {}, cloud: {}, log: {}, kcalAdj: 0, adjLog: [], seen: {}, labels: [], sleep: {}
   };
   let S = load();
   function load() {
@@ -263,6 +263,17 @@
     return { obs: Math.round(obs), conf, slopeWeek: slope * 7, intake: Math.round(intake), days: days.length };
   }
 
+  /* ----- Giấc ngủ: tự nhập (giờ đi ngủ/thức dậy) hoặc Garmin qua Sức khoẻ. Khoá = ngày THỨC DẬY ----- */
+  const fmtH = (h) => { const m = Math.round(h * 60); return Math.floor(m / 60) + " giờ" + (m % 60 ? " " + (m % 60) + " phút" : ""); };
+  function sleepOf(d) {
+    const m = (S.sleep || {})[d]; if (m && m.h) return { h: m.h, src: "tay", bed: m.bed, wake: m.wake };
+    const v = (S.dev || {})[d]; if (v && v.sl) return { h: v.sl / 60, src: "garmin" };
+    return null;
+  }
+  function sleepWeek(end = dk()) {
+    const out = []; for (let i = 0; i < 7; i++) { const d = dk(addDays(new Date(end + "T12:00:00"), -i)); const x = sleepOf(d); if (x) out.push(x.h); }
+    return out.length ? { avg: out.reduce((a, b) => a + b, 0) / out.length, n: out.length } : null;
+  }
   function calc() {
     const p = S.profile, g = S.goal;
     const w = num(p.weight), h = num(p.height), a = num(p.age);
@@ -392,8 +403,11 @@
     if (type === "recomp") milestones.forEach((m) => { m.kg = w; if (fm0 != null) { m.bf = bf - m.wk * 0.12; } if (wa) m.waist = wa - m.wk * 0.18; });
 
     const steps = type === "muscle" ? 7000 : type === "maintain" ? 8000 : 9000;
-    const sleep = num(p.sleep) || 7;
-    if (sleep < 7) flags.push({ lv: "y", t: `Ngủ ${sleep} giờ là thiếu: ngủ < 7 giờ làm mất cơ nhiều hơn khi giảm cân và tăng thèm ăn. Mục tiêu 7–9 giờ.` });
+    // ưu tiên giấc ngủ THẬT (đêm qua → trung bình 7 đêm) — con số khai trong hồ sơ chỉ dùng khi chưa có dữ liệu
+    const sLast = sleepOf(dk()), sWk = sleepWeek();
+    const sleep = sLast ? sLast.h : sWk ? sWk.avg : num(p.sleep) || 7;
+    const sWhat = sLast ? "Đêm qua ngủ" : sWk ? `${sWk.n} đêm gần đây ngủ trung bình` : "Ngủ";
+    if (sleep < 7) flags.push({ lv: sleep < 5.5 ? "r" : "y", t: `${sWhat} ${fmtH(sleep)} là thiếu: ngủ < 7 giờ làm cơ phục hồi kém, mất cơ nhiều hơn khi giảm cân và tăng thèm ăn. Mục tiêu 7–9 giờ.` });
     if (bmi >= 23 && type === "muscle") flags.push({ lv: "y", t: `BMI ${n1(bmi)} (chuẩn châu Á ≥ 23 là thừa cân). Cân nhắc "Siết cơ" trước để giảm mỡ rồi mới tăng cơ.` });
     if (bmi < 18.5 && (type === "fat_loss" || type === "weight_loss")) flags.push({ lv: "r", t: `BMI ${n1(bmi)} đang thiếu cân — KHÔNG nên giảm cân. Đề xuất "Tăng cơ".` });
 
@@ -551,7 +565,7 @@
       if (!j.ok) return false;
       let changed = false, newest = 0;
       (j.days || []).forEach((x) => {
-        const v = { a: x.active_kcal, r: x.resting_kcal, s: x.steps, w: x.weight_kg != null ? +x.weight_kg : null, e: x.exercise_min, x: Array.isArray(x.workouts) && x.workouts.length ? x.workouts : null };
+        const v = { a: x.active_kcal, r: x.resting_kcal, s: x.steps, w: x.weight_kg != null ? +x.weight_kg : null, e: x.exercise_min, sl: x.sleep_min || null, x: Array.isArray(x.workouts) && x.workouts.length ? x.workouts : null };
         if (JSON.stringify(S.dev[x.day]) !== JSON.stringify(v)) { S.dev[x.day] = v; changed = true; }
         newest = Math.max(newest, Date.parse(x.updated_at) || 0);
         // data_at = lúc số đồng hồ thật sự tăng (khác giờ chạy Phím tắt) → biết Garmin Connect chưa đẩy số mới sang Sức khoẻ
@@ -1013,6 +1027,7 @@
     if (!c) return out;
     const safe = (f) => { try { f(); } catch (e) { console.warn("bell", e); } };
     safe(() => missedSlots(d).forEach((s) => out.push({ k: "meal:" + d + ":" + s.id, av: "⏰", t: `<b>Chưa ghi ${s.lbl}</b> — đã quá giờ (${s.win}).`, act: ["Chụp " + s.lbl, "mealSnap:" + s.id], red: 1 })));
+    safe(() => { if (new Date().getHours() >= 5 && !sleepOf(d)) out.push({ k: "sl:" + d, av: "😴", t: "<b>Đêm qua bạn ngủ mấy giờ?</b> Ghi giờ đi ngủ – thức dậy (hoặc đeo Garmin khi ngủ) — ngủ đủ là lúc cơ bắp phục hồi và phát triển.", act: ["Ghi giấc ngủ", "sleepLog"] }); });
     safe(() => { const why = needBackup(); if (why) out.push({ k: "bk:" + d, av: "💾", t: `<b>Sao lưu dữ liệu</b> — ${why}`, act: ["Sao lưu", "backup"], red: 1 }); });
     safe(() => coachMessages().forEach((m) => { if (m.av === "💡" || m.av === "✅" || m.av === "👋") return; out.push({ k: "co:" + d + ":" + m.av, av: m.av, t: m.t, act: m.act }); }));
     safe(() => (c.flags || []).forEach((f) => out.push({ k: "fl:" + plainTxt(f.t).slice(0, 60), av: f.lv === "r" ? "⛔" : "⚠️", t: f.t, red: f.lv === "r", act: flagAct(f.t) })));
@@ -1021,7 +1036,7 @@
   // nút cho từng cảnh báo — bấm là tới đúng chỗ sửa
   function flagAct(t) {
     const x = plainTxt(t);
-    if (/^Ngủ /.test(x)) return ["Sửa giờ ngủ", "wizField:0:profile.sleep"];
+    if (/^(Ngủ|Đêm qua ngủ|\d+ đêm gần đây)/.test(x)) return ["Ghi giấc ngủ", "sleepLog"];
     if (/Hạn |Cân mục tiêu|BMI|Dưới 18 tuổi|Calo đã chạm sàn/.test(x)) return ["Xem mục tiêu", "wizard:2"];
     if (/Thuốc|thận|Mang thai/.test(x)) return ["Xem sức khoẻ", "wizard:1"];
     return ["Xem chi tiết", "tab:body"];
@@ -1152,6 +1167,7 @@
       <div><span>Mục tiêu</span><b>${n0(tg)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
       <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""}${S.dev[today].x ? `<br>🏅 ${wkLine(S.dev[today].x)}` : ""} <span class="muted">(${devAtLine(today)})</span> <a href="${scUpd()}" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">↻ Cập nhật</a></p>${devStale(today) ? `<p class="hint mt8" style="color:var(--accent)">⚠️ Đồng hồ chưa có số mới từ ${hm(S.sync.at[today])} — ${scFastOn() ? "bấm <b>↻ Cập nhật</b> để mở Garmin Connect, chờ ~25 giây cho đồng hồ đẩy số, rồi thoát Connect — số tự gửi về PickDee." : `mở ${S.sync.device === "garmin" ? "<b>Garmin Connect</b>" : "app của đồng hồ"} chờ đồng bộ xong, rồi bấm <b>Cập nhật</b>.`}</p>` : ""}` : ""}</div>`;
     h += remindCard(c);
+    h += sleepCard();
     h += backupNag();
     h += mealPlanCard(c);
     h += suppTodayCard(c);
@@ -2905,6 +2921,9 @@
       xferPaste: () => xferPaste(),
       sheetClose: () => Sheet.close(),
       bell: () => bellSheet(),
+      sleepLog: () => sleepSheet(),
+      sleepSave: () => { const h = sleepCalc(); if (!h) { toast("Giờ ngủ chưa hợp lệ (1–16 giờ)"); return; } (S.sleep ||= {})[dk()] = { bed: $("#slBed").value, wake: $("#slWake").value, aw: num($("#slAw").value) || 0, h: Math.round(h * 100) / 100 }; save(); Sheet.close(); render(); toast("Đã ghi " + fmtH(h)); },
+      sleepDel: () => { delete (S.sleep || {})[dk()]; save(); Sheet.close(); render(); toast("Đã xoá số tự ghi"); },
       wizField: () => { wizard(+a1); setTimeout(() => { const f = document.getElementById("f-" + a2); if (f) { f.scrollIntoView({ block: "center", behavior: RM ? "auto" : "smooth" }); f.focus({ preventScroll: true }); f.closest(".field")?.animate([{ background: "rgba(255,201,52,.35)" }, { background: "transparent" }], { duration: 1600 }); } }, 450); },
       wizNext: () => {
         const err = wizValidate(); if (err) { toast(err); return; }
@@ -3092,6 +3111,32 @@
     const d = dk();
     S.weights = S.weights.filter((w) => w.d !== d); S.weights.push({ d, kg });
     S.profile.weight = String(kg); save();
+  }
+  function sleepCard() {
+    const d = dk(), L = sleepOf(d), W = sleepWeek();
+    const bars = []; for (let i = 6; i >= 0; i--) { const dd = dk(addDays(new Date(), -i)); const x = sleepOf(dd); bars.push({ dd, h: x ? x.h : 0 }); }
+    const chart = `<div style="display:flex;gap:6px;align-items:flex-end;height:54px;margin-top:12px">${bars.map((b) => `<div style="flex:1;text-align:center"><div style="height:${b.h ? Math.max(4, Math.min(1, b.h / 9) * 40) : 3}px;border-radius:4px;background:${!b.h ? "var(--fill)" : b.h >= 7 ? "var(--green)" : b.h >= 6 ? "var(--orange)" : "var(--red)"}"></div><small class="muted" style="font-size:.6875rem">${["CN", "T2", "T3", "T4", "T5", "T6", "T7"][new Date(b.dd + "T12:00:00").getDay()]}</small></div>`).join("")}</div>`;
+    let tip = "";
+    if (L && L.h < 6) { const s = buildPlan().sess[new Date().getDay()]; tip = `<p class="small mt8" style="color:var(--orange)">Ngủ dưới 6 giờ: cơ chưa phục hồi đủ${s && s.kind === "strength" ? " — hôm nay <b>bớt 1 hiệp mỗi bài, gắng sức ≤ 7/10</b>, ưu tiên kỹ thuật" : ""}. Tối nay đi ngủ sớm hơn 30–45 phút.</p>`; }
+    const head = L ? `<h3>😴 Đêm qua ngủ ${fmtH(L.h)}</h3><p class="hint">${L.src === "garmin" ? "Từ đồng hồ Garmin" : L.bed ? `Tự ghi · ${L.bed} → ${L.wake}` : "Tự ghi"}${W ? ` · TB ${W.n} đêm: ${fmtH(W.avg)}` : ""}</p>` : `<h3>😴 Đêm qua bạn ngủ mấy giờ?</h3><p class="hint">Cơ bắp phục hồi và phát triển chủ yếu lúc ngủ. Mục tiêu 7–9 giờ mỗi đêm.</p>`;
+    return `<div class="card">${head}${chart}${tip}<div class="btns mt12"><button class="btn small ${L ? "sec" : ""}" data-act="sleepLog">${L ? "Sửa" : "Ghi giấc ngủ"}</button></div></div>`;
+  }
+  function sleepSheet() {
+    const d = dk(), m = (S.sleep || {})[d], G = (S.dev[d] || {}).sl;
+    const last = Object.values(S.sleep || {}).filter((x) => x.bed).at(-1);
+    const bed = (m && m.bed) || (last && last.bed) || "23:00", wake = (m && m.wake) || (last && last.wake) || "06:30";
+    Sheet.open("Giấc ngủ đêm qua", `${G ? `<p class="small mt0">⌚ Garmin ghi: <b>${fmtH(G / 60)}</b>. Chỉ cần nhập nếu số đồng hồ sai (quên đeo, hết pin).</p>` : `<p class="hint mt0">Đeo đồng hồ Garmin khi ngủ thì app tự lấy số — không cần nhập.</p>`}
+      <div class="list mt12"><div class="field"><label for="slBed">Đi ngủ lúc</label><input id="slBed" type="time" value="${bed}"></div><div class="field"><label for="slWake">Thức dậy lúc</label><input id="slWake" type="time" value="${wake}"></div><div class="field"><label for="slAw">Thức giấc giữa đêm</label><input id="slAw" inputmode="numeric" value="${(m && m.aw) || ""}" placeholder="0"><span class="u">phút</span></div></div>
+      <p class="small" id="slSum" style="text-align:center;margin:4px 0 12px"></p>
+      <button class="btn" data-act="sleepSave">Lưu</button>${m ? `<button class="btn sec mt8" data-act="sleepDel">Xoá số tự ghi${G ? " (dùng số Garmin)" : ""}</button>` : ""}`);
+    const upd = () => { const h = sleepCalc(); $("#slSum").innerHTML = h ? `Ngủ <b>${fmtH(h)}</b> ${h >= 7 ? "✅" : "— thiếu, mục tiêu 7–9 giờ"}` : "Giờ chưa hợp lệ"; };
+    ["#slBed", "#slWake", "#slAw"].forEach((q) => $(q).addEventListener("input", upd)); upd();
+  }
+  function sleepCalc() {
+    const t = (v) => { const m = /^(\d{1,2}):(\d{2})/.exec(v || ""); return m ? +m[1] * 60 + +m[2] : null; };
+    const b = t($("#slBed").value), w = t($("#slWake").value); if (b == null || w == null) return null;
+    let min = w - b; if (min <= 0) min += 1440; min -= num($("#slAw").value) || 0;
+    return min >= 60 && min <= 960 ? min / 60 : null;
   }
   function weighSheet() {
     const lw = latestW() ?? num(S.profile.weight) ?? "";
