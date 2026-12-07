@@ -140,6 +140,10 @@
       ".pd-cd--lg .pd-cd-lb{margin:0;font-size:9.5px;letter-spacing:.08em;color:rgba(255,201,52,.95)}" +
       ".pd-cd--lg .pd-cd-time{font-size:13px;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums;color:#fff;white-space:nowrap}" +
       ".pd-cd--lg .pd-cd-time i{font-style:normal;font-weight:600;font-size:11px;color:rgba(255,255,255,.7);margin:0 4px 0 2px}" +
+      /* Trang SP: viên nằm ngang hàng "QUAY LẠI SHOP", ngoài ảnh (anh Nam 07/12) */
+      ".pd-cd-slot{display:flex;justify-content:flex-end;min-width:0}" +
+      ".pd-cd-slot>.pd-cd--lg{position:static;box-shadow:none;background:rgba(255,201,52,.06);-webkit-backdrop-filter:none;backdrop-filter:none}" +
+      "@media (max-width:400px){.pd-cd-slot>.pd-cd--lg{gap:5px;padding:5px 9px 5px 8px}.pd-cd-slot>.pd-cd--lg .pd-cd-lb{font-size:8.5px;letter-spacing:.05em}.pd-cd-slot>.pd-cd--lg .pd-cd-time{font-size:12px}.pd-cd-slot>.pd-cd--lg .pd-cd-time i{font-size:10px;margin:0 3px 0 1px}}" +
       "@media (prefers-reduced-motion:reduce){.pd-cd--lg .pd-cd-dot{animation:none}}" +
       "@media (min-width:701px){.pd-promo .pd-cd-n{font-size:28px}.pd-promo .pd-cd-s{font-size:22px}.pd-promo .pd-cd-lb{font-size:10.5px}}" +
       ".pd-pre-deposit-note{margin-top:9px;font-size:12px;font-weight:600;color:rgba(255,255,255,.72);line-height:1.55}";
