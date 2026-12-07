@@ -992,10 +992,10 @@
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(k, (ch) => ch.charCodeAt(0)) });
       const r = await pushPost({ act: "sub", sub: sub.toJSON(), times: pushTimes(), flags: pushFlags(), d: dk(), meals: slotsOn().filter((s) => mealDone(dk(), s.id)).map((s) => s.id) });
       if (!r.ok) throw new Error(r.error || "lỗi máy chủ");
-      rmd().push = true; save(); render(); toast("Đã bật — quá giờ ăn mà chưa ghi, app sẽ nhắc");
+      rmd().push = true; save(); render(); if (Sheet.el && Sheet.el.dataset.bell) bellSheet(); toast("Đã bật — quá giờ ăn mà chưa ghi, app sẽ nhắc");
     } catch (e) { toast("Chưa bật được: " + (e.message || e)); }
   }
-  function pushOff() { pushPost({ act: "off" }); rmd().push = false; save(); render(); toast("Đã tắt thông báo nhắc bữa"); }
+  function pushOff() { pushPost({ act: "off" }); rmd().push = false; save(); render(); if (Sheet.el && Sheet.el.dataset.bell) bellSheet(); toast("Đã tắt thông báo nhắc bữa"); }
   function remindSettings() {
     const r = rmd();
     return `<div class="sect">Nhắc ghi bữa</div><div class="card">
@@ -1004,6 +1004,40 @@
       <div class="btns mt12" style="flex-wrap:wrap"><button class="btn small sec" data-act="remPhu">${r.phu ? "Tắt" : "Bật"} nhắc bữa phụ</button>${r.push ? `<button class="btn small sec" data-act="pushOff">Tắt thông báo</button>` : pushOK() ? `<button class="btn small" data-act="pushOn">🔔 Bật thông báo điện thoại</button>` : ""}</div>
       ${pushOK() && !r.push && isIPhone() && !isStandalone() ? `<p class="hint mt8">iPhone chỉ nhận thông báo khi mở app từ biểu tượng ngoài Màn hình chính.</p>` : ""}</div>`;
   }
+
+  /* =============== Chuông thông báo (góc trên phải) =============== */
+  const BELL_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 12 0c0 4.6 1.6 6.3 2.3 7a.6.6 0 0 1-.4 1H4.1a.6.6 0 0 1-.4-1c.7-.7 2.3-2.4 2.3-7Z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>';
+  const plainTxt = (h) => String(h).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  function bellItems() {
+    const c = calc(), out = [], d = dk();
+    if (!c) return out;
+    missedSlots(d).forEach((s) => out.push({ k: "meal:" + d + ":" + s.id, av: "⏰", t: `<b>Chưa ghi ${s.lbl}</b> — đã quá giờ (${s.win}).`, act: ["Chụp " + s.lbl, "mealSnap:" + s.id], red: 1 }));
+    const why = needBackup(); if (why) out.push({ k: "bk:" + d, av: "💾", t: `<b>Sao lưu dữ liệu</b> — ${why}`, act: ["Sao lưu", "backup"], red: 1 });
+    coachMessages().forEach((m) => { if (m.av === "💡" || m.av === "✅" || m.av === "👋") return; out.push({ k: "co:" + d + ":" + plainTxt(m.t).slice(0, 60), av: m.av, t: m.t, act: m.act }); });
+    (c.flags || []).forEach((f) => out.push({ k: "fl:" + plainTxt(f.t).slice(0, 60), av: f.lv === "r" ? "⛔" : "⚠️", t: f.t, red: f.lv === "r" }));
+    return out;
+  }
+  const bellSeen = () => (S.seen.bell ||= []);
+  function updateBell() {
+    const box = $("#navAct"); if (!box) return;
+    if (!calc()) { box.innerHTML = ""; return; }
+    const seen = new Set(bellSeen()), n = bellItems().filter((x) => !seen.has(x.k)).length;
+    box.innerHTML = `<button class="bell press" data-act="bell" aria-label="Thông báo${n ? ` — ${n} mới` : ""}">${BELL_SVG}${n ? `<span class="bdg">${n > 9 ? "9+" : n}</span>` : ""}</button>`;
+  }
+  function bellSheet() {
+    const items = bellItems(), seen = new Set(bellSeen()), r = rmd();
+    const list = items.length
+      ? `<div class="list">${items.map((m) => `<div class="coach"><span class="av" style="background:${m.red ? "rgba(255,59,48,.16)" : "var(--fill)"}">${m.av}</span><div style="flex:1"><p>${seen.has(m.k) ? "" : '<span class="bdot"></span>'}${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.red ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`
+      : `<div class="card" style="text-align:center"><p style="font-size:2rem;margin:4px 0">🔔</p><p class="small">Không có thông báo nào — bạn đang làm tốt!</p></div>`;
+    const push = !pushOK() ? "" : r.push
+      ? `<div class="card"><p class="small">🔔 Thông báo điện thoại <b style="color:var(--green)">đang bật</b> — quá giờ ăn mà chưa ghi, app gửi nhắc cả khi đã đóng app.</p><div class="btns mt8"><button class="btn small sec" data-act="pushOff">Tắt thông báo điện thoại</button></div></div>`
+      : `<div class="card"><p class="small">Bật thông báo để được nhắc ghi bữa cả khi đã đóng app.</p>${isIPhone() && !isStandalone() ? `<p class="hint mt8">iPhone chỉ nhận thông báo khi mở app từ biểu tượng ngoài Màn hình chính.</p>` : ""}<div class="btns mt8"><button class="btn small" data-act="pushOn">🔔 Bật thông báo điện thoại</button></div></div>`;
+    const body = Sheet.open("Thông báo", list + push, { onClose: () => updateBell() });
+    body.closest(".sheet").dataset.bell = "1";
+    S.seen.bell = [...new Set([...bellSeen(), ...items.map((x) => x.k)])].slice(-300); save();
+    updateBell();
+  }
+  setInterval(() => { if (!document.hidden) updateBell(); }, 60e3);
 
   /* =============== Lời Coach (tự động) =============== */
   function coachMessages() {
@@ -1062,6 +1096,7 @@
     requestAnimationFrame(() => app.querySelectorAll(".bar i[data-w]").forEach((i) => (i.style.transform = `scaleX(${i.dataset.w})`)));
     hydratePhotos();
     navObs();
+    updateBell();
   }
   function navObs() {
     const t = $("#app .large"); const nav = $("#nav");
@@ -2848,6 +2883,7 @@
     if (!el) return;
     if (el.dataset.tab) { if (tab !== el.dataset.tab) { tab = el.dataset.tab; history.replaceState(null, "", "#" + tab); render(); scrollTo({ top: 0, behavior: RM ? "auto" : "smooth" }); } else scrollTo({ top: 0, behavior: RM ? "auto" : "smooth" }); return; }
     const [act, a1, a2] = el.dataset.act.split(":");
+    if (Sheet.el && Sheet.el.dataset.bell && el.closest(".sheet") && !["sheetClose", "mealSnap", "pushOn", "pushOff"].includes(act)) Sheet.close();
     const A = {
       wizard: () => wizard(a1 ? +a1 : 0),
       a2hs: () => a2hs(),
@@ -2855,6 +2891,7 @@
       xferCopy: () => xferCopy(el),
       xferPaste: () => xferPaste(),
       sheetClose: () => Sheet.close(),
+      bell: () => bellSheet(),
       wizNext: () => {
         const err = wizValidate(); if (err) { toast(err); return; }
         if (wizStep === 0) { S.profile.phone = validPhone(S.profile.phone); save(); cloudAuto(); }
