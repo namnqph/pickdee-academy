@@ -1011,17 +1011,17 @@
   function bellItems() {
     const c = calc(), out = [], d = dk();
     if (!c) return out;
-    missedSlots(d).forEach((s) => out.push({ k: "meal:" + d + ":" + s.id, av: "⏰", t: `<b>Chưa ghi ${s.lbl}</b> — đã quá giờ (${s.win}).`, act: ["Chụp " + s.lbl, "mealSnap:" + s.id], red: 1 }));
-    const why = needBackup(); if (why) out.push({ k: "bk:" + d, av: "💾", t: `<b>Sao lưu dữ liệu</b> — ${why}`, act: ["Sao lưu", "backup"], red: 1 });
-    coachMessages().forEach((m) => { if (m.av === "💡" || m.av === "✅" || m.av === "👋") return; out.push({ k: "co:" + d + ":" + plainTxt(m.t).slice(0, 60), av: m.av, t: m.t, act: m.act }); });
-    (c.flags || []).forEach((f) => out.push({ k: "fl:" + plainTxt(f.t).slice(0, 60), av: f.lv === "r" ? "⛔" : "⚠️", t: f.t, red: f.lv === "r" }));
+    const safe = (f) => { try { f(); } catch (e) { console.warn("bell", e); } };
+    safe(() => missedSlots(d).forEach((s) => out.push({ k: "meal:" + d + ":" + s.id, av: "⏰", t: `<b>Chưa ghi ${s.lbl}</b> — đã quá giờ (${s.win}).`, act: ["Chụp " + s.lbl, "mealSnap:" + s.id], red: 1 })));
+    safe(() => { const why = needBackup(); if (why) out.push({ k: "bk:" + d, av: "💾", t: `<b>Sao lưu dữ liệu</b> — ${why}`, act: ["Sao lưu", "backup"], red: 1 }); });
+    safe(() => coachMessages().forEach((m) => { if (m.av === "💡" || m.av === "✅" || m.av === "👋") return; out.push({ k: "co:" + d + ":" + plainTxt(m.t).slice(0, 60), av: m.av, t: m.t, act: m.act }); }));
+    safe(() => (c.flags || []).forEach((f) => out.push({ k: "fl:" + plainTxt(f.t).slice(0, 60), av: f.lv === "r" ? "⛔" : "⚠️", t: f.t, red: f.lv === "r" })));
     return out;
   }
   const bellSeen = () => (S.seen.bell ||= []);
   function updateBell() {
     const box = $("#navAct"); if (!box) return;
-    if (!calc()) { box.innerHTML = ""; return; }
-    const seen = new Set(bellSeen()), n = bellItems().filter((x) => !seen.has(x.k)).length;
+    let n = 0; try { const seen = new Set(bellSeen()); n = bellItems().filter((x) => !seen.has(x.k)).length; } catch (e) { console.warn("bell", e); }
     box.innerHTML = `<button class="bell press" data-act="bell" aria-label="Thông báo${n ? ` — ${n} mới` : ""}">${BELL_SVG}${n ? `<span class="bdg">${n > 9 ? "9+" : n}</span>` : ""}</button>`;
   }
   function bellSheet() {
@@ -1094,9 +1094,9 @@
     const app = $("#app");
     app.innerHTML = `<div class="view">${html}<p class="foot">Thông tin mang tính tham khảo, không thay thế chẩn đoán y khoa.<br>${cloudOn() ? "Dữ liệu lưu trên máy bạn + bản sao lưu mã hoá chỉ bạn mở được" : "Dữ liệu chỉ lưu trên máy bạn"} · PickDee Coach</p></div>`;
     requestAnimationFrame(() => app.querySelectorAll(".bar i[data-w]").forEach((i) => (i.style.transform = `scaleX(${i.dataset.w})`)));
+    try { updateBell(); } catch (e) {}
     hydratePhotos();
     navObs();
-    updateBell();
   }
   function navObs() {
     const t = $("#app .large"); const nav = $("#nav");
