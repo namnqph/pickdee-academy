@@ -2500,6 +2500,15 @@
   let foodRef = "";
   const foodRefText = () => foodRef || (foodRef = D.FOODS.map((f) => `${f[0]}|${f[1]}|${f[2]}g|${f[3]}kcal|${f[4]}/${f[5]}/${f[6]}`).join("\n"));
   async function foodScanCall(image, ctx, note, label) {
+    // AI bận (503) mà còn sớm → tự thử lại 1 lần, khách không phải bấm "Chụp lại"
+    const t0 = Date.now();
+    try { return await foodScanOnce(image, ctx, note, label); } catch (e) {
+      if (!(e && e.busy) || Date.now() - t0 > 22000) throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+      return foodScanOnce(image, ctx, note, label);
+    }
+  }
+  async function foodScanOnce(image, ctx, note, label) {
     // tự ngắt sau 35 giây và báo bằng tiếng Việt — trước đây Safari ném "Load failed" khó hiểu
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 35000);
@@ -2510,7 +2519,7 @@
       throw new Error(e && e.name === "AbortError" ? "Chờ quá lâu — mạng chỗ bạn đang chậm. Thử lại hoặc thêm bằng tay." : "Không gọi được máy chủ — kiểm tra mạng (Wi-Fi/4G) rồi thử lại.");
     } finally { clearTimeout(timer); }
     const d = await res.json().catch(() => ({}));
-    if (!res.ok || !d.ok) throw new Error(d.error || "Không phân tích được ảnh này. Thử chụp lại gần hơn, đủ sáng.");
+    if (!res.ok || !d.ok) { const er = new Error(d.error || "Không phân tích được ảnh này. Thử chụp lại gần hơn, đủ sáng."); er.busy = res.status === 503; throw er; }
     return d;
   }
   // đồ uống pha chế tại quán: không có nhãn nào cả, calo phụ thuộc CỠ LY + % ĐƯỜNG + TOPPING
