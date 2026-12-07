@@ -42,7 +42,7 @@
     train: { sports: ["strength", "cardio", "pickleball"], days: 4, minutes: 60, place: "gym", level: 0, pbLevel: 1, steps: "", week: null, cyc: 1 },
     dayOv: {},
     sync: { device: "", phone: "", token: "", last: 0, pulled: 0 }, dev: {},
-    posture: {}, food: {}, water: {}, weights: [], waists: [], photos: [], inbody: [], log: {}, kcalAdj: 0, adjLog: [], seen: {}, labels: []
+    posture: {}, food: {}, water: {}, weights: [], waists: [], photos: [], inbody: [], backup: {}, log: {}, kcalAdj: 0, adjLog: [], seen: {}, labels: []
   };
   let S = load();
   function load() {
@@ -92,7 +92,13 @@
   }
   async function xferCopy(btn) {
     const msg = $("#xMsg");
-    try { await navigator.clipboard.writeText(XFER + b64e(JSON.stringify(S))); btn.textContent = "✓ Đã chép"; if (msg) msg.textContent = ""; }
+    // gói CẢ ảnh Before–After (IndexedDB) — Safari và app ngoài MH chính là 2 kho riêng, không mang ảnh là mất ảnh
+    const txt = () => packAll().then((pk) => XFER + b64e(JSON.stringify(pk)));
+    try {
+      if (window.ClipboardItem && navigator.clipboard.write) await navigator.clipboard.write([new ClipboardItem({ "text/plain": txt().then((t) => new Blob([t], { type: "text/plain" })) })]);
+      else await navigator.clipboard.writeText(await txt());
+      btn.textContent = "✓ Đã chép"; if (msg) msg.textContent = S.photos.length ? `(gồm ${S.photos.length} ảnh)` : "";
+    }
     catch (_) { if (msg) msg.textContent = "Không chép được — dùng Sao lưu ra file ở mục Chỉ số."; }
   }
   async function xferPaste() {
@@ -100,7 +106,7 @@
     try { t = await navigator.clipboard.readText(); } catch (_) { toast("Chưa đọc được — bấm \"Dán\" khi iPhone hỏi"); return; }
     t = (t || "").trim();
     if (!t.startsWith(XFER)) { toast("Chưa có dữ liệu — mở Safari, bấm \"Chép dữ liệu\" trước"); return; }
-    try { const j = JSON.parse(b64d(t.slice(XFER.length))); if (!j || !j.profile) throw 0; (j.seen ||= {}).a2hs = 1; localStorage.setItem(KEY, JSON.stringify(j)); S = load(); Sheet.close(); tab = "today"; render(); toast("Đã chuyển dữ liệu từ Safari"); try { navigator.clipboard.writeText(""); } catch (_) {} }
+    try { const j = JSON.parse(b64d(t.slice(XFER.length))); const n = await restoreAll(j, true); Sheet.close(); tab = "today"; render(); toast("Đã chuyển dữ liệu từ Safari" + (n ? ` (${n} ảnh)` : "")); try { navigator.clipboard.writeText(""); } catch (_) {} }
     catch (_) { toast("Dữ liệu chép bị hỏng — chép lại ở Safari"); }
   }
   const getP = (p) => p.split(".").reduce((o, k) => (o == null ? o : o[k]), S);
@@ -1083,6 +1089,7 @@
       <div><span>Mục tiêu</span><b>${n0(tg)}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Đã tập</span><b>${ex ? n0(ex) : "–"}</b></div>
       <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""}${S.dev[today].x ? `<br>🏅 ${wkLine(S.dev[today].x)}` : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span> <a href="${scRun()}" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">↻ Cập nhật</a></p>` : ""}</div>`;
     h += remindCard(c);
+    h += backupNag();
     h += mealPlanCard(c);
     h += suppTodayCard(c);
     h += energyCards(c);
@@ -1155,7 +1162,7 @@
       <button class="row" data-act="wizard:0"><span class="t"><b>Cơ thể</b><small>${c.male ? "Nam" : "Nữ"} · ${c.a} tuổi · ${c.h} cm · ${n1(c.w)} kg</small></span>${ICON.chev}</button>
       <button class="row" data-act="wizard:3"><span class="t"><b>Bộ môn & lịch tập</b><small>${S.train.days} buổi/tuần · ${S.train.minutes}' · ${S.train.sports.map((x) => ({ strength: "Kháng lực", cardio: "Cardio", pickleball: "Pickleball" }[x])).join(", ")}</small></span>${ICON.chev}</button>
       ${!isStandalone() ? `<button class="row" data-act="a2hs"><span class="t"><b>Thêm app ra Màn hình chính</b><small>Giữ dữ liệu lâu dài trên máy</small></span>${ICON.chev}</button>` : ""}
-      <button class="row" data-act="export"><span class="t"><b>Sao lưu dữ liệu</b><small>Tải file .json về máy</small></span>${ICON.chev}</button>
+      <button class="row" data-act="backup"><span class="t"><b>Sao lưu dữ liệu</b><small>${S.backup && S.backup.at ? "Lần gần nhất " + new Date(S.backup.at).toLocaleDateString("vi-VN") + " · gồm ảnh & InBody" : "Chưa sao lưu — gồm ảnh & InBody, lưu vào iCloud"}</small></span>${ICON.chev}</button>
       <button class="row" data-act="import"><span class="t"><b>Khôi phục từ file</b></span>${ICON.chev}</button>
       <button class="row" data-act="reset"><span class="t"><b style="color:var(--red)">Xoá toàn bộ dữ liệu</b></span></button>
     </div>`;
@@ -1174,6 +1181,81 @@
     del(k) { return this.op("readwrite", (st) => st.delete(k)); },
     clear() { return this.op("readwrite", (st) => st.clear()); }
   };
+
+  /* =============== SAO LƯU — dữ liệu CHỈ nằm trên máy khách nên phải sao lưu chắc =============== 
+     File sao lưu v2 = { app, v:2, at, data:S, photos:{id: dataURL} } — có ĐỦ hồ sơ, cân, eo, InBody, nhật ký ăn, tư thế VÀ ảnh Before–After.
+     iPhone: chia sẻ file → "Lưu vào Tệp" → iCloud Drive (đổi máy/xoá app vẫn còn). Nhắc sao lưu khi có dữ liệu mới. */
+  async function packAll() {
+    const photos = {};
+    for (const p of S.photos || []) { try { const v = await PDB.get(p.id); if (v) photos[p.id] = v; } catch (_) {} }
+    return { app: "pd_hinhthe", v: 2, at: new Date().toISOString(), data: S, photos };
+  }
+  // trả về số ảnh đã khôi phục; chấp nhận file cũ (chỉ có S) và file mới
+  async function restoreAll(j, fromSafari) {
+    const data = j && j.app === "pd_hinhthe" ? j.data : j;
+    if (!data || !data.profile) throw new Error("bad");
+    let n = 0;
+    for (const [k, v] of Object.entries((j && j.photos) || {})) if (/^data:image\//.test(v)) { await PDB.put(k, v); n++; }
+    try { const prev = await packAll(); await PDB.put("__truoc_khi_khoi_phuc", JSON.stringify(prev)); } catch (_) {} // giữ 1 bản dữ liệu cũ phòng bấm nhầm
+    if (fromSafari) (data.seen ||= {}).a2hs = 1;
+    localStorage.setItem(KEY, JSON.stringify(data)); S = load();
+    return n;
+  }
+  const bkCount = () => ({ ph: (S.photos || []).length, ib: (S.inbody || []).length, w: (S.weights || []).length, f: Object.keys(S.food || {}).length });
+  function needBackup() {
+    const c = bkCount(); if (!c.ph && !c.ib && c.w < 3 && c.f < 3) return null;
+    const b = S.backup || {}, age = b.at ? (Date.now() - b.at) / 864e5 : Infinity;
+    if (!b.at) return "Chưa sao lưu lần nào";
+    if (c.ph > (b.ph || 0) || c.ib > (b.ib || 0)) return "Có ảnh/số đo mới chưa sao lưu";
+    if (age >= 7) return `${Math.floor(age)} ngày chưa sao lưu`;
+    return null;
+  }
+  function backupNag() {
+    const why = needBackup(); if (!why) return "";
+    return `<button class="row card press" style="width:100%;text-align:left;border:1.5px solid var(--orange)" data-act="backup"><span class="t"><b>💾 Sao lưu dữ liệu — ${why}</b><small>Ảnh Before–After, InBody, cân nặng chỉ nằm trên máy này. Đổi máy, xoá app là mất — lưu 1 file vào iCloud để giữ.</small></span>${ICON.chev}</button>`;
+  }
+  let bkFile = null;
+  async function backupSheet() {
+    const b = S.backup || {}, c = bkCount();
+    const body = Sheet.open("Sao lưu dữ liệu", `<p class="mt0">${b.at ? `Lần gần nhất: <b>${new Date(b.at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" })}</b>` : `<b style="color:var(--orange)">Chưa sao lưu lần nào.</b>`}</p>
+      <div class="list mt8"><div class="row"><span class="t"><b>File gồm</b><small>Hồ sơ, mục tiêu, bệnh lý · ${c.w} lần cân · ${c.ib} lần InBody · ${c.ph} ảnh Before–After · nhật ký ăn ${c.f} ngày · kết quả tư thế, lịch tập</small></span></div></div>
+      <button class="btn mt12" id="bkGo" data-act="bkSave" disabled><span class="spinner" style="width:16px;height:16px"></span> Đang gói dữ liệu…</button>
+      <ol class="techl mt12 small"><li>Bấm nút trên → iPhone hiện bảng chia sẻ.</li><li>Chọn <b>"Lưu vào Tệp"</b> → chọn <b>iCloud Drive</b> → Lưu.</li><li>Đổi máy / lỡ xoá app: mở app → Chỉ số → <b>Khôi phục từ file</b> → chọn file này.</li></ol>
+      <p class="hint">Có thể gửi file vào Zalo "Cloud của tôi" hoặc email cho chính mình làm bản thứ hai. Nên sao lưu lại mỗi lần chụp ảnh / đo InBody.</p>
+      <div class="list mt12"><button class="row" data-act="import"><span class="t"><b>Khôi phục từ file</b><small>Thay dữ liệu trên máy bằng file sao lưu</small></span>${ICON.chev}</button></div>`);
+    bkFile = null;
+    try {
+      const pk = await packAll(), json = JSON.stringify(pk);
+      bkFile = new File([json], `PickDee-PT-sao-luu-${dk()}.json`, { type: "application/json" });
+      bkFile._n = { ph: Object.keys(pk.photos).length };
+      const g = $("#bkGo"); if (g && Sheet.body() === body) { g.disabled = false; g.innerHTML = `💾 Lưu file sao lưu (${(json.length / 1048576).toFixed(json.length > 1048576 ? 1 : 2)} MB)`; }
+      if (bkFile._n.ph < c.ph) toast(`Cảnh báo: chỉ đọc được ${bkFile._n.ph}/${c.ph} ảnh trên máy`);
+    } catch (_) { const g = $("#bkGo"); if (g) g.textContent = "Không gói được dữ liệu — thử lại"; }
+  }
+  function markBackup() { const c = bkCount(); S.backup = { at: Date.now(), ph: c.ph, ib: c.ib }; save(); }
+  async function bkSave() {
+    if (!bkFile) return;
+    // gọi share NGAY trong lượt bấm (file đã gói sẵn) — Safari chặn share nếu chờ việc khác trước
+    if (navigator.canShare && navigator.canShare({ files: [bkFile] })) {
+      try { await navigator.share({ files: [bkFile], title: "Sao lưu PickDee PT" }); markBackup(); Sheet.close(); render(); toast("Đã sao lưu — nhớ chọn Lưu vào Tệp/iCloud"); return; }
+      catch (e) { if (e && e.name === "AbortError") return toast("Chưa lưu — bấm lại và chọn Lưu vào Tệp"); }
+    }
+    const u = URL.createObjectURL(bkFile), a = document.createElement("a"); a.href = u; a.download = bkFile.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 8000);
+    markBackup(); Sheet.close(); render(); toast("Đã tải file sao lưu");
+  }
+  async function onImportFile(f) {
+    if (!f) return;
+    let j; try { j = JSON.parse(await f.text()); } catch (_) { return toast("File không đọc được"); }
+    const data = j && j.app === "pd_hinhthe" ? j.data : j;
+    if (!data || !data.profile) return toast("Không phải file sao lưu PickDee PT");
+    const nph = Object.keys(j.photos || {}).length, nib = (data.inbody || []).length, nw = (data.weights || []).length;
+    window._imp = j;
+    Sheet.open("Khôi phục dữ liệu?", `<p class="mt0">File sao lưu${j.at ? ` ngày <b>${new Date(j.at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" })}</b>` : ""}: ${nw} lần cân · ${nib} lần InBody · ${nph} ảnh · nhật ký ăn ${Object.keys(data.food || {}).length} ngày.</p>${j.app !== "pd_hinhthe" ? `<p class="hint">File bản cũ — không có ảnh Before–After.</p>` : ""}<p class="small mt8">Dữ liệu đang có trên máy sẽ được thay bằng file này (app tự giữ lại 1 bản cũ phòng nhầm).</p><div class="btns mt12"><button class="btn sec" data-act="sheetClose">Huỷ</button><button class="btn" data-act="impYes">Khôi phục</button></div>`);
+  }
+  async function impYes() {
+    try { const n = await restoreAll(window._imp, false); window._imp = null; markBackup(); Sheet.close(); tab = "body"; render(); toast("Đã khôi phục" + (n ? ` · ${n} ảnh` : "")); }
+    catch (_) { toast("Khôi phục lỗi — file hỏng?"); }
+  }
   const ANG = [["front", "Chính diện"], ["side", "Nghiêng"], ["back", "Sau lưng"]];
   const angName = (a) => (ANG.find((x) => x[0] === a) || [, a])[1];
   const photoDays = () => [...new Set(S.photos.map((x) => x.d))].sort();
@@ -1190,7 +1272,7 @@
   }
   let baAng = "front";
   function progressCards(c) {
-    let h = `<h2 class="sect-h">Tiến độ cơ thể</h2>`;
+    let h = `<h2 class="sect-h">Tiến độ cơ thể</h2>` + backupNag();
     const days = photoDays();
     h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div><h3>Ảnh Before – After</h3><p class="hint">${days.length ? days.length + " lần chụp · ảnh chỉ lưu trên máy bạn" : "Ảnh chỉ lưu trên máy bạn, không gửi đi đâu"}</p></div><button class="btn small" data-act="progShoot">${ICON.cam} Chụp</button></div>`;
     if (!days.length) h += `<p class="small mt8">Chụp ngay hôm nay làm ảnh <b>Before</b>, rồi 2–4 tuần chụp lại 1 lần. Cân có thể đứng yên vài tuần, nhưng ảnh sẽ cho bạn thấy cơ thể đang đổi.</p>`;
@@ -1240,7 +1322,7 @@
     try { await PDB.put(id, r.data); } catch (_) { toast("Máy hết chỗ lưu ảnh"); return; }
     if (old) { PDB.del(old.id).catch(() => {}); S.photos = S.photos.filter((x) => x !== old); }
     S.photos.push({ id, d: progDay, ang: progAng }); save();
-    baAng = progAng; render(); progShootSheet(); toast("Đã lưu ảnh " + angName(progAng).toLowerCase());
+    baAng = progAng; render(); progShootSheet(); toast("Đã lưu ảnh " + angName(progAng).toLowerCase() + " · nhớ Sao lưu");
   }
   function baAllSheet() {
     const days = photoDays().reverse();
@@ -1303,7 +1385,7 @@
     const latest = S.inbody.at(-1) === e;
     if (latest) { S.profile.weight = String(e.weight); if (e.pbf != null) S.profile.bf = String(e.pbf); }
     if (latest && e.target_weight != null && ($("#ib_goal") || {}).checked) { S.goal.targetW = String(e.target_weight); if (!S.goal.startW) S.goal.startW = String(e.weight); }
-    ibDraft = null; save(); Sheet.close(); tab = "body"; render(); toast("Đã lưu kết quả đo");
+    ibDraft = null; save(); Sheet.close(); tab = "body"; render(); toast("Đã lưu kết quả đo · nhớ Sao lưu");
   }
   function ibListSheet() {
     const L = S.inbody.slice().reverse();
@@ -2549,6 +2631,9 @@
       poseFile: () => { fileTarget.pose = a1; const f = $("#filePose"); f.value = ""; f.click(); },
       camFlip: async () => { Cam.facing = Cam.facing === "user" ? "environment" : "user"; try { await Cam.start($("#camBox video")); } catch (_) { toast("Không đổi được camera"); } },
       camShoot: () => camShoot(a1, el),
+      backup: () => backupSheet(),
+      bkSave: () => bkSave(),
+      impYes: () => impYes(),
       export: () => { const b = new Blob([JSON.stringify(S)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `hinh-the-${dk()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast("Đã tải file sao lưu"); },
       import: () => { const f = $("#fileImport"); f.value = ""; f.click(); },
       reset: () => {
@@ -2608,11 +2693,7 @@
   $("#fileIb").addEventListener("change", (e) => onIbFile(e.target.files[0]));
   $("#fileLabel") && $("#fileLabel").addEventListener("change", (e) => onLabelFile(e.target.files[0]));
   $("#filePose").addEventListener("change", (e) => poseFromFile(fileTarget.pose, e.target.files[0]));
-  $("#fileImport").addEventListener("change", async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    try { const j = JSON.parse(await f.text()); if (!j || !j.profile) throw 0; localStorage.setItem(KEY, JSON.stringify(j)); S = load(); render(); toast("Đã khôi phục dữ liệu"); }
-    catch (_) { toast("File không hợp lệ"); }
-  });
+  $("#fileImport").addEventListener("change", (e) => onImportFile(e.target.files[0]));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && Sheet.el) Sheet.close(); });
 
   function logWeight(kg, silent) {
