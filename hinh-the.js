@@ -1302,6 +1302,15 @@
   const maskPhone = (p) => (p || "").replace(/^(\d{3})\d+(\d{3})$/, "$1****$2");
   let cloudBusy = false, cloudT = 0, cloudAgain = false;
   function cloudSoon(ms = 8000) { if (!cloudOn()) return; clearTimeout(cloudT); cloudT = setTimeout(() => cloudSync(), ms); }
+  // tiết kiệm Supabase FREE (1 GB chung cả web): bản gửi lên máy chủ tối đa 1280px JPEG 0.8 (~150–250 KB), ảnh trên máy giữ nguyên
+  function cloudShrink(v) {
+    if (typeof v !== "string" || v.length < 360000) return Promise.resolve(v);
+    return new Promise((res) => {
+      const img = new Image();
+      img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)); const cv = document.createElement("canvas"); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); const o = cv.toDataURL("image/jpeg", 0.8); res(o.length < v.length ? o : v); };
+      img.onerror = () => res(v); img.src = v;
+    });
+  }
   async function cloudSync(force, onProg) {
     if (!cloudOn()) return false;
     if (cloudBusy) { cloudAgain = true; return false; }
@@ -1313,7 +1322,7 @@
       const todo = S.photos.filter((p) => !sent[p.id]); let i = 0;
       for (const p of todo) {
         const v = await PDB.get(p.id); i++;
-        if (v) { await cloudCall({ a: "put", token, n: p.id, d: await encB64(key, v) }); sent[p.id] = 1; }
+        if (v) { await cloudCall({ a: "put", token, n: p.id, d: await encB64(key, await cloudShrink(v)) }); sent[p.id] = 1; }
         onProg && onProg(i, todo.length);
       }
       for (const k of Object.keys(sent)) if (!S.photos.some((p) => p.id === k)) { await cloudCall({ a: "del", token, n: k }).catch(() => {}); delete sent[k]; }
@@ -2559,8 +2568,8 @@
       if (pendingFood !== pf || !Sheet.el) return;
       if (!d.is_food) throw new Error("AI chưa đọc được ảnh, thử chụp lại");
       Object.assign(pf, { d, mult: d.items.map(() => 1), keep: d.items.map(() => true), justRecalc: true });
-      renderFoodResult(); toast("Đã tính lại theo ghi chú");
-    } catch (e) { btn.disabled = false; btn.textContent = "Tính lại theo ghi chú"; toast(e.message); }
+      renderFoodResult(); toast("Đã tính lại theo ghi chú"); return true;
+    } catch (e) { btn.disabled = false; btn.textContent = "Tính lại theo ghi chú"; toast(e.message); return false; }
   }
   // sai số của TỪNG món (nhãn gần như chắc, ước lượng thì theo độ chắc chắn) → cộng lại ra khoảng thật
   function kcalBand(d, keep, mult) {
@@ -2573,6 +2582,68 @@
     });
     return [Math.round(lo), Math.round(hi)];
   }
+  // SỬA MÓN TẠI CHỖ (AI nhận nhầm "xào" mà thật ra "luộc", sai tên, sai gam) — tính lại ngay trên máy, không cần gọi AI
+  // dầu thêm vào khi nấu ≈ % khối lượng món (ước lượng thận trọng)
+  const COOK = [["luộc", 0], ["hấp", 0], ["xào", 0.05], ["chiên", 0.1], ["rán", 0.1], ["kho", 0.03], ["nướng", 0.01], ["sống/trộn", 0]];
+  const COOK_RE = /\b(luộc|hấp|xào|chiên|rán|kho|nướng|sống|trộn|áp chảo|quay)\b/i;
+  const cookOf = (name) => { const m = (name || "").toLowerCase().match(COOK_RE); if (!m) return null; const w = m[1] === "áp chảo" || m[1] === "quay" ? "chiên" : m[1] === "sống" || m[1] === "trộn" ? "sống/trộn" : m[1]; return w; };
+  const cookRate = (c) => { const x = COOK.find((y) => y[0] === c); return x ? x[1] : null; };
+  const isOilItem = (it) => /dầu|mỡ chiên|mỡ xào|mỡ nước/i.test(it.name) && it.protein < 0.5 && it.carbs < 0.5;
+  function foodEditPanel(it, i) {
+    const cur = cookOf(it.name);
+    const oil = pendingFood.d.items.findIndex((x, j) => j !== i && pendingFood.keep[j] && isOilItem(x));
+    return `<div class="card" style="margin:10px 0 0;background:var(--fill);padding:12px">
+      <div class="field" style="margin:0"><label>Tên món</label><input id="feName" type="text" value="${esc(it.name)}" style="font-size:16px"></div>
+      <div class="small muted" style="margin:10px 0 4px">Cách nấu thật</div>
+      <div class="chips">${COOK.map(([c]) => `<button class="chip ${cur === c ? "on" : ""}" data-act="fcook" data-v="${c}">${c[0].toUpperCase() + c.slice(1)}</button>`).join("")}</div>
+      <div class="field" style="margin:10px 0 0"><label>Khối lượng bạn ăn</label><input id="feG" inputmode="decimal" value="${n0(it.grams)}" style="font-size:16px"><span class="u">g</span></div>
+      <div class="field" style="margin:6px 0 0"><label>Calo (nếu biết chắc)</label><input id="feK" inputmode="decimal" placeholder="để trống = tự tính" style="font-size:16px"><span class="u">kcal</span></div>
+      ${oil >= 0 ? `<p class="hint" style="margin:10px 0 0">Đang có dòng <b>${esc(pendingFood.d.items[oil].name)}</b>. Nếu món này luộc/hấp (không dầu) thì bấm <b>Bỏ</b> ở dòng đó cho khỏi tính dầu 2 lần.</p>` : ""}
+      <div class="btns mt8"><button class="btn sec" data-act="fedit:-1">Huỷ</button><button class="btn" data-act="fsave:${i}">Lưu sửa</button></div></div>`;
+  }
+  function foodApplyEdit(i) {
+    const pf = pendingFood, it = pf.d.items[i]; if (!it) return;
+    const name = ($("#feName").value || "").trim() || it.name;
+    const g = num($("#feG").value), kk = num($("#feK").value);
+    const x = { ...it };
+    // 1) đổi cách nấu → bớt/thêm phần dầu (béo) theo khối lượng
+    const from = cookOf(it.name), to = cookOf(name);
+    if (from !== to && to && cookRate(to) != null) {
+      const rf = from ? cookRate(from) || 0 : 0, rt = cookRate(to);
+      const oldOil = Math.min(x.fat * 0.85, x.grams * rf), newOil = x.grams * rt;
+      const dF = newOil - oldOil;
+      x.fat = Math.max(0, x.fat + dF); x.kcal = Math.max(0, x.kcal + dF * 9);
+    }
+    // 2) đổi số gam → nhân đều
+    if (g > 0 && Math.abs(g - x.grams) >= 1 && x.grams > 0) {
+      const r = g / x.grams;
+      ["kcal", "protein", "carbs", "fat", "fiber"].forEach((k) => (x[k] = (x[k] || 0) * r));
+      x.grams = g; x.portion = `~${n0(g)} g (bạn sửa)`;
+    }
+    // 3) calo bạn biết chắc → giữ tỉ lệ đạm/tinh bột/béo, chỉnh theo calo
+    if (kk > 0 && x.kcal > 0) { const r = kk / x.kcal; ["protein", "carbs", "fat", "fiber"].forEach((k) => (x[k] = (x[k] || 0) * r)); x.kcal = kk; }
+    // giữ kcal khớp 4-4-9 khi không ghi đè calo
+    if (!(kk > 0)) x.kcal = Math.round(x.protein * 4 + x.carbs * 4 + x.fat * 9) || x.kcal;
+    x.name = name; x.edited = true; x.basis = ""; x.ref = false; x.confidence = Math.max(x.confidence || 0, 0.7);
+    pf.d.items[i] = x; pf.edit = -1;
+    renderFoodResult(); toast("Đã sửa " + name);
+  }
+  // câu hỏi "mâm mấy người" → chia lại tại máy (không cần AI, không bị "AI đang bận")
+  function foodPeopleLocal(v) {
+    const m = String(v).match(/(\d+)\s*người/); if (!m) return false;
+    const to = +m[1], pf = pendingFood; let hit = false;
+    pf.d.items.forEach((it, i) => {
+      const f = ((it.portion || "") + " " + (it.basis || "")).match(/(\d+)\s*người/); if (!f) return;
+      const from = +f[1]; if (!from || from === to) { hit = true; return; }
+      const r = from / to;
+      const x = { ...it };
+      ["kcal", "protein", "carbs", "fat", "fiber", "grams"].forEach((k) => (x[k] = (x[k] || 0) * r));
+      const rep = (s) => (s || "").replace(/(\d+)\s*người/, to + " người").replace(/~\s*\d+\s*g\b/, "~" + n0(x.grams) + " g");
+      x.portion = rep(x.portion); x.basis = rep(x.basis);
+      pf.d.items[i] = x; hit = true;
+    });
+    return hit;
+  }
   function renderFoodResult() {
     const pf = pendingFood; const d = pf.d; const body = Sheet.body(); if (!body) return;
     const nt = $("#fNote"), draft = nt ? nt.value : null, st = body.scrollTop; // giữ chữ đang gõ + vị trí cuộn khi vẽ lại
@@ -2581,10 +2652,10 @@
     body.innerHTML = `<div class="pose-shot" style="max-height:240px"><img src="${pf.img}" alt="" style="object-fit:cover;max-height:240px"></div>
       <div class="card" style="text-align:center"><div class="big-num">${n0(tot.k)}</div><small class="muted">kcal · Đạm ${n0(tot.p)} g · Tinh bột ${n0(tot.c)} g · Béo ${n0(tot.f)} g</small><p class="small muted mt8" style="margin-bottom:0">${(() => { const b = kcalBand(d, pf.keep, pf.mult); return d.items.every((it) => it.source === "nhan") ? "✓ Số lấy ĐÚNG theo bảng dinh dưỡng in trên nhãn — không phải ước lượng." : `Khoảng thật nhiều khả năng rơi vào <b>${n0(b[0])}–${n0(b[1])} kcal</b>. Món đóng gói nên chụp nhãn để lấy số chính xác.`; })()}</p></div>
       ${d.items.some((it) => it.source !== "nhan") ? `<button class="btn sec" style="margin:0 0 14px" data-act="scanLabel">${ICON.cam} Chụp bảng dinh dưỡng trên nhãn (lấy số chính xác)</button>` : ""}
-      ${(d.questions || []).length ? `<div class="sect mt0">Coach hỏi thêm cho chuẩn</div><div class="card">${d.questions.map((q) => `<p style="margin:0 0 6px"><b>${esc(q.q)}</b></p><div class="chips" style="margin-bottom:10px">${q.options.map((o) => `<button class="chip" data-act="fans" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`).join("")}<p class="hint" style="margin:0">Bấm 1 ý là tự tính lại.</p></div>` : ""}
+      ${(d.questions || []).length ? `<div class="sect mt0">Coach hỏi thêm cho chuẩn</div><div class="card">${d.questions.map((q) => `<p style="margin:0 0 6px"><b>${esc(q.q)}</b></p><div class="chips" style="margin-bottom:10px">${q.options.map((o) => `<button class="chip ${pf.peopleAns === o ? "on" : ""}" data-act="fans" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`).join("")}<p class="hint" style="margin:0">Bấm 1 ý là tự tính lại.</p></div>` : ""}
       ${drinkPanel(d)}
-      <div class="sect mt0">Từng thành phần — chỉnh khẩu phần nếu cần</div><div class="list">${d.items.map((it, i) => `<div class="ex" style="opacity:${pf.keep[i] ? 1 : 0.4}"><div style="display:flex;justify-content:space-between;gap:8px"><h4>${esc(it.name)}</h4><b style="font-variant-numeric:tabular-nums">${n0(it.kcal * pf.mult[i])} kcal</b></div><p class="rx">${esc(it.portion)} · ~${n0(it.grams * pf.mult[i])} g · Đ ${n1(it.protein * pf.mult[i])} · TB ${n1(it.carbs * pf.mult[i])} · B ${n1(it.fat * pf.mult[i])}${it.source === "nhan" ? ' · <span class="tag ok">theo nhãn sản phẩm</span>' : it.ref ? ' · <span class="tag">theo bảng món Việt</span>' : ""}${it.source !== "nhan" && it.confidence < 0.6 ? ' · <span class="tag mild">chưa chắc — nên chụp nhãn</span>' : ""}</p>
-        ${it.source !== "nhan" && it.basis ? `<p class="cue">Ước theo: ${esc(it.basis)}</p>` : ""}<div class="logrow">${[0.5, 0.75, 1, 1.5, 2].map((m) => `<button class="chip ${pf.mult[i] === m ? "on" : ""}" data-act="fmult:${i}:${m}">×${m}</button>`).join("")}<button class="chip" data-act="fkeep:${i}" aria-label="Bỏ món">${pf.keep[i] ? "Bỏ" : "Thêm lại"}</button></div></div>`).join("")}</div>
+      <div class="sect mt0">Từng thành phần — chỉnh khẩu phần nếu cần</div><div class="list">${d.items.map((it, i) => `<div class="ex" style="opacity:${pf.keep[i] ? 1 : 0.4}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><button data-act="fedit:${i}" style="all:unset;cursor:pointer;flex:1;min-width:0"><h4>${esc(it.name)} <span style="color:var(--blue,#0a84ff);font-weight:500;font-size:.875rem;white-space:nowrap">✎ Sửa</span></h4></button><b style="font-variant-numeric:tabular-nums">${n0(it.kcal * pf.mult[i])} kcal</b></div><p class="rx">${esc(it.portion)} · ~${n0(it.grams * pf.mult[i])} g · Đ ${n1(it.protein * pf.mult[i])} · TB ${n1(it.carbs * pf.mult[i])} · B ${n1(it.fat * pf.mult[i])}${it.edited ? ' · <span class="tag ok">bạn đã sửa</span>' : it.source === "nhan" ? ' · <span class="tag ok">theo nhãn sản phẩm</span>' : it.ref ? ' · <span class="tag">theo bảng món Việt</span>' : ""}${it.source !== "nhan" && it.confidence < 0.6 ? ' · <span class="tag mild">chưa chắc — nên chụp nhãn</span>' : ""}</p>
+        ${it.source !== "nhan" && it.basis ? `<p class="cue">Ước theo: ${esc(it.basis)}</p>` : ""}<div class="logrow">${[0.5, 0.75, 1, 1.5, 2].map((m) => `<button class="chip ${pf.mult[i] === m ? "on" : ""}" data-act="fmult:${i}:${m}">×${m}</button>`).join("")}<button class="chip" data-act="fkeep:${i}" aria-label="Bỏ món">${pf.keep[i] ? "Bỏ" : "Thêm lại"}</button></div>${pf.edit === i ? foodEditPanel(it, i) : ""}</div>`).join("")}</div>
       ${d.hidden_calories ? `<div class="warn y">${ICON.info}<div><b>Calo ẩn:</b> ${esc(d.hidden_calories)}</div></div>` : ""}
       ${d.warnings.map((w) => `<div class="warn">${ICON.warn}<div>${esc(w)}</div></div>`).join("")}
       ${d.coach_note ? `<div class="list"><div class="coach"><span class="av" style="background:var(--fill)">🧑‍🏫</span><div><p>${esc(d.coach_note)}</p>${d.swap_tip ? `<p class="small muted mt8">Đổi món: ${esc(d.swap_tip)}</p>` : ""}</div></div></div>` : ""}
@@ -2793,6 +2864,9 @@
       amealset: () => { pendingFood = Object.assign(pendingFood || {}, { manualMeal: a1 }); const segEl = el.parentElement; const btns = [...segEl.querySelectorAll("button")]; btns.forEach((b) => b.classList.toggle("on", b === el)); segEl.querySelector(".thumb").style.transform = `translateX(${btns.indexOf(el) * 100}%)`; },
       saveManual: () => { const name = $("#mn").value.trim(); const k = num($("#mk").value); if (!name || !k) { toast("Nhập tên món và calo"); return; } addEntry({ meal: pendingFood?.manualMeal || mealGuess(), name, kcal: k, p: num($("#mp").value) || 0, c: num($("#mc").value) || 0, f: num($("#mf").value) || 0, src: "manual" }); Sheet.close(); render(); toast("Đã thêm " + name); },
       fmult: () => { pendingFood.mult[+a1] = +a2; renderFoodResult(); },
+      fedit: () => { pendingFood.edit = +a1; renderFoodResult(); if (+a1 >= 0) setTimeout(() => { const n = $("#feName"); if (n) n.scrollIntoView({ block: "center", behavior: "smooth" }); }, 30); },
+      fcook: () => { const n = $("#feName"); if (!n) return; const c = el.dataset.v, w = c === "sống/trộn" ? "trộn" : c; n.value = COOK_RE.test(n.value) ? n.value.replace(COOK_RE, w) : n.value.trim() + " " + w; el.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === el)); },
+      fsave: () => foodApplyEdit(+a1),
       fkeep: () => { pendingFood.keep[+a1] = !pendingFood.keep[+a1]; renderFoodResult(); },
       fmeal: () => { pendingFood.meal = a1; renderFoodResult(); },
       fnoteAdd: () => { const t = $("#fNote"); if (!t) return; const v = el.dataset.v; t.value = t.value.trim() ? t.value.trim().replace(/[,;.]$/, "") + ", " + v.toLowerCase() : v; t.focus(); },
@@ -2803,7 +2877,11 @@
       calDay: () => calDaySheet(a1),
       calBack: () => calSheet(),
       calTip: () => { const t = document.getElementById("tip-" + a1); if (t && TIP[a1]) { t.textContent = TIP[a1][+a2]; t.classList.remove("muted"); } },
-      fans: () => { const t = $("#fNote"), b = $('[data-act="frecalc"]'); if (!t || !b || b.disabled) return; const v = el.dataset.v; t.value = t.value.trim() ? t.value.trim().replace(/[,;.]$/, "") + ", " + v.toLowerCase() : v; el.parentElement.querySelectorAll("button").forEach((x) => (x.disabled = true)); el.classList.add("on"); foodRecalc(b); },
+      fans: () => { const t = $("#fNote"), b = $('[data-act="frecalc"]'); if (!t || !b || b.disabled) return; const v = el.dataset.v; const grp = [...el.parentElement.querySelectorAll("button")];
+        if (foodPeopleLocal(v)) { pendingFood.peopleAns = v; renderFoodResult(); toast("Đã chia lại theo " + v.toLowerCase()); return; }
+        t.value = t.value.trim() ? t.value.trim().replace(/[,;.]$/, "") + ", " + v.toLowerCase() : v;
+        grp.forEach((x) => (x.disabled = true)); el.classList.add("on");
+        foodRecalc(b).then((ok) => { if (!ok) grp.forEach((x) => { x.disabled = false; x.classList.remove("on"); }); }); },
       saveFood: () => {
         const pf = pendingFood; const its = pf.d.items.filter((_, i) => pf.keep[i]);
         if (!its.length) { toast("Chưa chọn món nào"); return; }
