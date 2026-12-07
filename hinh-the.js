@@ -1045,12 +1045,20 @@
   function updateBell() {
     const box = $("#navAct"); if (!box) return;
     let n = 0; try { const seen = new Set(bellSeen()); n = bellItems().filter((x) => !seen.has(x.k)).length; } catch (e) { console.warn("bell", e); }
+    syncAppBadge(n);
     box.innerHTML = `<button class="bell press" data-act="bell" aria-label="Thông báo${n ? ` — ${n} mới` : ""}">${BELL_SVG}${n ? `<span class="bdg">${n > 9 ? "9+" : n}</span>` : ""}</button>`;
   }
+  // số đỏ trên biểu tượng app ngoài màn hình chính = số chưa đọc trên chuông (sw.js đọc cache "pd-badge" khi có thông báo mới lúc app đóng)
+  function syncAppBadge(n) {
+    try { if ("setAppBadge" in navigator) (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (_) {}
+    try { if (window.caches) caches.open("pd-badge").then((c) => c.put("/__pd_badge", new Response(String(n)))).catch(() => {}); } catch (_) {}
+  }
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "PICKDEE_BADGE_RESYNC") updateBell(); });
   function bellSheet() {
     const items = bellItems(), seen = new Set(bellSeen()), r = rmd();
+    const unread = items.filter((x) => !seen.has(x.k)).length;
     const list = items.length
-      ? `<div class="list">${items.map((m) => `<div class="coach press" data-bk="${esc(m.k)}"${m.act ? ` data-act="${m.act[1]}" style="cursor:pointer"` : ""}><span class="av" style="background:${m.red ? "rgba(255,59,48,.16)" : "var(--fill)"}">${m.av}</span><div style="flex:1"><p>${seen.has(m.k) ? "" : '<span class="bdot"></span>'}${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.red ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`
+      ? `${unread ? `<div style="display:flex;justify-content:space-between;align-items:center;margin:0 4px 8px"><small class="muted">${unread} chưa đọc</small><button class="btn small sec" data-act="bellReadAll">✓ Đánh dấu tất cả đã đọc</button></div>` : ""}<div class="list">${items.map((m) => `<div class="coach press" data-bk="${esc(m.k)}"${m.act ? ` data-act="${m.act[1]}" style="cursor:pointer"` : ""}><span class="av" style="background:${m.red ? "rgba(255,59,48,.16)" : "var(--fill)"}">${m.av}</span><div style="flex:1"><p>${seen.has(m.k) ? "" : '<span class="bdot"></span>'}${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.red ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`
       : `<div class="card" style="text-align:center"><p style="font-size:2rem;margin:4px 0">🔔</p><p class="small">Không có thông báo nào — bạn đang làm tốt!</p></div>`;
     const push = !pushOK() ? "" : r.push
       ? `<div class="card"><p class="small">🔔 Thông báo điện thoại <b style="color:var(--green)">đang bật</b> — quá giờ ăn mà chưa ghi, app gửi nhắc cả khi đã đóng app.</p><div class="btns mt8"><button class="btn small sec" data-act="pushOff">Tắt thông báo điện thoại</button></div></div>`
@@ -2912,7 +2920,7 @@
     if (!el) return;
     if (el.dataset.tab) { if (tab !== el.dataset.tab) { tab = el.dataset.tab; history.replaceState(null, "", "#" + tab); render(); scrollTo({ top: 0, behavior: RM ? "auto" : "smooth" }); } else scrollTo({ top: 0, behavior: RM ? "auto" : "smooth" }); return; }
     const [act, a1, a2] = el.dataset.act.split(":");
-    if (Sheet.el && Sheet.el.dataset.bell && el.closest(".sheet") && !["sheetClose", "mealSnap", "pushOn", "pushOff"].includes(act)) Sheet.close();
+    if (Sheet.el && Sheet.el.dataset.bell && el.closest(".sheet") && !["sheetClose", "mealSnap", "pushOn", "pushOff", "bellReadAll"].includes(act)) Sheet.close();
     const A = {
       wizard: () => wizard(a1 ? +a1 : 0),
       a2hs: () => a2hs(),
@@ -2921,6 +2929,7 @@
       xferPaste: () => xferPaste(),
       sheetClose: () => Sheet.close(),
       bell: () => bellSheet(),
+      bellReadAll: () => { S.seen.bell2 = [...new Set([...bellSeen(), ...bellItems().map((x) => x.k)])].slice(-300); save(); bellSheet(); toast("Đã đánh dấu tất cả đã đọc"); },
       sleepLog: () => sleepSheet(),
       sleepSave: () => { const h = sleepCalc(); if (!h) { toast("Giờ ngủ chưa hợp lệ (1–16 giờ)"); return; } (S.sleep ||= {})[dk()] = { bed: $("#slBed").value, wake: $("#slWake").value, aw: num($("#slAw").value) || 0, h: Math.round(h * 100) / 100 }; save(); Sheet.close(); render(); toast("Đã ghi " + fmtH(h)); },
       sleepDel: () => { delete (S.sleep || {})[dk()]; save(); Sheet.close(); render(); toast("Đã xoá số tự ghi"); },
