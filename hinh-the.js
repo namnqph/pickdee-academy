@@ -1021,6 +1021,30 @@
 
   /* =============== Chuông thông báo (góc trên phải) =============== */
   const BELL_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 12 0c0 4.6 1.6 6.3 2.3 7a.6.6 0 0 1-.4 1H4.1a.6.6 0 0 1-.4-1c.7-.7 2.3-2.4 2.3-7Z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>';
+  const ACCT_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.2" r="3.7"/><path d="M4.8 20c.9-3.6 3.8-5.6 7.2-5.6s6.3 2 7.2 5.6"/></svg>';
+  /* ----- Tài khoản PickDee PT (RIÊNG, không dính tài khoản Học viện/Shop): SĐT + mã Zalo = đăng nhập; dữ liệu mã hoá trên máy chủ ----- */
+  function acctSheet() {
+    const C = S.cloud || {};
+    if (!cloudOn()) {
+      return Sheet.open("Tài khoản", `<div class="card" style="text-align:center"><p style="font-size:2.4rem;margin:4px 0">👤</p><h3>Chưa đăng nhập</h3><p class="small mt8">Đăng nhập bằng <b>số điện thoại</b> — PickDee nhắn <b>mã Zalo</b> 6 số. Dữ liệu (ảnh, InBody, cân, nhật ký) được <b>mã hoá</b> và tự sao lưu; đổi máy chỉ cần đăng nhập lại là có đủ.</p><p class="hint mt8">Tài khoản riêng của app PickDee PT — không dùng chung với Học viện/Shop PickDee.</p></div><button class="btn" data-act="acctLogin">Đăng nhập / Tạo tài khoản</button>`);
+    }
+    return Sheet.open("Tài khoản", `<div class="card"><h3>👤 ${esc(maskPhone(C.phone))}</h3><p class="small mt8">Đã đăng nhập · sao lưu ${C.err ? `<span style="color:var(--orange)">đang chờ gửi lại</span>` : `<span style="color:var(--green)">tự động</span>`}${C.last ? ` · lần gần nhất ${new Date(C.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : ""}</p><p class="hint mt8">Tài khoản riêng của app PickDee PT.</p></div>
+      <button class="btn sec" data-act="cNow">Sao lưu ngay</button>
+      <button class="btn sec mt8" style="color:var(--red)" data-act="acctOut">Đăng xuất</button>`);
+  }
+  function acctOutSheet() {
+    Sheet.open("Đăng xuất?", `<p class="mt0">App sẽ <b>sao lưu lần cuối</b> rồi <b>xoá dữ liệu khỏi máy này</b> (ảnh, InBody, cân, nhật ký ăn…). Đăng nhập lại bằng số <b>${esc(maskPhone(S.cloud.phone))}</b> + mã Zalo là lấy về đủ.</p><p class="small mt8" id="oMsg"></p><div class="btns mt12"><button class="btn sec" data-act="sheetClose">Huỷ</button><button class="btn" style="background:var(--red);color:#fff" id="oGo" data-act="acctOutYes">Đăng xuất</button></div>`);
+  }
+  async function acctOut() {
+    const msg = $("#oMsg"), go = $("#oGo"); go.disabled = true; msg.style.color = ""; msg.textContent = "Đang sao lưu lần cuối…";
+    // LUẬT: không được để mất dữ liệu — chưa sao lưu xong thì KHÔNG xoá
+    const ok = await cloudSync(true, (i, n) => { msg.textContent = `Đang gửi ảnh ${i}/${n}…`; });
+    if (!ok) { go.disabled = false; msg.style.color = "var(--red)"; msg.textContent = "Chưa sao lưu được (" + (S.cloud.err || "mất mạng") + ") — chưa đăng xuất để không mất dữ liệu. Kiểm tra mạng rồi thử lại."; return; }
+    try { if (rmd().push) await pushPost({ act: "off" }); } catch (_) {}
+    try { await PDB.clear(); } catch (_) {}
+    localStorage.removeItem(KEY); S = structuredClone(DEF); S.seen.a2hs = 1; save();
+    syncAppBadge(0); Sheet.close(); tab = "today"; render(); toast("Đã đăng xuất");
+  }
   const plainTxt = (h) => String(h).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
   function bellItems() {
     const c = calc(), out = [], d = dk();
@@ -1046,7 +1070,7 @@
     const box = $("#navAct"); if (!box) return;
     let n = 0; try { const seen = new Set(bellSeen()); n = bellItems().filter((x) => !seen.has(x.k)).length; } catch (e) { console.warn("bell", e); }
     syncAppBadge(n);
-    box.innerHTML = `<button class="bell press" data-act="bell" aria-label="Thông báo${n ? ` — ${n} mới` : ""}">${BELL_SVG}${n ? `<span class="bdg">${n > 9 ? "9+" : n}</span>` : ""}</button>`;
+    box.innerHTML = `<button class="bell press acct" data-act="acct" aria-label="Tài khoản">${ACCT_SVG}${cloudOn() ? "" : '<span class="adot"></span>'}</button><button class="bell press" data-act="bell" aria-label="Thông báo${n ? ` — ${n} mới` : ""}">${BELL_SVG}${n ? `<span class="bdg">${n > 9 ? "9+" : n}</span>` : ""}</button>`;
   }
   // số đỏ trên biểu tượng app ngoài màn hình chính = số chưa đọc trên chuông (sw.js đọc cache "pd-badge" khi có thông báo mới lúc app đóng)
   function syncAppBadge(n) {
@@ -1432,7 +1456,7 @@
   // màn nhập SĐT → gửi mã Zalo → nhập mã. auto=true: vừa nhập SĐT ở hồ sơ thì thấy số này đã có bản sao lưu
   function cloudOtpSheet(phone, auto) {
     phone = validPhone(phone || (S.cloud && (S.cloud.exists || S.cloud.phone)) || (S.profile && S.profile.phone));
-    Sheet.open(auto ? "Số này đã có dữ liệu sao lưu" : "Lấy lại dữ liệu đã sao lưu", `${auto ? `<p class="mt0">Số <b>${esc(maskPhone(phone))}</b> đã có dữ liệu sao lưu từ trước (ảnh, InBody, cân nặng…). Lấy về máy này nhé?</p>` : `<p class="mt0">Nhập số điện thoại bạn đã dùng trong app. PickDee sẽ <b>nhắn Zalo</b> cho số đó một mã 6 số.</p>`}${calc() && !auto ? `<p class="small mt8" style="color:var(--orange)">Dữ liệu đang có trên máy này sẽ được hỏi trước khi thay (app tự giữ 1 bản cũ).</p>` : ""}
+    Sheet.open(auto ? "Số này đã có dữ liệu sao lưu" : auto === 0 ? "Đăng nhập PickDee PT" : "Lấy lại dữ liệu đã sao lưu", `${auto ? `<p class="mt0">Số <b>${esc(maskPhone(phone))}</b> đã có dữ liệu sao lưu từ trước (ảnh, InBody, cân nặng…). Lấy về máy này nhé?</p>` : `<p class="mt0">Nhập số điện thoại bạn đã dùng trong app. PickDee sẽ <b>nhắn Zalo</b> cho số đó một mã 6 số.</p>`}${calc() && !auto ? `<p class="small mt8" style="color:var(--orange)">Dữ liệu đang có trên máy này sẽ được hỏi trước khi thay (app tự giữ 1 bản cũ).</p>` : ""}
       <div class="list mt12"><div class="field"><label for="oPh">Số điện thoại</label><input id="oPh" type="tel" inputmode="tel" autocomplete="tel" placeholder="09xx xxx xxx" value="${esc(phone)}"></div>
         <div class="field" id="oCodeRow" style="display:none"><label for="oCode">Mã Zalo</label><input id="oCode" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="6 số" style="letter-spacing:.3em"></div></div>
       <p class="small mt8" id="oMsg"></p>
@@ -2929,6 +2953,10 @@
       xferPaste: () => xferPaste(),
       sheetClose: () => Sheet.close(),
       bell: () => bellSheet(),
+      acct: () => acctSheet(),
+      acctLogin: () => cloudOtpSheet("", 0),
+      acctOut: () => acctOutSheet(),
+      acctOutYes: () => acctOut(),
       bellReadAll: () => { S.seen.bell2 = [...new Set([...bellSeen(), ...bellItems().map((x) => x.k)])].slice(-300); save(); bellSheet(); toast("Đã đánh dấu tất cả đã đọc"); },
       sleepLog: () => sleepSheet(),
       sleepSave: () => { const h = sleepCalc(); if (!h) { toast("Giờ ngủ chưa hợp lệ (1–16 giờ)"); return; } (S.sleep ||= {})[dk()] = { bed: $("#slBed").value, wake: $("#slWake").value, aw: num($("#slAw").value) || 0, h: Math.round(h * 100) / 100 }; save(); Sheet.close(); render(); toast("Đã ghi " + fmtH(h)); },
