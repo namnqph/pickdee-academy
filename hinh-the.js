@@ -42,7 +42,7 @@
     train: { sports: ["strength", "cardio", "pickleball"], days: 4, minutes: 60, place: "gym", level: 0, pbLevel: 1, steps: "", week: null, cyc: 1 },
     dayOv: {},
     sync: { device: "", phone: "", token: "", last: 0, pulled: 0 }, dev: {},
-    posture: {}, food: {}, water: {}, weights: [], waists: [], log: {}, kcalAdj: 0, adjLog: [], seen: {}, labels: []
+    posture: {}, food: {}, water: {}, weights: [], waists: [], photos: [], inbody: [], log: {}, kcalAdj: 0, adjLog: [], seen: {}, labels: []
   };
   let S = load();
   function load() {
@@ -1039,6 +1039,7 @@
     const app = $("#app");
     app.innerHTML = `<div class="view">${html}<p class="foot">Thông tin mang tính tham khảo, không thay thế chẩn đoán y khoa.<br>Dữ liệu chỉ lưu trên máy bạn · PickDee Coach</p></div>`;
     requestAnimationFrame(() => app.querySelectorAll(".bar i[data-w]").forEach((i) => (i.style.transform = `scaleX(${i.dataset.w})`)));
+    hydratePhotos();
     navObs();
   }
   function navObs() {
@@ -1141,6 +1142,8 @@
     }
     h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div><h3>Cân nặng</h3><p class="hint">${S.weights.length} lần ghi · đường vàng = xu hướng</p></div><button class="btn small" data-act="weigh">Ghi cân</button></div>${weightChart(c)}${waistLine()}</div>`;
 
+    h += progressCards(c);
+
     // Sức khoẻ
     const py = parqYes();
     h += `<h2 class="sect-h">Sức khoẻ</h2><div class="list">
@@ -1157,6 +1160,154 @@
       <button class="row" data-act="reset"><span class="t"><b style="color:var(--red)">Xoá toàn bộ dữ liệu</b></span></button>
     </div>`;
     return h;
+  }
+
+  /* =============== TIẾN ĐỘ: ảnh Before–After + phiếu InBody ===============
+     Ảnh lưu TRÊN MÁY (IndexedDB — không giới hạn 5MB như localStorage), không gửi lên máy chủ.
+     Phiếu InBody: ảnh gửi Edge body-inbody-scan (Gemini đọc số) rồi bỏ; chỉ giữ SỐ trong S.inbody. */
+  const PDB = {
+    db: null,
+    open() { return this.db || (this.db = new Promise((res, rej) => { const r = indexedDB.open("pd_hinhthe_photos", 1); r.onupgradeneeded = () => r.result.createObjectStore("p"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+    async op(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction("p", mode); const q = fn(t.objectStore("p")); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); },
+    put(k, v) { return this.op("readwrite", (st) => st.put(v, k)); },
+    get(k) { return this.op("readonly", (st) => st.get(k)); },
+    del(k) { return this.op("readwrite", (st) => st.delete(k)); },
+    clear() { return this.op("readwrite", (st) => st.clear()); }
+  };
+  const ANG = [["front", "Chính diện"], ["side", "Nghiêng"], ["back", "Sau lưng"]];
+  const angName = (a) => (ANG.find((x) => x[0] === a) || [, a])[1];
+  const photoDays = () => [...new Set(S.photos.map((x) => x.d))].sort();
+  const wOn = (d) => { const w = S.weights.filter((x) => x.d <= d).sort((a, b) => b.d.localeCompare(a.d))[0]; return w ? w.kg : null; };
+  const waOn = (d) => { const w = (S.waists || []).filter((x) => x.d <= d).sort((a, b) => b.d.localeCompare(a.d))[0]; return w ? w.cm : null; };
+  function hydratePhotos() {
+    document.querySelectorAll("img[data-pid]:not([src])").forEach(async (im) => { try { const v = await PDB.get(im.dataset.pid); if (v) im.src = v; else im.closest(".ba-ph")?.classList.add("gone"); } catch (_) {} });
+  }
+  const phImg = (p) => p ? `<img data-pid="${p.id}" alt="${angName(p.ang)} ${fmtDate(p.d)}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;background:var(--fill);display:block">` : `<div style="width:100%;aspect-ratio:3/4;border-radius:12px;background:var(--fill);display:flex;align-items:center;justify-content:center" class="muted small">Chưa có</div>`;
+  const dayLabel = (d) => { const kg = wOn(d), wa = waOn(d), ib = S.inbody.filter((x) => x.d <= d).at(-1); return `<b>${fmtDate(d)}</b><br><small class="muted">${kg ? n1(kg) + " kg" : ""}${wa ? " · eo " + n1(wa) : ""}${ib && ib.d === d && ib.pbf != null ? " · mỡ " + n1(ib.pbf) + "%" : ""}</small>`; };
+  function baPair(d1, d2, ang) {
+    const a = S.photos.find((x) => x.d === d1 && x.ang === ang), b = S.photos.find((x) => x.d === d2 && x.ang === ang);
+    return `<div class="grid2" style="gap:8px"><div><div class="small" style="margin-bottom:4px">Trước · ${dayLabel(d1)}</div>${phImg(a)}</div><div><div class="small" style="margin-bottom:4px">Sau · ${dayLabel(d2)}</div>${phImg(b)}</div></div>`;
+  }
+  let baAng = "front";
+  function progressCards(c) {
+    let h = `<h2 class="sect-h">Tiến độ cơ thể</h2>`;
+    const days = photoDays();
+    h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div><h3>Ảnh Before – After</h3><p class="hint">${days.length ? days.length + " lần chụp · ảnh chỉ lưu trên máy bạn" : "Ảnh chỉ lưu trên máy bạn, không gửi đi đâu"}</p></div><button class="btn small" data-act="progShoot">${ICON.cam} Chụp</button></div>`;
+    if (!days.length) h += `<p class="small mt8">Chụp ngay hôm nay làm ảnh <b>Before</b>, rồi 2–4 tuần chụp lại 1 lần. Cân có thể đứng yên vài tuần, nhưng ảnh sẽ cho bạn thấy cơ thể đang đổi.</p>`;
+    else {
+      const d1 = days[0], d2 = days.at(-1);
+      h += `<div class="seg mt12" style="display:flex;gap:6px">${ANG.map(([k, t]) => `<button class="btn small ${baAng === k ? "" : "sec"}" style="flex:1" data-act="baAng:${k}">${t}</button>`).join("")}</div><div class="mt12">${baPair(d1, d2, baAng)}</div>`;
+      if (days.length === 1) h += `<p class="hint mt8">Đã có ảnh Before. Chụp lại sau 2–4 tuần, cùng giờ, cùng chỗ đứng để so.</p>`;
+      else { const k1 = wOn(d1), k2 = wOn(d2), w1 = waOn(d1), w2 = waOn(d2); h += `<p class="small mt8">Sau <b>${Math.round((new Date(d2) - new Date(d1)) / 864e5)} ngày</b>${k1 && k2 && Math.abs(k2 - k1) >= 0.1 ? ` · cân ${k2 - k1 <= 0 ? "−" : "+"}${n1(Math.abs(k2 - k1))} kg` : ""}${w1 && w2 && Math.abs(w2 - w1) >= 0.1 ? ` · eo ${w2 - w1 <= 0 ? "−" : "+"}${n1(Math.abs(w2 - w1))} cm` : ""}</p>`; }
+      h += `<div class="btns mt12">${days.length > 1 ? `<button class="btn small sec" data-act="baShare">Lưu ảnh so sánh</button>` : ""}<button class="btn small sec" data-act="baAll">Tất cả ảnh</button></div>`;
+      const last = new Date(d2), due = (Date.now() - last) / 864e5 >= 14;
+      if (due) h += `<p class="hint mt8">Đã ${Math.round((Date.now() - last) / 864e5)} ngày chưa chụp — chụp lại để xem thay đổi.</p>`;
+    }
+    h += `</div>`;
+    h += inbodyCard(c);
+    return h;
+  }
+  const IBF = [["weight", "Cân nặng", "kg"], ["smm", "Cơ xương", "kg"], ["bfm", "Khối mỡ", "kg"], ["pbf", "Tỉ lệ mỡ", "%"], ["vfl", "Mỡ nội tạng", "mức"], ["bmr", "BMR", "kcal"], ["score", "Điểm InBody", ""], ["whr", "Eo/hông", ""]];
+  const IB_GOOD = { weight: 0, smm: 1, bfm: -1, pbf: -1, vfl: -1, bmr: 1, score: 1, whr: -1 }; // hướng tốt
+  function inbodyCard(c) {
+    const L = S.inbody.slice().sort((a, b) => a.d.localeCompare(b.d)), z = L.at(-1), y = L.at(-2), f0 = L[0];
+    let h = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div><h3>InBody / máy đo cơ thể</h3><p class="hint">${L.length ? L.length + " lần đo · gần nhất " + fmtDate(z.d) : "Chụp phiếu kết quả — app tự đọc số"}</p></div><button class="btn small" data-act="ibShoot">${ICON.cam} Chụp phiếu</button></div>`;
+    if (!z) return h + `<p class="small mt8">Đo InBody ở phòng gym/phòng khám thì chụp phiếu kết quả: app đọc cân nặng, cơ, mỡ, mỡ nội tạng và <b>mục tiêu trên phiếu</b> (giảm bao nhiêu mỡ, tăng bao nhiêu cơ) để đặt mục tiêu cho bạn. Đo lại mỗi 4–6 tuần, cùng giờ, trước khi ăn.</p><div class="btns mt8"><button class="btn small ghost" data-act="ibManual">Nhập tay</button></div></div>`;
+    const dl = (k, a, b) => { if (a == null || b == null) return ""; const d = Math.round((b - a) * 10) / 10; if (!d) return `<small class="muted"> =</small>`; const g = IB_GOOD[k] ? Math.sign(d) === IB_GOOD[k] : null; return `<small style="color:${g == null ? "var(--label2)" : g ? "var(--green)" : "var(--red)"}"> ${d > 0 ? "+" : "−"}${n1(Math.abs(d))}</small>`; };
+    h += `<table class="tbl mt8"><tr><th></th><th style="text-align:right">${fmtDate(z.d)}</th>${y ? `<th style="text-align:right">so lần trước</th>` : ""}${L.length > 2 ? `<th style="text-align:right">so lần đầu</th>` : ""}</tr>${IBF.filter(([k]) => z[k] != null).map(([k, t, u]) => `<tr><td>${t}</td><td style="text-align:right"><b>${k === "whr" ? z[k] : n1(z[k])}</b> <small class="muted">${u}</small></td>${y ? `<td style="text-align:right">${dl(k, y[k], z[k])}</td>` : ""}${L.length > 2 ? `<td style="text-align:right">${dl(k, f0[k], z[k])}</td>` : ""}</tr>`).join("")}</table>`;
+    if (z.vfl != null && z.vfl >= 10) h += `<p class="small mt8" style="color:var(--orange)">Mỡ nội tạng mức ${z.vfl} (≥ 10 là cao): ưu tiên giảm mỡ, ít đồ ngọt/rượu bia, cardio vùng 2.</p>`;
+    if (z.fat_control != null || z.muscle_control != null || z.target_weight != null) {
+      h += `<div class="list mt12"><div class="row"><span class="t"><b>🎯 Mục tiêu theo phiếu ${fmtDate(z.d)}</b><small>${[z.target_weight != null ? `Cân mục tiêu <b style="display:inline">${n1(z.target_weight)} kg</b>` : "", z.fat_control ? `${z.fat_control < 0 ? "giảm" : "tăng"} ${n1(Math.abs(z.fat_control))} kg mỡ` : "", z.muscle_control ? `${z.muscle_control > 0 ? "tăng" : "giảm"} ${n1(Math.abs(z.muscle_control))} kg cơ` : ""].filter(Boolean).join(" · ")}</small>${z.target_weight != null ? `<small class="muted">${num(S.goal.targetW) === z.target_weight ? "Đang dùng làm mục tiêu cân nặng của app." : `Mục tiêu app đang là ${S.goal.targetW ? n1(num(S.goal.targetW)) + " kg" : "chưa đặt"}.`}</small>` : ""}</span>${z.target_weight != null && num(S.goal.targetW) !== z.target_weight ? `<button class="btn small" style="flex:none" data-act="ibGoal">Dùng</button>` : ""}</div></div>`;
+      if (y && (y.fat_control != null || y.muscle_control != null) && z.bfm != null && y.bfm != null) { const fd = z.bfm - y.bfm, md = (z.smm ?? 0) - (y.smm ?? 0); h += `<p class="small mt8">Lần trước phiếu đặt ${y.fat_control ? `${y.fat_control < 0 ? "giảm" : "tăng"} ${n1(Math.abs(y.fat_control))} kg mỡ` : ""}${y.muscle_control ? ` · tăng ${n1(y.muscle_control)} kg cơ` : ""} — bạn đã ${fd <= 0 ? "giảm" : "tăng"} <b>${n1(Math.abs(fd))} kg mỡ</b>${z.smm != null && y.smm != null ? `, cơ ${md >= 0 ? "+" : "−"}${n1(Math.abs(md))} kg` : ""}.</p>`; }
+    }
+    h += `<div class="btns mt12"><button class="btn small sec" data-act="ibList">Lịch sử</button><button class="btn small ghost" data-act="ibManual">Nhập tay</button></div></div>`;
+    return h;
+  }
+  /* ---- chụp ảnh tiến độ ---- */
+  let progAng = "front", progDay = null;
+  function progShootSheet() {
+    progDay = dk();
+    const have = S.photos.filter((x) => x.d === progDay);
+    Sheet.open("Chụp ảnh tiến độ", `<p class="hint mt0">Mẹo để so được: chụp <b>buổi sáng trước khi ăn</b>, cùng chỗ đứng, cùng ánh sáng, cùng đồ (áo bó/đồ bơi), điện thoại ngang thắt lưng cách ~2 m — nhờ người chụp hoặc dựng máy hẹn giờ.</p>
+      <div class="list mt12">${ANG.map(([k, t]) => { const p = have.find((x) => x.ang === k); return `<button class="row press" data-act="progAng:${k}" style="width:100%;text-align:left"><span class="t"><b>${t}</b><small>${p ? "✓ Đã chụp hôm nay — bấm để chụp lại" : "Chưa chụp"}</small></span>${ICON.cam}</button>`; }).join("")}</div>
+      <p class="hint mt12">Ảnh chỉ lưu trong app trên máy này. Xoá app/dữ liệu trình duyệt là mất ảnh — muốn giữ lâu thì bấm "Lưu ảnh so sánh" để lưu về Ảnh.</p>`);
+  }
+  async function onProgFile(file) {
+    if (!file) return;
+    let r; try { r = await resizeImage(file, 1100, 0.8); } catch (e) { toast(e.message); return; }
+    const old = S.photos.find((x) => x.d === progDay && x.ang === progAng);
+    const id = "ph_" + uid();
+    try { await PDB.put(id, r.data); } catch (_) { toast("Máy hết chỗ lưu ảnh"); return; }
+    if (old) { PDB.del(old.id).catch(() => {}); S.photos = S.photos.filter((x) => x !== old); }
+    S.photos.push({ id, d: progDay, ang: progAng }); save();
+    baAng = progAng; render(); progShootSheet(); toast("Đã lưu ảnh " + angName(progAng).toLowerCase());
+  }
+  function baAllSheet() {
+    const days = photoDays().reverse();
+    Sheet.open("Tất cả ảnh tiến độ", days.map((d) => `<div class="sect">${dayLabel(d)}</div><div class="grid3" style="gap:6px">${ANG.map(([k]) => { const p = S.photos.find((x) => x.d === d && x.ang === k); return p ? `<div>${phImg(p)}<button class="btn small ghost" style="width:100%" data-act="phDel:${p.id}">Xoá</button></div>` : `<div>${phImg(null)}</div>`; }).join("")}</div>`).join(""));
+    hydratePhotos();
+  }
+  async function baShare() {
+    const days = photoDays(), d1 = days[0], d2 = days.at(-1);
+    const a = S.photos.find((x) => x.d === d1 && x.ang === baAng), b = S.photos.find((x) => x.d === d2 && x.ang === baAng);
+    if (!a || !b) return toast("Góc " + angName(baAng).toLowerCase() + " chưa có đủ 2 ảnh");
+    const ld = (id) => PDB.get(id).then((src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }));
+    const [ia, ib] = await Promise.all([ld(a.id), ld(b.id)]);
+    const W = 600, H = 800, P = 24, TOP = 110, cv = document.createElement("canvas"); cv.width = W * 2 + P * 3; cv.height = H + TOP + 90;
+    const g = cv.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, cv.width, cv.height);
+    const fit = (im, x) => { const s = Math.max(W / im.width, H / im.height), w = im.width * s, h = im.height * s; g.save(); g.beginPath(); g.rect(x, TOP, W, H); g.clip(); g.drawImage(im, x + (W - w) / 2, TOP + (H - h) / 2, w, h); g.restore(); };
+    fit(ia, P); fit(ib, W + P * 2);
+    g.fillStyle = "#ffc629"; g.font = "700 44px -apple-system,system-ui,sans-serif"; g.textAlign = "center"; g.fillText("BEFORE  →  AFTER", cv.width / 2, 66);
+    const lab = (d, x) => { const kg = wOn(d), wa = waOn(d); g.fillStyle = "#fff"; g.font = "600 30px -apple-system,system-ui,sans-serif"; g.fillText(fmtDate(d) + (kg ? " · " + n1(kg) + " kg" : "") + (wa ? " · eo " + n1(wa) : ""), x + W / 2, TOP + H + 50); };
+    lab(d1, P); lab(d2, W + P * 2);
+    g.fillStyle = "#8e8e93"; g.font = "500 22px -apple-system,system-ui,sans-serif"; g.fillText("PickDee · pickdee.vn/hinh-the", cv.width / 2, cv.height - 14);
+    const blob = await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.9)); const fname = `before-after-${d2}.jpg`;
+    const fileO = new File([blob], fname, { type: "image/jpeg" });
+    if (navigator.canShare && navigator.canShare({ files: [fileO] })) { try { await navigator.share({ files: [fileO] }); return; } catch (_) { return; } }
+    const u = URL.createObjectURL(blob), el = document.createElement("a"); el.href = u; el.download = fname; el.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+  }
+  /* ---- InBody ---- */
+  let ibDraft = null;
+  async function onIbFile(file) {
+    if (!file) return;
+    let r; try { r = await resizeImage(file, 1600, 0.85); } catch (e) { toast(e.message); return; }
+    const body = Sheet.open("Đang đọc phiếu", `<div class="pose-shot"><img src="${r.data}" alt="Phiếu InBody"></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Đang đọc số trên phiếu…</b></div><p class="hint mt8">Khoảng 5–15 giây.</p></div>`);
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 40000);
+    try {
+      const res = await fetch(SB_URL + "/functions/v1/body-inbody-scan", { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image: r.data }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) throw new Error(d.error || "Không đọc được, thử lại.");
+      if (Sheet.body() !== body) return;
+      if (!d.is_report) { body.innerHTML = `<div class="pose-shot"><img src="${r.data}" alt=""></div><div class="warn y">${ICON.info}<div>Không thấy số trên phiếu. Chụp thẳng, đủ sáng, rõ cả tờ (không bị loá) — hoặc nhập tay.</div></div><div class="btns"><button class="btn sec" data-act="ibManual">Nhập tay</button><button class="btn" data-act="ibShoot">Chụp lại</button></div>`; return; }
+      ibDraft = d; ibEdit(d.note);
+    } catch (e) {
+      if (Sheet.body() !== body) return;
+      body.innerHTML = `<div class="warn">${ICON.warn}<div>${esc(e.name === "AbortError" ? "Mạng chậm quá, thử lại." : e instanceof TypeError ? "Mất mạng hoặc mạng yếu, thử lại." : e.message)}</div></div><div class="btns"><button class="btn sec" data-act="ibManual">Nhập tay</button><button class="btn" data-act="ibShoot">Chụp lại</button></div>`;
+    } finally { clearTimeout(timer); }
+  }
+  const IB_EDIT = [...IBF, ["target_weight", "Cân nặng mục tiêu", "kg"], ["fat_control", "Kiểm soát mỡ (− là giảm)", "kg"], ["muscle_control", "Kiểm soát cơ (+ là tăng)", "kg"]];
+  function ibEdit(note) {
+    const d = ibDraft || {}, date = d.date && d.date <= dk() ? d.date : dk();
+    Sheet.open("Kết quả đo cơ thể", `${note ? `<div class="warn y">${ICON.info}<div>${esc(note)}</div></div>` : ""}<p class="hint mt0">${d.device ? esc(d.device) + " · " : ""}Soát lại số với phiếu, sai thì sửa. Ô trống = phiếu không có.</p>
+      <div class="list mt12"><div class="field"><label for="ib_d">Ngày đo</label><input id="ib_d" type="date" value="${date}" max="${dk()}"></div>${IB_EDIT.map(([k, t, u]) => `<div class="field"><label for="ib_${k}">${t}</label><input id="ib_${k}" inputmode="decimal" value="${d[k] ?? ""}"><span class="u">${u}</span></div>`).join("")}</div>
+      <label class="row mt12" style="gap:10px"><input type="checkbox" id="ib_goal" checked style="width:22px;height:22px"><span class="t"><b>Dùng cân mục tiêu trên phiếu làm mục tiêu app</b><small>App tính lại calo, lộ trình theo mục tiêu mới</small></span></label>
+      <div class="btns mt12"><button class="btn" data-act="ibSave">Lưu kết quả</button></div>`);
+  }
+  function ibSave() {
+    const g = (k) => { const v = ($("#ib_" + k) || {}).value; const x = parseFloat(String(v || "").replace(",", ".")); return isFinite(x) ? x : null; };
+    const d = ($("#ib_d") || {}).value || dk(), e = { d, device: (ibDraft && ibDraft.device) || "" };
+    IB_EDIT.forEach(([k]) => (e[k] = g(k)));
+    if (e.weight == null || e.weight < 25 || e.weight > 300) return toast("Cần có cân nặng");
+    S.inbody = S.inbody.filter((x) => x.d !== d); S.inbody.push(e); S.inbody.sort((a, b) => a.d.localeCompare(b.d));
+    S.weights = S.weights.filter((w) => w.d !== d); S.weights.push({ d, kg: e.weight, src: "inbody" }); S.weights.sort((a, b) => a.d.localeCompare(b.d));
+    const latest = S.inbody.at(-1) === e;
+    if (latest) { S.profile.weight = String(e.weight); if (e.pbf != null) S.profile.bf = String(e.pbf); }
+    if (latest && e.target_weight != null && ($("#ib_goal") || {}).checked) { S.goal.targetW = String(e.target_weight); if (!S.goal.startW) S.goal.startW = String(e.weight); }
+    ibDraft = null; save(); Sheet.close(); tab = "body"; render(); toast("Đã lưu kết quả đo");
+  }
+  function ibListSheet() {
+    const L = S.inbody.slice().reverse();
+    Sheet.open("Lịch sử đo cơ thể", `<table class="tbl"><tr><th>Ngày</th><th style="text-align:right">Cân</th><th style="text-align:right">Cơ</th><th style="text-align:right">Mỡ %</th><th style="text-align:right">Nội tạng</th><th></th></tr>${L.map((x) => `<tr><td>${fmtDate(x.d)}</td><td style="text-align:right">${x.weight != null ? n1(x.weight) : "–"}</td><td style="text-align:right">${x.smm != null ? n1(x.smm) : "–"}</td><td style="text-align:right">${x.pbf != null ? n1(x.pbf) : "–"}</td><td style="text-align:right">${x.vfl ?? "–"}</td><td style="text-align:right"><button class="btn small ghost" data-act="ibDel:${x.d}">Xoá</button></td></tr>`).join("")}</table>`);
   }
   function goalSentence(c) {
     const S0 = S.goal; const G = GOALS[c.type];
@@ -2403,6 +2554,18 @@
       reset: () => {
         Sheet.open("Xoá toàn bộ dữ liệu?", `<p>Hồ sơ, nhật ký ăn, cân nặng, kết quả tư thế trên máy này sẽ bị xoá vĩnh viễn. Nên <b>sao lưu</b> trước.</p><div class="btns mt12"><button class="btn sec" data-act="export">Sao lưu trước</button><button class="btn" style="background:var(--red);color:#fff" data-act="resetYes">Xoá hết</button></div>`);
       },
+      progShoot: () => progShootSheet(),
+      progAng: () => { progAng = a1; const f = $("#fileProg"); f.value = ""; f.click(); },
+      baAng: () => { baAng = a1; render(); },
+      baAll: () => baAllSheet(),
+      baShare: () => baShare().catch(() => toast("Không tạo được ảnh so sánh")),
+      phDel: () => { PDB.del(a1).catch(() => {}); S.photos = S.photos.filter((x) => x.id !== a1); save(); render(); photoDays().length ? baAllSheet() : Sheet.close(); toast("Đã xoá ảnh"); },
+      ibShoot: () => { Sheet.el && Sheet.close(); const f = $("#fileIb"); f.value = ""; f.click(); },
+      ibManual: () => { ibDraft = Object.assign({}, S.inbody.at(-1) || { weight: latestW() }, { date: dk(), device: "" }); ibEdit(""); },
+      ibSave: () => ibSave(),
+      ibGoal: () => { const z = S.inbody.at(-1); if (!z || z.target_weight == null) return; S.goal.targetW = String(z.target_weight); save(); render(); toast("Đã đặt mục tiêu " + n1(z.target_weight) + " kg"); },
+      ibList: () => ibListSheet(),
+      ibDel: () => { S.inbody = S.inbody.filter((x) => x.d !== a1); save(); render(); S.inbody.length ? ibListSheet() : Sheet.close(); toast("Đã xoá"); },
       suppHide: () => { S.seen.suppHide = dk(addDays(new Date(), 7)); save(); render(); },
       mealSnap: () => { wantMeal = a1; clearTimeout(window._wmT); window._wmT = setTimeout(() => { wantMeal = null; }, 5 * 60e3); Sheet.el && Sheet.close(); const f = $("#fileFood"); f.value = ""; f.click(); },
       mealAte: () => { const s = SLOTS.find((x) => x.id === a1); const c = calc(); const k = Math.round(stampTarget(c) * s.sh / 10) * 10;
@@ -2416,7 +2579,7 @@
       pushOn: () => pushOn(),
       pushOff: () => pushOff(),
       remPhu: () => { rmd().phu = !rmd().phu; save(); render(); if (rmd().push) pushPost({ act: "times", times: pushTimes(), flags: pushFlags() }); },
-      resetYes: () => { localStorage.removeItem(KEY); S = structuredClone(DEF); Sheet.close(); tab = "today"; render(); toast("Đã xoá dữ liệu"); }
+      resetYes: () => { localStorage.removeItem(KEY); PDB.clear().catch(() => {}); S = structuredClone(DEF); Sheet.close(); tab = "today"; render(); toast("Đã xoá dữ liệu"); }
     };
     if (A[act]) { e.preventDefault(); A[act](); }
   });
@@ -2441,6 +2604,8 @@
     if (el.tagName === "SELECT" && el.dataset.bind) { setP(el.dataset.bind, el.value); if (el.dataset.re && Sheet.el) { const b = Sheet.body(); b.innerHTML = wizHTML(); } }
   });
   $("#fileFood").addEventListener("change", (e) => onFoodFile(e.target.files[0]));
+  $("#fileProg").addEventListener("change", (e) => onProgFile(e.target.files[0]));
+  $("#fileIb").addEventListener("change", (e) => onIbFile(e.target.files[0]));
   $("#fileLabel") && $("#fileLabel").addEventListener("change", (e) => onLabelFile(e.target.files[0]));
   $("#filePose").addEventListener("change", (e) => poseFromFile(fileTarget.pose, e.target.files[0]));
   $("#fileImport").addEventListener("change", async (e) => {
