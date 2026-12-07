@@ -899,6 +899,55 @@
       ${m.notes.length ? `<p class="small mt8">${m.notes.join(" ")}</p>` : ""}
       <div class="btns mt12"><button class="btn small" data-act="mealSnap:${slot.id}">${ICON.cam} Ăn xong chụp lại</button></div></div>`;
   }
+
+  /* ----- Gợi ý THỰC PHẨM BỔ SUNG (whey / omega-3 / D3K2) — đọc nhật ký ăn thật, lọc bệnh lý + thuốc + dị ứng -----
+     Ăn đủ thì KHÔNG gợi ý. Link Shopee (tiếp thị liên kết) lấy từ HT_DATA.SUPP; link trống thì chỉ hiện lời khuyên. */
+  const FATFISH = /cá hồi|cá thu|cá ngừ|cá mòi|cá trích|cá nục|cá saba|cá chim|salmon|mackerel|sardine|tuna/i;
+  function suppAdvice(c) {
+    const R = restr(), t = (S.health.meds || "").toLowerCase();
+    const anticoag = /chống đông|đông máu|warfarin|sintrom|acenocoumarol|aspirin|clopidogrel|plavix|xarelto|rivaroxaban|apixaban|eliquis|dabigatran|pradaxa/.test(t);
+    const days = [], today = dk();
+    for (let i = 1; i <= 7; i++) { const d = dk(addDays(new Date(), -i)), a = S.food[d] || []; if (a.length >= 2) days.push({ d, a }); }
+    const known = days.length >= 3;
+    const pAvg = known ? days.reduce((x, y) => x + dayTotals(y.d).p, 0) / days.length : null;
+    const fish = Object.keys(S.food).filter((d) => d < today && d >= dk(addDays(new Date(), -7))).reduce((n, d) => n + S.food[d].filter((m) => FATFISH.test(m.name || "")).length, 0);
+    const out = [], stop = [];
+    if (hasCond(c, "pregnant") || hasCond(c, "kidney")) {
+      stop.push(hasCond(c, "kidney") ? "Bệnh thận mạn: <b>không tự uống whey/đạm bổ sung</b>, vitamin D cũng theo chỉ định bác sĩ thận." : "Đang mang thai/sau sinh: dùng loại bổ sung <b>bác sĩ sản kê</b>, không tự mua thêm.");
+      return { out, stop, known };
+    }
+    const pGap = known && pAvg < c.protein * 0.85;
+    out.push({ k: R.vegan || R.noDairy ? "plant" : "whey", hit: pGap,
+      why: pGap ? `7 ngày qua bạn ăn trung bình <b>${n0(pAvg)} g đạm/ngày</b>, mục tiêu ${c.protein} g — thiếu ~${n0(c.protein - pAvg)} g. Ưu tiên thêm thịt/cá/trứng/đậu vào bữa; khó ăn thêm thì 1 muỗng sau buổi tập là đủ bù.`
+        : `Mục tiêu ${c.protein} g đạm/ngày. Ăn đủ từ bữa chính thì <b>không cần</b>; chỉ dùng khi bận, ăn không kịp, hoặc ngay sau buổi tập.`,
+      warn: R.noDairy && !R.vegan ? "Bạn tránh sữa nên gợi ý đạm thực vật thay whey." : (R.noSoy ? "Chọn loại đạm đậu Hà Lan (pea), tránh soy." : "") });
+    if (anticoag) stop.push("Bạn đang dùng thuốc <b>chống đông/aspirin</b>: KHÔNG tự uống omega-3 liều cao và vitamin K2 — hỏi bác sĩ trước.");
+    else {
+      const fGap = known ? fish < 2 : false;
+      out.push({ k: R.noFish || R.veg ? "algae" : "omega3", hit: fGap,
+        why: (known ? `7 ngày qua bạn ăn cá béo (cá hồi, thu, ngừ, nục, mòi…) <b>${fish} lần</b> — nên 2 lần/tuần. ` : "Nên ăn cá béo (cá hồi, thu, ngừ, nục, mòi) 2 lần/tuần. ") + (fGap ? "Chưa đủ thì 1 viên omega-3 mỗi ngày bù được." : "Ăn đủ thì không cần viên uống."),
+        warn: hasCond(c, "heart") || hasCond(c, "lipid") ? "Có bệnh tim/mỡ máu: hỏi bác sĩ liều phù hợp." : "" });
+      out.push({ k: "d3k2", hit: hasCond(c, "osteoporosis"),
+        why: hasCond(c, "osteoporosis") ? "Loãng xương: vitamin D giúp hấp thu canxi — <b>nên xét nghiệm vitamin D</b> rồi uống theo bác sĩ." : "Hợp người <b>làm văn phòng, ít ra nắng</b> (chơi pickleball ngoài trời thường đã đủ). Chắc nhất là xét nghiệm vitamin D trước.",
+        warn: "" });
+    }
+    return { out, stop, known };
+  }
+  function suppItem(x) {
+    const P = D.SUPP[x.k];
+    return `<div class="row" style="align-items:flex-start"><span class="t"><b>${P.name}</b><small>${x.why.replace(/<b>/g, '<b style="display:inline;font-weight:600;color:var(--label)">')}</small><small class="muted">Liều: ${P.dose}</small>${x.warn ? `<small style="color:var(--orange)">${x.warn}</small>` : ""}</span>${P.link ? `<a class="btn small sec" style="flex:none;text-decoration:none;white-space:nowrap" href="${P.link}" target="_blank" rel="sponsored noopener">Xem Shopee</a>` : ""}</div>`;
+  }
+  const SUPP_FOOT = `<p class="hint mt8">Thực phẩm bổ sung không thay thế bữa ăn, không phải thuốc chữa bệnh. Nút “Xem Shopee” là link tiếp thị liên kết của PickDee — giá với bạn không đổi.</p>`;
+  function suppCard(c) { // tab Dinh dưỡng — luôn hiện, có giải thích khi nào KHÔNG cần
+    const A = suppAdvice(c);
+    return `<div class="sect">Bổ sung — chỉ khi ăn chưa đủ</div><div class="card">${A.stop.map((t) => `<p class="small" style="color:var(--orange)">⚠️ ${t}</p>`).join("")}${A.out.length ? `<div class="list mt8">${A.out.map(suppItem).join("")}</div>` : ""}${A.known ? "" : `<p class="hint mt8">Ghi bữa ăn ≥ 3 ngày để app biết bạn thiếu gì thật.</p>`}${SUPP_FOOT}</div>`;
+  }
+  function suppTodayCard(c) { // trang Hôm nay — CHỈ hiện khi nhật ký cho thấy thiếu thật, ẩn được 7 ngày
+    if (S.seen.suppHide && S.seen.suppHide > dk()) return "";
+    const A = suppAdvice(c), hit = A.out.filter((x) => x.hit && x.k !== "d3k2");
+    if (!hit.length) return "";
+    return `<div class="sect">Bạn đang thiếu</div><div class="card"><div class="list">${hit.map(suppItem).join("")}</div>${SUPP_FOOT}<div class="btns mt8"><button class="btn small ghost" data-act="suppHide">Ẩn 7 ngày</button></div></div>`;
+  }
   /* ----- Thông báo đẩy nhắc bữa (chạy cả khi đóng app) ----- */
   const PUSH_URL = SB_URL + "/functions/v1/body-meal-push";
   const VAPID = "BBTX2lpI1qdfCnsbAgEARxkgYeAPqmME7OnaGmx4rFzLMrhiAzK2xDS9fsswouwp4YPtEtX8TIQF68IEn6zSbgI";
@@ -1034,6 +1083,7 @@
       <div><span>Đạm</span><b>${n0(tt.p)}/${c.protein} g</b></div></div></div><p class="hint mt8">Mục tiêu calo đã tính sẵn các buổi tập trong tuần — ngày tập không cần ăn bù thêm.</p>${syncOn() && S.dev[today] ? `<p class="small mt8">⌚ Hôm nay: ${S.dev[today].s != null ? n0(S.dev[today].s) + " bước · " : ""}${S.dev[today].a != null ? n0(S.dev[today].a) + " kcal vận động" : ""}${S.dev[today].x ? `<br>🏅 ${wkLine(S.dev[today].x)}` : ""} <span class="muted">(đồng bộ ${new Date(S.sync.last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })})</span> <a href="${scRun()}" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">↻ Cập nhật</a></p>` : ""}</div>`;
     h += remindCard(c);
     h += mealPlanCard(c);
+    h += suppTodayCard(c);
     h += energyCards(c);
     if (showInstall()) h += installCard();
     if (syncOn()) {
@@ -1861,6 +1911,7 @@
       h += `<div class="card mt12"><div style="display:flex;justify-content:space-between;align-items:center"><div><h3>Nước</h3><p class="hint">${n0(wt)} / ${n0(c.water)} ml</p></div><div class="btns" style="flex:none"><button class="btn small sec" data-act="water:-250">−</button><button class="btn small" data-act="water:250">+250 ml</button></div></div></div>`;
     }
     h += `<div class="card"><h3>Nguyên tắc đĩa ăn</h3><p class="small mt8">½ đĩa <b>rau</b> · ¼ đĩa <b>đạm</b> (bằng lòng bàn tay) · ¼ đĩa <b>tinh bột</b> (bằng nắm tay) · 1 ngón cái <b>chất béo</b>.</p><p class="small mt8">Đạm chia đều 4 bữa, mỗi bữa ${Math.round(c.protein / 4)} g. Tinh bột dồn quanh giờ tập.</p>${c.conds.filter((x) => x.food).map((x) => `<p class="small mt8"><b>${x.name}:</b> ${x.food}</p>`).join("")}${S.health.allergy ? `<p class="small mt8"><b>Dị ứng/không ăn:</b> ${esc(S.health.allergy)}</p>` : ""}</div>`;
+    h += suppCard(c);
     h += remindSettings();
     return h;
   }
@@ -2352,6 +2403,7 @@
       reset: () => {
         Sheet.open("Xoá toàn bộ dữ liệu?", `<p>Hồ sơ, nhật ký ăn, cân nặng, kết quả tư thế trên máy này sẽ bị xoá vĩnh viễn. Nên <b>sao lưu</b> trước.</p><div class="btns mt12"><button class="btn sec" data-act="export">Sao lưu trước</button><button class="btn" style="background:var(--red);color:#fff" data-act="resetYes">Xoá hết</button></div>`);
       },
+      suppHide: () => { S.seen.suppHide = dk(addDays(new Date(), 7)); save(); render(); },
       mealSnap: () => { wantMeal = a1; clearTimeout(window._wmT); window._wmT = setTimeout(() => { wantMeal = null; }, 5 * 60e3); Sheet.el && Sheet.close(); const f = $("#fileFood"); f.value = ""; f.click(); },
       mealAte: () => { const s = SLOTS.find((x) => x.id === a1); const c = calc(); const k = Math.round(stampTarget(c) * s.sh / 10) * 10;
         Sheet.open(`Đã ăn ${s.lbl} — ăn cỡ nào?`, `<p class="small">Không có ảnh thì app ghi <b>ước lượng</b> theo cỡ bữa. Lần sau chụp trước khi ăn để số chuẩn hơn.</p><div class="list mt12">${[["Ít", 0.7], ["Vừa", 1], ["Nhiều", 1.35]].map(([n, m]) => `<button class="row" data-act="mealEst:${a1}:${m}"><span class="t"><b>${n}</b><small>~${n0(k * m)} kcal · ${n0(c.protein * s.sh * m * 0.8)} g đạm</small></span>${ICON.chev}</button>`).join("")}</div><div class="btns mt12" style="flex-direction:column"><button class="btn" data-act="mealSnap:${a1}">${ICON.cam} Vẫn còn đồ ăn — chụp</button><button class="btn sec" data-act="addFoodFor:${a1}">Tìm đúng món đã ăn</button></div>`); },

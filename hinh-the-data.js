@@ -389,5 +389,16 @@
   };
   const PT = { FIX, ISSUE, DESK_Q, MB };
 
-  window.HT_DATA = { PARQ, CONDITIONS, EX, CORRECTIVE, FOODS, PT };
+
+  /* ---------- Thực phẩm bổ sung gợi ý (link tiếp thị liên kết Shopee) ----------
+     link: dán link s.shopee.vn/... của anh Nam. Link trống → app chỉ hiện lời khuyên, không hiện nút mua. */
+  const SUPP = {
+    whey: { name: "Whey Protein", dose: "1 muỗng (~30 g bột) ≈ 24 g đạm · ~120 kcal", link: "" },
+    plant: { name: "Đạm thực vật (pea/soy protein)", dose: "1 muỗng ≈ 20–24 g đạm · ~120 kcal", link: "" },
+    omega3: { name: "Dầu cá Omega-3", dose: "Tổng EPA + DHA 250–500 mg/ngày (đọc nhãn, không phải số mg dầu cá)", link: "https://s.shopee.vn/9pgSjDytf0" },
+    algae: { name: "Omega-3 từ tảo (cho người ăn chay/dị ứng cá)", dose: "EPA + DHA 250–500 mg/ngày", link: "" },
+    d3k2: { name: "Vitamin D3 + K2", dose: "D3 1.000–2.000 IU/ngày, uống trong bữa có chất béo — không quá 4.000 IU", link: "https://s.shopee.vn/9V3cKjaf13" }
+  };
+
+  window.HT_DATA = { PARQ, CONDITIONS, EX, CORRECTIVE, FOODS, PT, SUPP };
 })();
