@@ -42,7 +42,7 @@
     train: { sports: ["strength", "cardio", "pickleball"], days: 4, minutes: 60, place: "gym", level: 0, pbLevel: 1, steps: "", week: null, cyc: 1 },
     dayOv: {},
     sync: { device: "", phone: "", token: "", last: 0, pulled: 0 }, dev: {},
-    posture: {}, food: {}, water: {}, weights: [], waists: [], photos: [], inbody: [], backup: {}, log: {}, kcalAdj: 0, adjLog: [], seen: {}, labels: []
+    posture: {}, food: {}, water: {}, weights: [], waists: [], photos: [], inbody: [], backup: {}, cloud: {}, log: {}, kcalAdj: 0, adjLog: [], seen: {}, labels: []
   };
   let S = load();
   function load() {
@@ -61,6 +61,7 @@
     saveT = setTimeout(() => {
       try { localStorage.setItem(KEY, JSON.stringify(S)); }
       catch (e) { toast("Bộ nhớ máy đầy — hãy xoá bớt ảnh món ăn cũ"); }
+      if (typeof cloudSoon === "function") cloudSoon();
     }, 120);
   }
   /* ===== Thêm vào Màn hình chính (giữ dữ liệu NGAY TRÊN MÁY) =====
@@ -1043,7 +1044,7 @@
     $("#navTitle").textContent = TITLES[tab];
     const html = { today: vToday, body: vBody, posture: vPosture, train: vTrain, food: vFood }[tab]();
     const app = $("#app");
-    app.innerHTML = `<div class="view">${html}<p class="foot">Thông tin mang tính tham khảo, không thay thế chẩn đoán y khoa.<br>Dữ liệu chỉ lưu trên máy bạn · PickDee Coach</p></div>`;
+    app.innerHTML = `<div class="view">${html}<p class="foot">Thông tin mang tính tham khảo, không thay thế chẩn đoán y khoa.<br>${cloudOn() ? "Dữ liệu lưu trên máy bạn + bản sao lưu mã hoá chỉ bạn mở được" : "Dữ liệu chỉ lưu trên máy bạn"} · PickDee Coach</p></div>`;
     requestAnimationFrame(() => app.querySelectorAll(".bar i[data-w]").forEach((i) => (i.style.transform = `scaleX(${i.dataset.w})`)));
     hydratePhotos();
     navObs();
@@ -1079,7 +1080,7 @@
     const greet = hi < 11 ? "Chào buổi sáng" : hi < 14 ? "Chào buổi trưa" : hi < 18 ? "Chào buổi chiều" : "Chào buổi tối";
     let h = head(greet, new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" }));
     if (!c) {
-      h += `<div class="hero"><h2>Huấn luyện viên cá nhân<br>+ chuyên gia dinh dưỡng<br>trong điện thoại của bạn</h2><p>BMR · TDEE · sàng lọc bệnh lý · chấm tư thế bằng ảnh · lịch tập kháng lực, cardio, Pickleball · chụp món ăn tính calo.</p><button class="btn" data-act="wizard">Bắt đầu đánh giá — 3 phút</button>${isStandalone() && isIPhone() ? `<button class="btn sec mt8" style="background:rgba(255,255,255,.14);color:#fff" data-act="xferPaste">Đã dùng trong Safari? Dán dữ liệu</button>` : ""}</div>`;
+      h += `<div class="hero"><h2>Huấn luyện viên cá nhân<br>+ chuyên gia dinh dưỡng<br>trong điện thoại của bạn</h2><p>BMR · TDEE · sàng lọc bệnh lý · chấm tư thế bằng ảnh · lịch tập kháng lực, cardio, Pickleball · chụp món ăn tính calo.</p><button class="btn" data-act="wizard">Bắt đầu đánh giá — 3 phút</button>${isStandalone() && isIPhone() ? `<button class="btn sec mt8" style="background:rgba(255,255,255,.14);color:#fff" data-act="xferPaste">Đã dùng trong Safari? Dán dữ liệu</button>` : ""}<button class="btn sec mt8" style="background:rgba(255,255,255,.14);color:#fff" data-act="cRestoreOpen">Đã có mã sao lưu? Khôi phục</button></div>`;
       h += `<div class="list">${[["1", "Hồ sơ cơ thể", "Tuổi, chiều cao, cân nặng, số đo → BMR, TDEE, % mỡ"], ["2", "Sức khoẻ & bệnh lý", "Sàng lọc PAR-Q+, bệnh lý, chấn thương"], ["3", "Mục tiêu cụ thể", "Tăng cơ · giảm mỡ · giảm cân — có ngày, có số"], ["4", "Bộ môn & lịch", "Kháng lực · cardio · Pickleball"], ["5", "Tư thế & món ăn", "Chụp ảnh — máy tự chấm và tính calo"]].map((r) => `<div class="row"><span class="ico" style="background:var(--label);color:var(--bg2);font-weight:700">${r[0]}</span><span class="t"><b>${r[1]}</b><small>${r[2]}</small></span></div>`).join("")}</div>`;
       return h;
     }
@@ -1162,7 +1163,7 @@
       <button class="row" data-act="wizard:0"><span class="t"><b>Cơ thể</b><small>${c.male ? "Nam" : "Nữ"} · ${c.a} tuổi · ${c.h} cm · ${n1(c.w)} kg</small></span>${ICON.chev}</button>
       <button class="row" data-act="wizard:3"><span class="t"><b>Bộ môn & lịch tập</b><small>${S.train.days} buổi/tuần · ${S.train.minutes}' · ${S.train.sports.map((x) => ({ strength: "Kháng lực", cardio: "Cardio", pickleball: "Pickleball" }[x])).join(", ")}</small></span>${ICON.chev}</button>
       ${!isStandalone() ? `<button class="row" data-act="a2hs"><span class="t"><b>Thêm app ra Màn hình chính</b><small>Giữ dữ liệu lâu dài trên máy</small></span>${ICON.chev}</button>` : ""}
-      <button class="row" data-act="backup"><span class="t"><b>Sao lưu dữ liệu</b><small>${S.backup && S.backup.at ? "Lần gần nhất " + new Date(S.backup.at).toLocaleDateString("vi-VN") + " · gồm ảnh & InBody" : "Chưa sao lưu — gồm ảnh & InBody, lưu vào iCloud"}</small></span>${ICON.chev}</button>
+      <button class="row" data-act="backup"><span class="t"><b>Sao lưu dữ liệu</b><small>${cloudOn() ? "☁️ Tự động đang bật" + (S.cloud.last ? " · " + new Date(S.cloud.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "") : S.backup && S.backup.at ? "Lần gần nhất " + new Date(S.backup.at).toLocaleDateString("vi-VN") + " · chưa bật tự động" : "Chưa sao lưu — bật tự động để giữ ảnh & InBody"}</small></span>${ICON.chev}</button>
       <button class="row" data-act="import"><span class="t"><b>Khôi phục từ file</b></span>${ICON.chev}</button>
       <button class="row" data-act="reset"><span class="t"><b style="color:var(--red)">Xoá toàn bộ dữ liệu</b></span></button>
     </div>`;
@@ -1204,6 +1205,7 @@
   const bkCount = () => ({ ph: (S.photos || []).length, ib: (S.inbody || []).length, w: (S.weights || []).length, f: Object.keys(S.food || {}).length });
   function needBackup() {
     const c = bkCount(); if (!c.ph && !c.ib && c.w < 3 && c.f < 3) return null;
+    if (cloudOn()) { const C = S.cloud; if (C.last && !C.err) return null; if (C.last && Date.now() - C.last < 3 * 864e5) return null; return "Sao lưu tự động chưa gửi được"; }
     const b = S.backup || {}, age = b.at ? (Date.now() - b.at) / 864e5 : Infinity;
     if (!b.at) return "Chưa sao lưu lần nào";
     if (c.ph > (b.ph || 0) || c.ib > (b.ib || 0)) return "Có ảnh/số đo mới chưa sao lưu";
@@ -1212,17 +1214,17 @@
   }
   function backupNag() {
     const why = needBackup(); if (!why) return "";
-    return `<button class="row card press" style="width:100%;text-align:left;border:1.5px solid var(--orange)" data-act="backup"><span class="t"><b>💾 Sao lưu dữ liệu — ${why}</b><small>Ảnh Before–After, InBody, cân nặng chỉ nằm trên máy này. Đổi máy, xoá app là mất — lưu 1 file vào iCloud để giữ.</small></span>${ICON.chev}</button>`;
+    return `<button class="row card press" style="width:100%;text-align:left;border:1.5px solid var(--orange)" data-act="backup"><span class="t"><b>💾 Sao lưu dữ liệu — ${why}</b><small>${cloudOn() ? "Kiểm tra mạng rồi bấm Sao lưu ngay." : "Ảnh Before–After, InBody, cân nặng chỉ nằm trên máy này. Đổi máy, xoá app là mất — bật Sao lưu tự động để khỏi lo."}</small></span>${ICON.chev}</button>`;
   }
   let bkFile = null;
   async function backupSheet() {
     const b = S.backup || {}, c = bkCount();
-    const body = Sheet.open("Sao lưu dữ liệu", `<p class="mt0">${b.at ? `Lần gần nhất: <b>${new Date(b.at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" })}</b>` : `<b style="color:var(--orange)">Chưa sao lưu lần nào.</b>`}</p>
+    const body = Sheet.open("Sao lưu dữ liệu", `${cloudBlock()}<div class="sect">Sao lưu ra file (thêm 1 bản dự phòng)</div><p class="mt0">${b.at ? `Lần gần nhất: <b>${new Date(b.at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" })}</b>` : `<b style="color:var(--orange)">Chưa sao lưu lần nào.</b>`}</p>
       <div class="list mt8"><div class="row"><span class="t"><b>File gồm</b><small>Hồ sơ, mục tiêu, bệnh lý · ${c.w} lần cân · ${c.ib} lần InBody · ${c.ph} ảnh Before–After · nhật ký ăn ${c.f} ngày · kết quả tư thế, lịch tập</small></span></div></div>
       <button class="btn mt12" id="bkGo" data-act="bkSave" disabled><span class="spinner" style="width:16px;height:16px"></span> Đang gói dữ liệu…</button>
       <ol class="techl mt12 small"><li>Bấm nút trên → iPhone hiện bảng chia sẻ.</li><li>Chọn <b>"Lưu vào Tệp"</b> → chọn <b>iCloud Drive</b> → Lưu.</li><li>Đổi máy / lỡ xoá app: mở app → Chỉ số → <b>Khôi phục từ file</b> → chọn file này.</li></ol>
       <p class="hint">Có thể gửi file vào Zalo "Cloud của tôi" hoặc email cho chính mình làm bản thứ hai. Nên sao lưu lại mỗi lần chụp ảnh / đo InBody.</p>
-      <div class="list mt12"><button class="row" data-act="import"><span class="t"><b>Khôi phục từ file</b><small>Thay dữ liệu trên máy bằng file sao lưu</small></span>${ICON.chev}</button></div>`);
+      <div class="list mt12"><button class="row" data-act="cRestoreOpen"><span class="t"><b>Khôi phục bằng mã</b><small>Từ bản sao lưu tự động</small></span>${ICON.chev}</button><button class="row" data-act="import"><span class="t"><b>Khôi phục từ file</b><small>Thay dữ liệu trên máy bằng file sao lưu</small></span>${ICON.chev}</button></div>`);
     bkFile = null;
     try {
       const pk = await packAll(), json = JSON.stringify(pk);
@@ -1255,6 +1257,129 @@
   async function impYes() {
     try { const n = await restoreAll(window._imp, false); window._imp = null; markBackup(); Sheet.close(); tab = "body"; render(); toast("Đã khôi phục" + (n ? ` · ${n} ảnh` : "")); }
     catch (_) { toast("Khôi phục lỗi — file hỏng?"); }
+  }
+
+  /* =============== SAO LƯU TỰ ĐỘNG LÊN MÁY CHỦ (khách tự bật) ===============
+     Mã khôi phục 12 ký tự → id = SHA-256 (tên thư mục trên máy chủ) + khoá AES-GCM (PBKDF2 200k vòng).
+     Dữ liệu + ảnh mã hoá TRÊN MÁY rồi mới gửi (Edge body-backup) — máy chủ/PickDee không đọc được.
+     Mất mã = không khôi phục được → bắt khách xác nhận đã ghi mã trước khi bật. */
+  const CLOUD_URL = SB_URL + "/functions/v1/body-backup";
+  const C32 = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const newCode = () => [...crypto.getRandomValues(new Uint8Array(12))].map((x) => C32[x & 31]).join("");
+  const fmtCode = (c) => (c || "").match(/.{1,4}/g).join("-");
+  const normCode = (t) => (t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const u8b64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+  const b64u8 = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+  const sha256 = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  let CK = {};
+  async function cloudKeys(code) {
+    if (CK.code === code) return CK;
+    const enc = new TextEncoder();
+    const id = await sha256("pdht-id-v1:" + code);
+    const base = await crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: enc.encode("pdht-enc-v1"), iterations: 200000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    return (CK = { code, id, key });
+  }
+  async function encB64(key, str) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(str))); const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12); return u8b64(all); }
+  async function decB64(key, b) { const all = b64u8(b); return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, key, all.slice(12))); }
+  async function cloudCall(body) {
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 45000);
+    try {
+      const r = await fetch(CLOUD_URL, { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || "Máy chủ lỗi " + r.status);
+      return d;
+    } catch (e) { throw new Error(e.name === "AbortError" ? "Mạng chậm" : e instanceof TypeError ? "Mất mạng" : e.message); }
+    finally { clearTimeout(t); }
+  }
+  const cloudOn = () => !!(S.cloud && S.cloud.on && S.cloud.code);
+  const cloudSnap = () => JSON.stringify(Object.assign({}, S, { cloud: undefined }));
+  let cloudBusy = false, cloudT = 0, cloudAgain = false;
+  function cloudSoon(ms = 8000) { if (!cloudOn()) return; clearTimeout(cloudT); cloudT = setTimeout(() => cloudSync(), ms); }
+  async function cloudSync(force, onProg) {
+    if (!cloudOn()) return false;
+    if (cloudBusy) { cloudAgain = true; return false; }
+    if (navigator.onLine === false) return false;
+    cloudBusy = true; const C = S.cloud;
+    try {
+      const { id, key } = await cloudKeys(C.code);
+      const sent = C.sent || (C.sent = {});
+      const todo = S.photos.filter((p) => !sent[p.id]); let i = 0;
+      for (const p of todo) {
+        const v = await PDB.get(p.id); i++;
+        if (v) { await cloudCall({ a: "put", id, n: p.id, d: await encB64(key, v) }); sent[p.id] = 1; }
+        onProg && onProg(i, todo.length);
+      }
+      for (const k of Object.keys(sent)) if (!S.photos.some((p) => p.id === k)) { await cloudCall({ a: "del", id, n: k }).catch(() => {}); delete sent[k]; }
+      const snap = cloudSnap(), hsh = await sha256(snap);
+      if (force || hsh !== C.h) { await cloudCall({ a: "put", id, n: "state", d: await encB64(key, snap) }); C.h = hsh; }
+      C.last = Date.now(); C.err = "";
+      return true;
+    } catch (e) { C.err = e.message; return false; }
+    finally {
+      cloudBusy = false;
+      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {}
+      if (cloudAgain) { cloudAgain = false; cloudSoon(3000); }
+    }
+  }
+  // bật: bước 1 hiện mã, bắt xác nhận đã ghi; bước 2 gửi lần đầu có tiến độ
+  let pendCode = "";
+  function cloudSetupSheet() {
+    pendCode = newCode();
+    Sheet.open("Bật sao lưu tự động", `<p class="mt0">Mỗi khi bạn ghi cân, chụp ảnh, đo InBody… app tự gửi bản sao lưu <b>đã mã hoá</b> lên máy chủ PickDee. Đổi máy hay lỡ xoá app: nhập mã dưới đây là lấy lại đủ.</p>
+      <div class="card mt12" style="text-align:center"><small class="muted">MÃ KHÔI PHỤC CỦA BẠN</small><div id="cCode" style="font:700 1.7rem/1.3 ui-monospace,Menlo,monospace;letter-spacing:.06em;margin-top:6px;user-select:all">${fmtCode(pendCode)}</div><button class="btn small sec mt8" data-act="cCopy">Chép mã</button></div>
+      <div class="warn y mt12">${ICON.info}<div><b>Ghi mã này lại</b> (chụp màn hình, lưu vào Ghi chú hoặc gửi Zalo "Cloud của tôi"). Dữ liệu được khoá bằng mã — <b>mất mã thì PickDee cũng không lấy lại được</b>.</div></div>
+      <label class="row mt12" style="gap:10px"><input type="checkbox" id="cOk" style="width:22px;height:22px" onchange="document.getElementById('cGo').disabled=!this.checked"><span class="t"><b>Tôi đã lưu mã khôi phục</b></span></label>
+      <button class="btn mt12" id="cGo" data-act="cEnable" disabled>Bật sao lưu tự động</button>`);
+  }
+  async function cloudEnable() {
+    if (!pendCode) return;
+    S.cloud = { on: true, code: pendCode, sent: {}, h: "", last: 0, err: "" }; pendCode = "";
+    const body = Sheet.open("Đang sao lưu lần đầu", `<div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b id="cProg">Đang mã hoá dữ liệu…</b></div><p class="hint mt8">Giữ app mở đến khi xong.</p></div>`);
+    const ok = await cloudSync(true, (i, n) => { const e = $("#cProg"); if (e) e.textContent = `Đang gửi ảnh ${i}/${n}…`; });
+    if (Sheet.body() !== body) { render(); return; }
+    if (ok) { markBackup(); Sheet.close(); render(); toast("Đã bật sao lưu tự động"); }
+    else body.innerHTML = `<div class="warn">${ICON.warn}<div>Chưa gửi xong: ${esc(S.cloud.err || "lỗi mạng")}. Sao lưu tự động VẪN BẬT — app sẽ tự gửi lại khi có mạng.</div></div><div class="btns"><button class="btn" data-act="cNow">Thử lại</button></div>`;
+  }
+  async function cloudNow() {
+    const body = Sheet.open("Đang sao lưu", `<div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b id="cProg">Đang gửi…</b></div></div>`);
+    const ok = await cloudSync(true, (i, n) => { const e = $("#cProg"); if (e) e.textContent = `Đang gửi ảnh ${i}/${n}…`; });
+    if (Sheet.body() !== body) return;
+    if (ok) { Sheet.close(); render(); toast("Đã sao lưu lên máy chủ"); }
+    else body.innerHTML = `<div class="warn">${ICON.warn}<div>${esc(S.cloud.err || "Lỗi mạng")} — app sẽ tự thử lại.</div></div><div class="btns"><button class="btn" data-act="cNow">Thử lại</button></div>`;
+  }
+  function cloudRestoreSheet() {
+    Sheet.open("Khôi phục bằng mã", `<p class="mt0">Nhập mã khôi phục 12 ký tự (dạng XXXX-XXXX-XXXX) bạn đã lưu khi bật sao lưu tự động.</p>
+      <div class="list mt12"><div class="field"><label for="rCode">Mã</label><input id="rCode" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX" style="font-family:ui-monospace,Menlo,monospace;letter-spacing:.05em"></div></div>
+      ${calc() ? `<p class="small mt8" style="color:var(--orange)">Dữ liệu đang có trên máy này sẽ được thay bằng bản sao lưu (app tự giữ 1 bản cũ phòng nhầm).</p>` : ""}
+      <p class="small mt8" id="rMsg"></p><button class="btn mt12" data-act="cRestore">Khôi phục</button>`);
+    setTimeout(() => { const i = $("#rCode"); i && i.focus(); }, RM ? 50 : 380);
+  }
+  async function cloudRestore() {
+    const code = normCode(($("#rCode") || {}).value), msg = $("#rMsg"), say = (t, bad) => { if (msg) { msg.textContent = t; msg.style.color = bad ? "var(--red)" : ""; } };
+    if (code.length !== 12 || [...code].some((ch) => !C32.includes(ch))) return say("Mã gồm 12 ký tự chữ và số (không có chữ O, I và số 0, 1).", true);
+    const btn = document.querySelector('[data-act="cRestore"]'); if (btn) btn.disabled = true;
+    try {
+      say("Đang tìm bản sao lưu…");
+      const { id, key } = await cloudKeys(code);
+      const g = await cloudCall({ a: "get", id, n: "state" });
+      if (!g.found) throw new Error("Không tìm thấy bản sao lưu với mã này — kiểm tra lại từng ký tự.");
+      let data; try { data = JSON.parse(await decB64(key, g.d)); } catch (_) { throw new Error("Mã không đúng."); }
+      const photos = {}, L = data.photos || []; let i = 0, miss = 0;
+      for (const p of L) { i++; say(`Đang tải ảnh ${i}/${L.length}…`); try { const x = await cloudCall({ a: "get", id, n: p.id }); if (x.found) photos[p.id] = await decB64(key, x.d); else miss++; } catch (_) { miss++; } }
+      const n = await restoreAll({ app: "pd_hinhthe", v: 2, data, photos }, isStandalone());
+      S.cloud = { on: true, code, sent: Object.fromEntries(Object.keys(photos).map((k) => [k, 1])), h: await sha256(cloudSnap()), last: Date.now(), err: "" };
+      markBackup(); save(); Sheet.close(); tab = "body"; render();
+      toast(`Đã khôi phục${n ? " · " + n + " ảnh" : ""}${miss ? ` · thiếu ${miss} ảnh` : ""}`);
+    } catch (e) { say(e.message, true); if (btn) btn.disabled = false; }
+  }
+  function cloudOffSheet() {
+    Sheet.open("Tắt sao lưu tự động?", `<p class="mt0">Tắt thì app ngừng gửi bản mới. Bản đã có trên máy chủ vẫn giữ — nhập mã là khôi phục được bản gần nhất.</p><div class="btns mt12"><button class="btn sec" data-act="sheetClose">Giữ bật</button><button class="btn" style="background:var(--red);color:#fff" data-act="cOff">Tắt</button></div>`);
+  }
+  function cloudBlock() {
+    const C = S.cloud || {};
+    if (!cloudOn()) return `<div class="card mt0"><h3>☁️ Sao lưu tự động</h3><p class="small mt8">Khuyên dùng: app tự gửi bản sao lưu <b>đã mã hoá</b> lên máy chủ mỗi khi có dữ liệu mới — không cần nhớ bấm. Đổi máy chỉ cần nhập mã.</p><button class="btn mt12" data-act="cSetup">Bật sao lưu tự động</button><button class="btn small ghost mt8" style="width:100%" data-act="cRestoreOpen">Đã có mã? Khôi phục bằng mã</button></div>`;
+    return `<div class="card mt0"><h3>☁️ Sao lưu tự động · <span style="color:${C.err ? "var(--orange)" : "var(--green)"}">${C.err ? "đang chờ gửi lại" : "đang bật"}</span></h3><p class="small mt8">${C.last ? "Lần gần nhất: <b>" + new Date(C.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) + "</b>" : "Chưa gửi được lần nào"} · ${Object.keys(C.sent || {}).length}/${S.photos.length} ảnh${C.err ? ` · lỗi: ${esc(C.err)}` : ""}</p><p class="small mt8">Mã khôi phục: <b style="font-family:ui-monospace,Menlo,monospace;user-select:all">${fmtCode(C.code)}</b> <button class="btn small ghost" data-act="cCopyMine">Chép</button></p><div class="btns mt8"><button class="btn small sec" data-act="cNow">Sao lưu ngay</button><button class="btn small ghost" data-act="cOffAsk">Tắt</button></div></div>`;
   }
   const ANG = [["front", "Chính diện"], ["side", "Nghiêng"], ["back", "Sau lưng"]];
   const angName = (a) => (ANG.find((x) => x[0] === a) || [, a])[1];
@@ -2171,6 +2296,7 @@
     const p = S.profile;
     if (wizStep === 0) {
       if (isStandalone() && isIPhone() && !calc()) h += `<p class="hint mt0" style="text-align:center">Đã dùng app trong Safari? <button class="btn small sec" data-act="xferPaste">Dán dữ liệu từ Safari</button></p>`;
+      if (!calc()) h += `<p class="hint mt0" style="text-align:center">Đổi máy / cài lại app? <button class="btn small sec" data-act="cRestoreOpen">Khôi phục bằng mã sao lưu</button></p>`;
       h += seg("profile.sex", [["m", "Nam"], ["f", "Nữ"]], true);
       h += `<div class="list">${fld("Tuổi", "profile.age", "tuổi", { ph: "30" })}${fld("Chiều cao", "profile.height", "cm", { ph: "170" })}${fld("Cân nặng", "profile.weight", "kg", { ph: "70" })}</div>`;
       h += `<div class="sect">Số đo (để tính % mỡ — thước dây)</div><div class="list">${fld("Vòng eo (ngang rốn)", "profile.waist", "cm", { ph: "85" })}${fld("Vòng cổ (dưới yết hầu)", "profile.neck", "cm", { ph: "38" })}${p.sex === "f" ? fld("Vòng mông (to nhất)", "profile.hip", "cm", { ph: "95" }) : ""}${fld("% mỡ (nếu đo InBody)", "profile.bf", "%", { ph: "tuỳ chọn" })}</div>`;
@@ -2632,6 +2758,15 @@
       camFlip: async () => { Cam.facing = Cam.facing === "user" ? "environment" : "user"; try { await Cam.start($("#camBox video")); } catch (_) { toast("Không đổi được camera"); } },
       camShoot: () => camShoot(a1, el),
       backup: () => backupSheet(),
+      cSetup: () => cloudSetupSheet(),
+      cEnable: () => cloudEnable(),
+      cNow: () => cloudNow(),
+      cRestoreOpen: () => cloudRestoreSheet(),
+      cRestore: () => cloudRestore(),
+      cOffAsk: () => cloudOffSheet(),
+      cOff: () => { S.cloud.on = false; save(); Sheet.close(); render(); toast("Đã tắt sao lưu tự động"); },
+      cCopy: () => { navigator.clipboard.writeText(fmtCode(pendCode)).then(() => toast("Đã chép mã"), () => toast("Chép không được — chụp màn hình")); },
+      cCopyMine: () => { navigator.clipboard.writeText(fmtCode(S.cloud.code)).then(() => toast("Đã chép mã"), () => toast("Chép không được")); },
       bkSave: () => bkSave(),
       impYes: () => impYes(),
       export: () => { const b = new Blob([JSON.stringify(S)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `hinh-the-${dk()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast("Đã tải file sao lưu"); },
@@ -2711,9 +2846,11 @@
   window.addEventListener("hashchange", () => { const t = location.hash.replace("#", ""); if (TITLES[t] && t !== tab) { tab = t; render(); } });
   render();
   pullSync();
+  cloudSoon(4000);
+  addEventListener("online", () => cloudSoon(2000));
   // quay lại từ Phím tắt: tải ngay + tải lại sau 4s và 12s (Phím tắt có thể gửi xong SAU khi app đã hiện lại)
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
+    if (document.visibilityState !== "visible") { if (cloudOn()) { clearTimeout(cloudT); cloudSync(); } return; }
     pullSync(Date.now() - (S.sync.pulled || 0) > 30e3);
     if (syncOn()) [4e3, 12e3].forEach((ms) => setTimeout(() => pullSync(true), ms));
   });
