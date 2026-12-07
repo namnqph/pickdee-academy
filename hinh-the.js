@@ -1026,14 +1026,17 @@
   function acctSheet() {
     const C = S.cloud || {};
     if (!cloudOn()) {
-      return Sheet.open("Tài khoản", `<div class="card" style="text-align:center"><p style="font-size:2.4rem;margin:4px 0">👤</p><h3>Chưa đăng nhập</h3><p class="small mt8">Đăng nhập bằng <b>số điện thoại</b> — PickDee nhắn <b>mã Zalo</b> 6 số. Dữ liệu (ảnh, InBody, cân, nhật ký) được <b>mã hoá</b> và tự sao lưu; đổi máy chỉ cần đăng nhập lại là có đủ.</p><p class="hint mt8">Tài khoản riêng của app PickDee PT — không dùng chung với Học viện/Shop PickDee.</p></div><button class="btn" data-act="acctLogin">Đăng nhập / Tạo tài khoản</button>`);
+      return Sheet.open("Tài khoản", `<div class="card" style="text-align:center"><p style="font-size:2.4rem;margin:4px 0">👤</p><h3>Chưa đăng nhập</h3><p class="small mt8">Đăng nhập bằng <b>số điện thoại + mật khẩu</b>. Dữ liệu (ảnh, InBody, cân, nhật ký) được <b>mã hoá</b> và tự sao lưu; đổi máy chỉ cần đăng nhập lại là có đủ.</p><p class="hint mt8">Tài khoản riêng của app PickDee PT — không dùng chung với Học viện/Shop PickDee.</p></div><button class="btn" data-act="acctLogin">Đăng nhập / Tạo tài khoản</button>`);
     }
     return Sheet.open("Tài khoản", `<div class="card"><h3>👤 ${esc(maskPhone(C.phone))}</h3><p class="small mt8">Đã đăng nhập · sao lưu ${C.err ? `<span style="color:var(--orange)">đang chờ gửi lại</span>` : `<span style="color:var(--green)">tự động</span>`}${C.last ? ` · lần gần nhất ${new Date(C.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : ""}</p><p class="hint mt8">Tài khoản riêng của app PickDee PT.</p></div>
+      ${C.pw ? "" : `<div class="warn">${ICON.warn}<div>Chưa có <b>mật khẩu</b> — đặt ngay để lần sau đăng nhập tức thì, không phải chờ mã Zalo.</div></div><button class="btn mb8" data-act="pwSet">Đặt mật khẩu</button>`}
       <button class="btn sec" data-act="cNow">Sao lưu ngay</button>
+      ${C.pw ? `<button class="btn sec mt8" data-act="pwSet">Đổi mật khẩu</button>` : ""}
       <button class="btn sec mt8" style="color:var(--red)" data-act="acctOut">Đăng xuất</button>`);
   }
   function acctOutSheet() {
-    Sheet.open("Đăng xuất?", `<p class="mt0">App sẽ <b>sao lưu lần cuối</b> rồi <b>xoá dữ liệu khỏi máy này</b> (ảnh, InBody, cân, nhật ký ăn…). Đăng nhập lại bằng số <b>${esc(maskPhone(S.cloud.phone))}</b> + mã Zalo là lấy về đủ.</p><p class="small mt8" id="oMsg"></p><div class="btns mt12"><button class="btn sec" data-act="sheetClose">Huỷ</button><button class="btn" style="background:var(--red);color:#fff" id="oGo" data-act="acctOutYes">Đăng xuất</button></div>`);
+    if (!S.cloud.pw) return pwSetSheet("out");
+    Sheet.open("Đăng xuất?", `<p class="mt0">App sẽ <b>sao lưu lần cuối</b> rồi <b>xoá dữ liệu khỏi máy này</b> (ảnh, InBody, cân, nhật ký ăn…). Đăng nhập lại bằng số <b>${esc(maskPhone(S.cloud.phone))}</b> + mật khẩu là lấy về đủ.</p><p class="small mt8" id="oMsg"></p><div class="btns mt12"><button class="btn sec" data-act="sheetClose">Huỷ</button><button class="btn" style="background:var(--red);color:#fff" id="oGo" data-act="acctOutYes">Đăng xuất</button></div>`);
   }
   async function acctOut() {
     const msg = $("#oMsg"), go = $("#oGo"); go.disabled = true; msg.style.color = ""; msg.textContent = "Đang sao lưu lần cuối…";
@@ -1449,7 +1452,7 @@
       S.cloud = { on: true, phone: d.phone, token: d.token, dk: d.dk, sent: {}, h: "", last: 0, err: "" };
       save(); cloudSoon(1500);
     } catch (e) {
-      if (e.code === "exists") { S.cloud = Object.assign({}, S.cloud, { exists: phone }); save(); render(); if (!hasData()) cloudOtpSheet(phone, true); }
+      if (e.code === "exists") { S.cloud = Object.assign({}, S.cloud, { exists: phone }); save(); render(); if (!hasData()) acctLoginSheet(phone); }
     } finally { autoBusy = false; }
   }
   const hasData = () => { const c = bkCount(); return c.ph + c.ib + c.f > 0 || c.w > 1; };
@@ -1465,7 +1468,60 @@
       ${auto ? `<button class="btn small ghost mt8" style="width:100%" data-act="sheetClose">Để sau</button>` : ""}`);
     if (!phone) setTimeout(() => { const i = $("#oPh"); i && i.focus(); }, RM ? 50 : 380);
   }
-  let otpPhone = "";
+  let otpPhone = "", needPw = false;
+  // 07/12 23h (anh Nam: chờ mã Zalo 1–3 phút quá lâu) → đăng nhập SĐT + MẬT KHẨU; mã Zalo chỉ khi quên/chưa đặt
+  function acctLoginSheet(phone) {
+    phone = validPhone(phone || (S.cloud && (S.cloud.exists || S.cloud.phone)) || (S.profile && S.profile.phone));
+    Sheet.open("Đăng nhập PickDee PT", `<p class="mt0">Đăng nhập bằng số điện thoại và mật khẩu. Chưa có tài khoản thì nhập số + mật khẩu mới là tạo luôn.</p>${calc() ? `<p class="small mt8" style="color:var(--orange)">Dữ liệu đang có trên máy này sẽ được hỏi trước khi thay (app tự giữ 1 bản cũ).</p>` : ""}
+      <div class="list mt12"><div class="field"><label for="lPh">Số điện thoại</label><input id="lPh" type="tel" inputmode="tel" autocomplete="username" placeholder="09xx xxx xxx" value="${esc(phone)}"></div>
+        <div class="field"><label for="lPw">Mật khẩu</label><input id="lPw" type="password" autocomplete="current-password" placeholder="ít nhất 6 ký tự"></div></div>
+      <p class="small mt8" id="oMsg"></p>
+      <button class="btn mt12" id="oGo" data-act="pwLogin">Đăng nhập</button>
+      <button class="btn small ghost mt8" style="width:100%" data-act="pwForgot">Quên mật khẩu? Nhận mã Zalo</button>`);
+    setTimeout(() => { const i = $(phone ? "#lPw" : "#lPh"); i && i.focus(); }, RM ? 50 : 380);
+  }
+  let regPhone = "";
+  async function pwLogin() {
+    const msg = $("#oMsg"), go = $("#oGo"), say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? "var(--red)" : ""; };
+    const phone = validPhone($("#lPh").value), pw = $("#lPw").value || "";
+    if (!phone) return say("Số điện thoại chưa đúng (10 số, bắt đầu bằng 0).", true);
+    if (pw.length < 6) return say("Mật khẩu từ 6 ký tự trở lên.", true);
+    if (regPhone !== phone) go.textContent = "Đăng nhập";
+    go.disabled = true; say(regPhone === phone ? "Đang tạo tài khoản…" : "Đang đăng nhập…");
+    try {
+      const d = await cloudCall({ a: regPhone === phone ? "pwreg" : "pwlogin", phone, pw });
+      needPw = false;
+      await cloudAfterAuth(d, say);
+    } catch (e) {
+      go.disabled = false;
+      if (e.code === "nouser") { regPhone = phone; go.textContent = "Tạo tài khoản mới"; return say("Số " + maskPhone(phone) + " chưa có tài khoản. Bấm “Tạo tài khoản mới” để tạo với mật khẩu vừa nhập.", false); }
+      if (e.code === "nopw") { say("Số này chưa đặt mật khẩu — đang chuyển sang nhận mã Zalo (chỉ 1 lần)…"); setTimeout(() => pwForgot(phone), 900); return; }
+      say(e.message, true);
+    }
+  }
+  function pwForgot(phone) {
+    phone = validPhone(phone || ($("#lPh") && $("#lPh").value));
+    cloudOtpSheet(phone, 0);
+    if (phone) setTimeout(() => cloudOtp(), 50);
+  }
+  function askPwSoon() { if (cloudOn() && !S.cloud.pw && needPw) { needPw = false; setTimeout(() => pwSetSheet(), 700); } }
+  function pwSetSheet(then) {
+    Sheet.open(S.cloud.pw ? "Đổi mật khẩu" : "Đặt mật khẩu", `<p class="mt0">${then === "out" ? "Trước khi đăng xuất, đặt <b>mật khẩu</b> để lần sau đăng nhập lại ngay (không phải chờ mã Zalo)." : "Lần sau đăng nhập chỉ cần <b>số điện thoại + mật khẩu</b> — vào ngay, không chờ mã Zalo."}</p>
+      <div class="list mt12"><input type="text" autocomplete="username" value="${esc(S.cloud.phone)}" style="display:none"><div class="field"><label for="sPw">Mật khẩu mới</label><input id="sPw" type="password" autocomplete="new-password" placeholder="ít nhất 6 ký tự"></div><div class="field"><label for="sPw2">Nhập lại</label><input id="sPw2" type="password" autocomplete="new-password" placeholder="nhập lại mật khẩu"></div></div>
+      <p class="small mt8" id="sMsg"></p>
+      <button class="btn mt12" id="sGo" data-act="pwSave:${then || ""}">Lưu mật khẩu</button>
+      ${then === "out" ? "" : `<button class="btn small ghost mt8" style="width:100%" data-act="sheetClose">Để sau</button>`}`);
+    setTimeout(() => { const i = $("#sPw"); i && i.focus(); }, RM ? 50 : 380);
+  }
+  async function pwSave(then) {
+    const m = $("#sMsg"), go = $("#sGo"), say = (t, bad) => { m.textContent = t; m.style.color = bad ? "var(--red)" : ""; };
+    const a = $("#sPw").value || "", b = $("#sPw2").value || "";
+    if (a.length < 6) return say("Mật khẩu từ 6 ký tự trở lên.", true);
+    if (a !== b) return say("Hai lần nhập chưa giống nhau.", true);
+    go.disabled = true; say("Đang lưu…");
+    try { await cloudCall({ a: "setpw", token: S.cloud.token, pw: a }); S.cloud.pw = 1; save(); toast("Đã lưu mật khẩu"); if (then === "out") acctOutSheet(); else { Sheet.close(); render(); } }
+    catch (e) { go.disabled = false; say(e.message, true); }
+  }
   async function cloudOtp(again) {
     const msg = $("#oMsg"), go = $("#oGo"), say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? "var(--red)" : ""; };
     const phone = validPhone($("#oPh").value);
@@ -1487,15 +1543,22 @@
     go.disabled = true; say("Đang kiểm tra mã…");
     try {
       const d = await cloudCall({ a: "verify", phone: otpPhone, code });
+      needPw = true;
+      await cloudAfterAuth(d, say);
+    } catch (e) { say(e.message, true); go.disabled = false; }
+  }
+  // sau khi có token (mật khẩu hoặc mã Zalo): tìm bản sao lưu → lấy về / hỏi / sao lưu lần đầu
+  async function cloudAfterAuth(d, say) {
+    {
       const key = await cloudKey(d.dk);
       say("Đang tìm bản sao lưu…");
       const g = await cloudCall({ a: "get", token: d.token, n: "state" });
       if (g.found && hasData()) { window._cAuth = { d, g }; return cloudChoose(); }
       if (g.found) return cloudPull(d, key, g, say);
-      S.cloud = { on: true, phone: d.phone, token: d.token, dk: d.dk, sent: {}, h: "", last: 0, err: "" };
+      S.cloud = { on: true, phone: d.phone, token: d.token, dk: d.dk, pw: d.pw ? 1 : 0, sent: {}, h: "", last: 0, err: "" };
       if (!validPhone(S.profile.phone)) S.profile.phone = d.phone;
       await cloudFirst();
-    } catch (e) { say(e.message, true); go.disabled = false; }
+    }
   }
   // khách chưa có SĐT (dùng app trước 07/12) → nhập 1 lần là tự sao lưu từ nay
   function cloudPhoneSheet() {
@@ -1509,7 +1572,7 @@
     m.textContent = "Đang bật…"; m.style.color = "";
     await cloudAuto();
     if (cloudOn()) { const ok = await cloudSync(true); Sheet.close(); render(); toast(ok ? "Đã bật sao lưu tự động" : "Đã bật — app sẽ tự gửi khi có mạng"); }
-    else if (S.cloud && S.cloud.exists === phone) cloudOtpSheet(phone, true);
+    else if (S.cloud && S.cloud.exists === phone) acctLoginSheet(phone);
     else { m.textContent = (S.cloud && S.cloud.err) || "Chưa bật được — kiểm tra mạng rồi thử lại."; m.style.color = "var(--red)"; }
   }
   function cloudChoose() {
@@ -1518,7 +1581,7 @@
   async function cloudPick(w) {
     const { d, g } = window._cAuth || {}; if (!d) return; window._cAuth = null;
     if (w === "pull") { Sheet.open("Đang lấy dữ liệu", `<div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b id="aMsg">Đang tải…</b></div></div>`); return cloudPull(d, await cloudKey(d.dk), g, (t) => { const e = $("#aMsg"); if (e) e.textContent = t; }); }
-    S.cloud = { on: true, phone: d.phone, token: d.token, dk: d.dk, sent: {}, h: "", last: 0, err: "" };
+    S.cloud = { on: true, phone: d.phone, token: d.token, dk: d.dk, pw: d.pw ? 1 : 0, sent: {}, h: "", last: 0, err: "" };
     if (!validPhone(S.profile.phone)) S.profile.phone = d.phone;
     await cloudFirst();
   }
@@ -1528,17 +1591,18 @@
     for (const p of L) { i++; say(`Đang tải ảnh ${i}/${L.length}…`); try { const x = await cloudCall({ a: "get", token: d.token, n: p.id }); if (x.found) photos[p.id] = await decB64(key, x.d); else miss++; } catch (_) { miss++; } }
     const n = await restoreAll({ app: "pd_hinhthe", v: 2, data, photos }, isStandalone());
     if (!validPhone(S.profile.phone)) S.profile.phone = d.phone;
-    S.cloud = { on: true, phone: d.phone, token: d.token, dk: d.dk, sent: Object.fromEntries(Object.keys(photos).map((k) => [k, 1])), h: await sha256(cloudSnap()), last: Date.now(), err: "" };
+    S.cloud = { on: true, phone: d.phone, token: d.token, dk: d.dk, pw: d.pw ? 1 : 0, sent: Object.fromEntries(Object.keys(photos).map((k) => [k, 1])), h: await sha256(cloudSnap()), last: Date.now(), err: "" };
     markBackup(); save();
     Sheet.close(); tab = "body"; render();
     toast(`Đã lấy lại dữ liệu${n ? " · " + n + " ảnh" : ""}${miss ? ` · thiếu ${miss} ảnh` : ""}`);
+    askPwSoon();
   }
   async function cloudFirst() {
     save();
     const body = Sheet.open("Đang sao lưu lần đầu", `<div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b id="cProg">Đang mã hoá dữ liệu…</b></div><p class="hint mt8">Giữ app mở đến khi xong.</p></div>`);
     const ok = await cloudSync(true, (i, n) => { const e = $("#cProg"); if (e) e.textContent = `Đang gửi ảnh ${i}/${n}…`; });
     if (Sheet.body() !== body) { render(); return; }
-    if (ok) { markBackup(); Sheet.close(); render(); toast("Đã bật sao lưu tự động"); }
+    if (ok) { markBackup(); Sheet.close(); render(); toast("Đã bật sao lưu tự động"); askPwSoon(); }
     else body.innerHTML = `<div class="warn">${ICON.warn}<div>Chưa gửi xong: ${esc(S.cloud.err || "lỗi mạng")}. Sao lưu tự động VẪN BẬT — app sẽ tự gửi lại khi có mạng.</div></div><div class="btns"><button class="btn" data-act="cNow">Thử lại</button></div>`;
   }
   async function cloudNow() {
@@ -1546,7 +1610,7 @@
     const ok = await cloudSync(true, (i, n) => { const e = $("#cProg"); if (e) e.textContent = `Đang gửi ảnh ${i}/${n}…`; });
     if (Sheet.body() !== body) return;
     if (ok) { Sheet.close(); render(); toast("Đã sao lưu lên máy chủ"); }
-    else if (S.cloud.relog) cloudOtpSheet(S.cloud.phone);
+    else if (S.cloud.relog) acctLoginSheet(S.cloud.phone);
     else body.innerHTML = `<div class="warn">${ICON.warn}<div>${esc(S.cloud.err || "Lỗi mạng")} — app sẽ tự thử lại.</div></div><div class="btns"><button class="btn" data-act="cNow">Thử lại</button></div>`;
   }
   function cloudBlock() {
@@ -2954,7 +3018,11 @@
       sheetClose: () => Sheet.close(),
       bell: () => bellSheet(),
       acct: () => acctSheet(),
-      acctLogin: () => cloudOtpSheet("", 0),
+      acctLogin: () => acctLoginSheet(""),
+      pwLogin: () => pwLogin(),
+      pwForgot: () => pwForgot(),
+      pwSet: () => pwSetSheet(),
+      pwSave: () => pwSave(a1),
       acctOut: () => acctOutSheet(),
       acctOutYes: () => acctOut(),
       bellReadAll: () => { S.seen.bell2 = [...new Set([...bellSeen(), ...bellItems().map((x) => x.k)])].slice(-300); save(); bellSheet(); toast("Đã đánh dấu tất cả đã đọc"); },
@@ -3074,8 +3142,8 @@
       backup: () => backupSheet(),
       cPhone: () => cloudPhoneSheet(),
       cPhoneSave: () => cloudPhoneSave(),
-      cRestoreOpen: () => cloudOtpSheet(),
-      cRelog: () => cloudOtpSheet(S.cloud.phone),
+      cRestoreOpen: () => acctLoginSheet(""),
+      cRelog: () => acctLoginSheet(S.cloud.phone),
       cOtp: () => cloudOtp(a1 === "again"),
       cPick: () => cloudPick(a1).catch((e) => toast(e.message)),
       cNow: () => cloudNow(),
