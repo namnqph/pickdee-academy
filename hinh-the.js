@@ -1053,8 +1053,9 @@
   const plainTxt = (h) => String(h).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
   function bellItems() {
     const c = calc(), out = [], d = dk();
-    if (!c) return out;
     const safe = (f) => { try { f(); } catch (e) { console.warn("bell", e); } };
+    safe(() => { if (cloudOn() && S.cloud.pw === 0) out.push({ k: "pw:" + d, av: "🔐", t: "<b>Đặt mật khẩu cho tài khoản</b> — lần sau (đổi máy, cài lại app) đăng nhập tức thì, không phải chờ mã.", act: ["Đặt mật khẩu", "pwSet"], red: 1 }); });
+    if (!c) return out;
     safe(() => missedSlots(d).forEach((s) => out.push({ k: "meal:" + d + ":" + s.id, av: "⏰", t: `<b>Chưa ghi ${s.lbl}</b> — đã quá giờ (${s.win}).`, act: ["Chụp " + s.lbl, "mealSnap:" + s.id], red: 1 })));
     safe(() => { if (new Date().getHours() >= 5 && !sleepOf(d)) out.push({ k: "sl:" + d, av: "😴", t: "<b>Đêm qua bạn ngủ mấy giờ?</b> Ghi giờ đi ngủ – thức dậy (hoặc đeo Garmin khi ngủ) — ngủ đủ là lúc cơ bắp phục hồi và phát triển.", act: ["Ghi giấc ngủ", "sleepLog"] }); });
     safe(() => { const why = needBackup(); if (why) out.push({ k: "bk:" + d, av: "💾", t: `<b>Sao lưu dữ liệu</b> — ${why}`, act: ["Sao lưu", "backup"], red: 1 }); });
@@ -1451,7 +1452,7 @@
     autoBusy = true;
     try {
       const d = await cloudCall({ a: "auto", phone });
-      S.cloud = { on: true, phone: d.phone, token: d.token, dk: d.dk, sent: {}, h: "", last: 0, err: "" };
+      S.cloud = { on: true, phone: d.phone, token: d.token, dk: d.dk, pw: 0, sent: {}, h: "", last: 0, err: "" };
       save(); cloudSoon(1500);
     } catch (e) {
       if (e.code === "exists") { S.cloud = Object.assign({}, S.cloud, { exists: phone }); save(); render(); if (!hasData()) acctLoginSheet(phone); }
@@ -1552,7 +1553,7 @@
   // đọc trạng thái mật khẩu/email/mã khôi phục từ máy chủ (khách cũ, đổi máy)
   async function acctState() {
     if (!cloudOn() || navigator.onLine === false) return;
-    try { const d = await cloudCall({ a: "pwstate", token: S.cloud.token }); const C = S.cloud, ch = C.pw !== d.pw || (C.email || "") !== d.email || C.rc !== d.rc; C.pw = d.pw; C.email = d.email; C.rc = d.rc; if (ch) { save(); if ($("#acctBox")) acctSheet(); } } catch (_) {}
+    try { const d = await cloudCall({ a: "pwstate", token: S.cloud.token }); const C = S.cloud, ch = C.pw !== d.pw || (C.email || "") !== d.email || C.rc !== d.rc; C.pw = d.pw; C.email = d.email; C.rc = d.rc; if (ch) { save(); if ($("#acctBox")) acctSheet(); } return ch; } catch (_) {}
   }
   function askPwSoon() { if (cloudOn() && !S.cloud.pw && needPw) { needPw = false; setTimeout(() => pwSetSheet(), 700); } }
   function pwSetSheet(then) {
@@ -1590,7 +1591,7 @@
       const od = await cloudCall({ a: "otp", phone });
       otpPhone = phone;
       $("#oCodeRow").style.display = ""; $("#oAgain").style.display = ""; go.textContent = "Xác nhận"; go.disabled = false;
-      say(od.email ? "Đã gửi mã 6 số tới email " + od.email + " (xem cả mục Spam/Quảng cáo). PickDee cũng nhắn Zalo cho số " + maskPhone(phone) + " — mã nào tới trước dùng mã đó." : "PickDee đang nhắn Zalo mã 6 số cho số " + maskPhone(phone) + " — thường 1–3 phút. Mở Zalo, mục tin nhắn từ người lạ nếu không thấy.");
+      say(od.email ? "Đã gửi mã 6 số tới email " + od.email + " (xem cả mục Spam/Quảng cáo). PickDee cũng nhắn Zalo cho số " + maskPhone(phone) + " — mã nào tới trước dùng mã đó." : "PickDee đang nhắn Zalo mã 6 số cho số " + maskPhone(phone) + " — thường dưới 30 giây. Mở Zalo, mục tin nhắn từ người lạ nếu không thấy. Chậm quá 2 phút: bấm Quên mật khẩu → Dùng mã khôi phục, hoặc nhắn PickDee.");
       setTimeout(() => { const i = $("#oCode"); i && i.focus(); }, 100);
     } catch (e) { go.disabled = false; say(e.message, true); }
   }
@@ -3321,6 +3322,7 @@
   pullSync();
   cloudSoon(4000);
   setTimeout(() => cloudAuto(), 2500);
+  setTimeout(() => { if (cloudOn() && Date.now() - (S.cloud.stAt || 0) > 6 * 3600e3) { S.cloud.stAt = Date.now(); acctState().then((ch) => { if (ch) updateBell(); }); } }, 4000);
   addEventListener("online", () => { cloudAuto(); cloudSoon(2000); });
   // quay lại từ Phím tắt: tải ngay + tải lại sau 4s và 12s (Phím tắt có thể gửi xong SAU khi app đã hiện lại)
   document.addEventListener("visibilitychange", () => {
