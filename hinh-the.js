@@ -553,7 +553,8 @@
   }
   const wkLine = (xs) => (xs || []).map((w) => `${WK_NAME[w.k] || w.n}${w.m ? " " + w.m + " phút" : ""}${w.kc ? " · " + n0(w.kc) + " kcal" : ""}`).join(", ");
   const hm = (ts) => new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-  const devAtLine = (day) => (S.sync.at && S.sync.at[day] ? "số mới lúc " + hm(S.sync.at[day]) : "đồng bộ " + hm(S.sync.last));
+  // 08/12: Phím tắt chạy mỗi lần đóng Zalo/FB nhưng số chỉ đổi khi Connect đẩy số mới sang Sức khoẻ → hiện thêm "đã kiểm" để người dùng biết vẫn đang tự đồng bộ
+  const devAtLine = (day) => { const a = S.sync.at && S.sync.at[day], l = S.sync.last || 0; if (!a) return "đồng bộ " + hm(l); return "số mới lúc " + hm(a) + (l - a > 2 * 60e3 && dk(new Date(l)) === day ? " · đã kiểm " + hm(l) : ""); };
   // số đồng hồ hôm nay đứng yên ≥90' trong giờ thức (7–23h) dù Phím tắt vẫn chạy → nhắc mở app đồng hồ
   const devStale = (day) => { const a = S.sync.at && S.sync.at[day]; const h = new Date().getHours(); return !!a && h >= 7 && h < 23 && Date.now() - a > 90 * 60e3 && (S.sync.last || 0) > a; };
   async function pullSync(force) {
