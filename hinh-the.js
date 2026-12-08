@@ -3338,7 +3338,8 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") { if (cloudOn()) { clearTimeout(cloudT); cloudSync(); } return; }
     pullSync(Date.now() - (S.sync.pulled || 0) > 30e3);
-    if (syncOn()) [4e3, 12e3].forEach((ms) => setTimeout(() => pullSync(true), ms));
+    // Phím tắt "Khi Connect/Zalo bị đóng" chạy ngầm 15–40s mới gửi xong (08/12: POST đến sau 12s → app không thấy số mới) → hỏi lại tới ~75s
+    if (syncOn()) [4e3, 12e3, 25e3, 45e3, 75e3].forEach((ms) => setTimeout(() => { if (document.visibilityState === "visible") pullSync(true); }, ms));
   });
   if (!calc() && !sessionStorage.getItem("ht_wiz")) { sessionStorage.setItem("ht_wiz", "1"); setTimeout(() => wizard(0), RM ? 0 : 450); }
 })();
