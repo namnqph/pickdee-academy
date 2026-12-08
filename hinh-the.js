@@ -3294,12 +3294,14 @@
   }
   function sleepCard() {
     const d = dk(), L = sleepOf(d), W = sleepWeek();
+    // 08/12: chưa có số ngủ + Garmin → nút chạy thẳng Phím tắt PickDee Sync (bản có khối giấc ngủ) lấy giấc ngủ từ Sức khoẻ
+    const gm = !L && syncOn() && S.sync.device === "garmin";
     const bars = []; for (let i = 6; i >= 0; i--) { const dd = dk(addDays(new Date(), -i)); const x = sleepOf(dd); bars.push({ dd, h: x ? x.h : 0 }); }
     const chart = `<div style="display:flex;gap:6px;align-items:flex-end;height:54px;margin-top:12px">${bars.map((b) => `<div style="flex:1;text-align:center"><div style="height:${b.h ? Math.max(4, Math.min(1, b.h / 9) * 40) : 3}px;border-radius:4px;background:${!b.h ? "var(--fill)" : b.h >= 7 ? "var(--green)" : b.h >= 6 ? "var(--orange)" : "var(--red)"}"></div><small class="muted" style="font-size:.6875rem">${["CN", "T2", "T3", "T4", "T5", "T6", "T7"][new Date(b.dd + "T12:00:00").getDay()]}</small></div>`).join("")}</div>`;
     let tip = "";
     if (L && L.h < 6) { const s = buildPlan().sess[new Date().getDay()]; tip = `<p class="small mt8" style="color:var(--orange)">Ngủ dưới 6 giờ: cơ chưa phục hồi đủ${s && s.kind === "strength" ? " — hôm nay <b>bớt 1 hiệp mỗi bài, gắng sức ≤ 7/10</b>, ưu tiên kỹ thuật" : ""}. Tối nay đi ngủ sớm hơn 30–45 phút.</p>`; }
     const head = L ? `<h3>😴 Đêm qua ngủ ${fmtH(L.h)}</h3><p class="hint">${L.src === "garmin" ? "Từ đồng hồ Garmin" : L.bed ? `Tự ghi · ${L.bed} → ${L.wake}` : "Tự ghi"}${W ? ` · TB ${W.n} đêm: ${fmtH(W.avg)}` : ""}</p>` : `<h3>😴 Đêm qua bạn ngủ mấy giờ?</h3><p class="hint">Cơ bắp phục hồi và phát triển chủ yếu lúc ngủ. Mục tiêu 7–9 giờ mỗi đêm.</p>`;
-    return `<div class="card">${head}${chart}${tip}<div class="btns mt12"><button class="btn small ${L ? "sec" : ""}" data-act="sleepLog">${L ? "Sửa" : "Ghi giấc ngủ"}</button></div></div>`;
+    return `<div class="card">${head}${chart}${tip}<div class="btns mt12">${gm ? `<a class="btn small" style="text-decoration:none;text-align:center" href="${scRun()}">⌚ Lấy từ Garmin</a>` : ""}<button class="btn small ${L || gm ? "sec" : ""}" data-act="sleepLog">${L ? "Sửa" : gm ? "Tự ghi" : "Ghi giấc ngủ"}</button></div></div>`;
   }
   function sleepSheet() {
     const d = dk(), m = (S.sleep || {})[d], G = (S.dev[d] || {}).sl;
