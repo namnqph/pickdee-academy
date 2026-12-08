@@ -8893,6 +8893,12 @@ const resultCount =
       paddleProduct
     );
 
+    // 08/12: chạm ảnh/chữ thẻ bóng → mở thẳng trang SP bóng (trước chỉ nút XEM NGAY bấm được)
+    const ballCard = ballMedia && ballMedia.closest(".promo-card");
+    if (ballCard && ballProduct) {
+      ballCard.dataset.promoProductId = String(ballProduct.id);
+    }
+
   }
   async function loadShop() {
 
@@ -9218,6 +9224,24 @@ if (shopSearchButton) {
     );
 
   }
+    // 08/12: cả thẻ quảng cáo bấm được (anh Nam chạm ảnh LT48 không ăn)
+    document
+    .querySelectorAll(".promo-grid .promo-card")
+    .forEach(
+      function (card) {
+        card.style.cursor = "pointer";
+        card.addEventListener("click", function (event) {
+          if (event.target.closest("a")) return;
+          const pid = card.dataset.promoProductId;
+          if (pid) {
+            window.location.href = "./shop-product?id=" + encodeURIComponent(pid);
+            return;
+          }
+          card.querySelector("[data-promo-category]")?.click();
+        });
+      }
+    );
+
     document
     .querySelectorAll("[data-promo-category]")
     .forEach(
