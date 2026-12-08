@@ -803,7 +803,7 @@
   }
   function remindCard(c) {
     const today = dk(), miss = missedSlots(today);
-    let h = "";
+    let h = scanJobsCard();
     if (miss.length) {
       // nhắc bữa GẦN NHẤT vừa quá giờ (23h không còn đòi "chụp bữa sáng"); ghi xong bữa đó thì thẻ lùi về bữa trước
       const s = miss[miss.length - 1], names = miss.map((x) => x.lbl).join(", ");
@@ -2561,11 +2561,12 @@
     const c = calc();
     const isToday = foodDay === dk();
     let h = head("Dinh dưỡng", "Chụp món ăn hoặc đồ uống — Coach nhận món, ước gram/ml và tính calo");
-    if (!c) return h + `<div class="card"><h3>Chưa có hồ sơ</h3><button class="btn mt12" data-act="wizard">Điền hồ sơ</button></div>`;
+    if (!c) return h + scanJobsCard() + `<div class="card"><h3>Chưa có hồ sơ</h3><button class="btn mt12" data-act="wizard">Điền hồ sơ</button></div>`;
     const tt = dayTotals(foodDay);
     h += `<div style="display:flex;align-items:center;justify-content:space-between;margin:0 0 10px"><button class="btn ghost" data-act="day:-1" aria-label="Ngày trước">‹ Trước</button><b>${isToday ? "Hôm nay" : fmtDate(foodDay)}</b><button class="btn ghost" data-act="day:1" ${isToday ? "disabled" : ""} aria-label="Ngày sau">Sau ›</button></div>`;
     h += `<div class="card"><div class="ring-wrap">${ring(tt.kcal, dayTarget(foodDay, c), "var(--accent)", n0(Math.abs(dayTarget(foodDay, c) - tt.kcal)), dayTarget(foodDay, c) - tt.kcal >= 0 ? "kcal còn lại" : "kcal vượt")}<div class="legend"><div><span>Mục tiêu</span><b>${n0(dayTarget(foodDay, c))}</b></div><div><span>Đã ăn</span><b>${n0(tt.kcal)}</b></div><div><span>Chất xơ</span><b>${n0(tt.fiber)}/${c.fiber} g</b></div></div></div>
       <div class="macro mt12">${[["Đạm", tt.p, c.protein, "var(--red)"], ["Tinh bột", tt.c, carbsDay(foodDay, c), "var(--accent)"], ["Béo", tt.f, c.fat, "var(--blue)"]].map((m) => `<div><small><span>${m[0]}</span><b>${n0(m[1])}/${m[2]}g</b></small>${bar(m[1] / m[2], m[1] > m[2] * 1.1 ? "var(--orange)" : m[3])}</div>`).join("")}</div></div>`;
+    h += scanJobsCard();
     h += `<div class="btns" style="margin:0 0 14px"><button class="btn" data-act="scanFood">${ICON.cam} Chụp món ăn</button><button class="btn sec" data-act="addFood" style="flex:.6">${ICON.plus} Thêm</button></div>`;
     const arr = S.food[foodDay] || [];
     MEALS.forEach(([k, name]) => {
@@ -2715,7 +2716,8 @@
     const ctx = (c ? `Mục tiêu: ${GOALS[c.type].t}. Calo hôm nay ${dayTarget(foodDay, c)}, đã ăn ${Math.round(tt.kcal)}, còn ${Math.round(dayTarget(foodDay, c) - tt.kcal)}. Đạm còn ${Math.round(c.protein - tt.p)} g. Bệnh lý: ${c.conds.map((x) => x.name).join(", ") || "không"}. Dị ứng: ${S.health.allergy || "không"}.` : "Chưa có hồ sơ.") + (S.homePeople ? ` Mâm nhà thường ${S.homePeople} người.` : "") + (S.homeRice ? ` Thường ăn ${S.homeRice} bát cơm.` : "");
     try {
       const hk = photoKey(r.data);
-      const d = scanCache.get(hk) || await foodScanCall(r.data, ctx, "");
+      const d = scanCache.get(hk) || await foodScanJob(r, thumb, ctx, body, () => { const sl = $("#fSlow"); if (sl) sl.innerHTML = `<p class="hint"><b>AI đang đông, Coach vẫn đang đọc.</b> Bạn cứ <b>đóng lại và đi ăn</b> — đọc xong app báo${rmd().push ? " (có thông báo điện thoại)" : ""}, mở app là thấy kết quả để lưu.</p><div class="btns mt8"><button class="btn sec" data-act="closeSheet">Đóng, báo tôi sau</button><button class="btn sec" data-act="addFood">Thêm bằng tay</button></div>${pushOK() && !rmd().push ? `<p class="hint mt8">🔔 <a href="#" data-act="pushOn" style="color:var(--accent);font-weight:600">Bật thông báo</a> để được báo cả khi đã đóng app.</p>` : ""}`; });
+      if (d === null) return; // người dùng đã đóng — phiếu tiếp tục đọc ở nền
       if (d.is_food) { scanCache.set(hk, JSON.parse(JSON.stringify(d))); if (scanCache.size > 8) scanCache.delete(scanCache.keys().next().value); }
       stopTick();
       if (!Sheet.el || Sheet.body() !== body) return;
@@ -2734,6 +2736,73 @@
   // bảng món Việt chuẩn gửi kèm để AI neo số theo bảng (không tự đoán lung tung)
   let foodRef = "";
   const foodRefText = () => foodRef || (foodRef = D.FOODS.map((f) => `${f[0]}|${f[1]}|${f[2]}g|${f[3]}kcal|${f[4]}/${f[5]}/${f[6]}`).join("\n"));
+  // ===== ĐỌC Ở NỀN (08/12): ảnh thành "phiếu" trên máy chủ — máy chủ tự đọc, AI quá tải thì tự gọi lại (tới ~15'), xong báo chuông.
+  // App chỉ hỏi kết quả; đóng app cũng không mất — mở lại là hiện kết quả để lưu.
+  const jobPost = (b) => fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify(b) }).then((r) => r.json());
+  const scanJobs = () => (S.scanJobs ||= []);
+  async function foodScanJob(r, thumb, ctx, body, onSlow) {
+    let id;
+    try {
+      const st = await jobPost({ job: "start", image: r.data, context: ctx, note: "", ref: foodRefText(), t: rmd().push ? pushTok() : "" });
+      if (!st.ok || !st.job) throw new Error(st.error || "start");
+      id = st.job;
+    } catch (e) { return foodScanCall(r.data, ctx, ""); } // máy chủ cũ/lỗi tạo phiếu → cách cũ
+    scanJobs().push({ id, day: foodDay, meal: mealGuess(), thumb, img: smallOf(r.canvas), ctx, t: Date.now() });
+    S.scanJobs = scanJobs().slice(-6); save();
+    const t0 = Date.now(); let slow = false;
+    for (;;) {
+      await new Promise((res) => setTimeout(res, 2500));
+      const open = Sheet.el && Sheet.body() === body;
+      if (!open) { render(); setTimeout(scanJobsCheck, 2500); return null; } // đã đóng → thẻ "đang đọc" + app tự hỏi tiếp
+      if (!slow && Date.now() - t0 > 12000) { slow = true; onSlow(); }
+      let g; try { g = await jobPost({ job: "get", id }); } catch (e) { continue; } // mạng chập chờn → hỏi lại
+      if (g.status === "pending") continue;
+      S.scanJobs = scanJobs().filter((x) => x.id !== id); save();
+      if (g.status === "done" && g.result) return g.result;
+      const er = new Error(g.status === "fail" && g.error && !/quá tải/.test(g.error) ? g.error : "Chưa đọc được ảnh này — thử chụp lại hoặc thêm bằng tay."); throw er;
+    }
+  }
+  let scanChecking = false, scanTimer = 0;
+  async function scanJobsCheck() {
+    if (scanChecking || !scanJobs().length) return;
+    scanChecking = true; let changed = false;
+    try {
+      for (const j of scanJobs()) {
+        if (j.res || j.fail) continue;
+        if (Date.now() - j.t > 2 * 86400e3) { j.fail = "hết hạn"; changed = true; continue; }
+        let g; try { g = await jobPost({ job: "get", id: j.id }); } catch (e) { continue; }
+        if (g.status === "done" && g.result) { j.res = g.result; changed = true; }
+        else if (g.status === "fail" || g.status === "gone") { j.fail = g.error || "lỗi"; changed = true; }
+      }
+    } finally { scanChecking = false; }
+    if (changed) { save(); render(); if (scanJobs().some((x) => x.res && !x.told)) { scanJobs().forEach((x) => { if (x.res) x.told = 1; }); save(); toast("Coach đã đọc xong ảnh món — bấm Xem kết quả để lưu"); } }
+    // bấm thông báo (?scan=…) → mở thẳng kết quả của phiếu đó
+    const want = new URLSearchParams(location.search).get("scan");
+    if (want && !Sheet.el) { const j = scanJobs().find((x) => x.id === want && (x.res || x.fail)); if (j) { history.replaceState(null, "", location.pathname); openScanJob(j.id); } }
+    clearTimeout(scanTimer);
+    if (scanJobs().some((x) => !x.res && !x.fail) && document.visibilityState === "visible") scanTimer = setTimeout(scanJobsCheck, 6000);
+  }
+  function openScanJob(id) {
+    const j = scanJobs().find((x) => x.id === id); if (!j) return;
+    if (j.fail || !j.res) { S.scanJobs = scanJobs().filter((x) => x.id !== id); save(); render(); if (j.fail) addFoodSheet(); return; }
+    S.scanJobs = scanJobs().filter((x) => x.id !== id); save();
+    const d = j.res;
+    foodDay = j.day || dk();
+    const body = Sheet.open(d.meal_name || "Kết quả", "");
+    if (!d.is_food) { body.innerHTML = `<div class="pose-shot"><img src="${j.img}" alt=""></div><div class="warn y">${ICON.info}<div>Ảnh chụp lúc ${new Date(j.t).toTimeString().slice(0, 5)} có vẻ không phải món ăn. Thử chụp lại hoặc thêm bằng tay.</div></div><div class="btns"><button class="btn sec" data-act="scanFood">Chụp lại</button><button class="btn" data-act="addFood">Thêm bằng tay</button></div>`; render(); return; }
+    pendingFood = { thumb: j.thumb, img: j.img, imgSmall: j.img, ctx: j.ctx, note: "", d, mult: d.items.map(() => 1), keep: d.items.map(() => true), meal: j.meal || mealGuess() };
+    renderFoodResult(); render();
+  }
+  function scanJobsCard() {
+    const js = scanJobs(); if (!js.length) return "";
+    return js.map((j) => {
+      const hm = new Date(j.t).toTimeString().slice(0, 5);
+      const img = `<img src="${j.thumb}" alt="" style="width:44px;height:44px;border-radius:12px;object-fit:cover;flex:none">`;
+      if (j.res) return `<div class="coach">${img}<div><p><b>Đã đọc xong ảnh món lúc ${hm}.</b> ${j.res.is_food ? "Bấm để xem, sửa và lưu." : "Ảnh không giống món ăn."}</p><button class="btn small mt8" data-act="openScan:${j.id}">Xem kết quả</button></div></div>`;
+      if (j.fail) return `<div class="coach">${img}<div><p><b>Chưa đọc được ảnh món lúc ${hm}</b> (AI quá tải lâu). Thêm bằng tay giúp Coach nhé.</p><button class="btn small mt8" data-act="openScan:${j.id}">Thêm bằng tay</button></div></div>`;
+      return `<div class="coach">${img}<div><p><b>Coach đang đọc ảnh món lúc ${hm}…</b> AI đang đông, xong sẽ báo bạn — không cần chụp lại.</p></div></div>`;
+    }).join("");
+  }
   async function foodScanCall(image, ctx, note, label) {
     // AI bận (503) mà còn sớm → tự thử lại 1 lần, khách không phải bấm "Chụp lại"
     const t0 = Date.now();
@@ -3157,6 +3226,8 @@
       scanFood: () => { Sheet.el && Sheet.close(); const f = $("#fileFood"); f.value = ""; f.click(); },
       scanLabel: () => { const f = $("#fileLabel"); if (!f) return; f.value = ""; f.click(); },
       addFood: () => addFoodSheet(),
+      openScan: () => openScanJob(a1),
+      closeSheet: () => { Sheet.close(); render(); },
       pickLabel: () => {
         const s = norm(($("#fq") || {}).value || "");
         const x = (S.labels || []).filter((y) => !s || norm(y.n).includes(s))[+a1];
@@ -3353,8 +3424,10 @@
     if (document.visibilityState !== "visible") { if (cloudOn()) { clearTimeout(cloudT); cloudSync(); } return; }
     pullSync(Date.now() - (S.sync.pulled || 0) > 30e3);
     verCheck();
+    scanJobsCheck();
     // Phím tắt "Khi Connect/Zalo bị đóng" chạy ngầm 15–40s mới gửi xong (08/12: POST đến sau 12s → app không thấy số mới) → hỏi lại tới ~75s
     if (syncOn()) [4e3, 12e3, 25e3, 45e3, 75e3].forEach((ms) => setTimeout(() => { if (document.visibilityState === "visible") pullSync(true); }, ms));
   });
+  setTimeout(scanJobsCheck, 800); // phiếu đọc ở nền còn dở / đã xong khi app đóng (bấm thông báo ?scan=… cũng vào đây)
   if (!calc() && !sessionStorage.getItem("ht_wiz")) { sessionStorage.setItem("ht_wiz", "1"); setTimeout(() => wizard(0), RM ? 0 : 450); }
 })();
