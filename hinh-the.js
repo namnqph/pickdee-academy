@@ -3335,10 +3335,24 @@
   setTimeout(() => cloudAuto(), 2500);
   setTimeout(() => { if (cloudOn() && Date.now() - (S.cloud.stAt || 0) > 6 * 3600e3) { S.cloud.stAt = Date.now(); acctState().then((ch) => { if (ch) updateBell(); }); } }, 4000);
   addEventListener("online", () => { cloudAuto(); cloudSoon(2000); });
+  // 08/12: app trên MH chính giữ trang CŨ trong bộ nhớ nhiều giờ (13:02 nút ↻ bản 07/12 gọi Phím tắt "PickDee Cap nhat" đã xoá)
+  // → mỗi lần quay lại app (≥10' 1 lần) hỏi bản mới nhất; khác bản đang chạy và không đang mở hộp nhập liệu → tải lại trang
+  const MY_V = (document.currentScript && (document.currentScript.src.match(/[?&]v=([^&]+)/) || [])[1]) || "";
+  let verAt = Date.now();
+  function verCheck() {
+    if (!MY_V || Date.now() - verAt < 10 * 60e3) return;
+    verAt = Date.now();
+    fetch("/hinh-the?_=" + Date.now(), { cache: "no-store" }).then((r) => r.text()).then((h) => {
+      const v = (h.match(/hinh-the\.js\?v=([^"'&]+)/) || [])[1];
+      const busy = document.querySelector("section.sheet") || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "");
+      if (v && v !== MY_V && !busy) { save(); location.reload(); }
+    }).catch(() => {});
+  }
   // quay lại từ Phím tắt: tải ngay + tải lại sau 4s và 12s (Phím tắt có thể gửi xong SAU khi app đã hiện lại)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") { if (cloudOn()) { clearTimeout(cloudT); cloudSync(); } return; }
     pullSync(Date.now() - (S.sync.pulled || 0) > 30e3);
+    verCheck();
     // Phím tắt "Khi Connect/Zalo bị đóng" chạy ngầm 15–40s mới gửi xong (08/12: POST đến sau 12s → app không thấy số mới) → hỏi lại tới ~75s
     if (syncOn()) [4e3, 12e3, 25e3, 45e3, 75e3].forEach((ms) => setTimeout(() => { if (document.visibilityState === "visible") pullSync(true); }, ms));
   });
