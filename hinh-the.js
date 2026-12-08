@@ -2744,9 +2744,9 @@
     }
   }
   async function foodScanOnce(image, ctx, note, label) {
-    // tự ngắt sau 45 giây (máy chủ khởi động lại có lần mất ~39s) và báo bằng tiếng Việt — trước đây Safari ném "Load failed" khó hiểu
+    // tự ngắt sau 65 giây (08/12: Gemini free quá tải → máy chủ tự gọi lại + Groq đỡ, tổng ≤ ~50s) và báo bằng tiếng Việt
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 45000);
+    const timer = setTimeout(() => ctrl.abort(), 65000);
     let res;
     try {
       res = await fetch(SB_URL + "/functions/v1/body-food-scan", { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, body: JSON.stringify({ image, context: ctx, note, ref: label ? "" : foodRefText(), ...(label ? { label } : {}) }) });
