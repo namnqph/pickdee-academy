@@ -1010,6 +1010,21 @@
       rmd().push = true; save(); render(); if (Sheet.el && Sheet.el.dataset.bell) bellSheet(); toast("Đã bật — quá giờ ăn mà chưa ghi, app sẽ nhắc");
     } catch (e) { toast("Chưa bật được: " + (e.message || e)); }
   }
+  // 09/12: app ghi "đang bật" nhưng máy chủ 0 đăng ký (Apple báo thiết bị hết hạn → máy chủ xoá, app không biết) → mỗi lần mở app tự đăng ký lại, ≤ 1 lần/3 giờ
+  async function pushHeal(force) {
+    const r = rmd();
+    if (!r.push || !pushOK() || (isIPhone() && !isStandalone())) return;
+    if (Notification.permission !== "granted") { if (Notification.permission === "denied") { r.push = false; save(); render(); } return; }
+    if (!force && Date.now() - (r.healAt || 0) < 3 * 3600e3) return;
+    try {
+      const reg = (await navigator.serviceWorker.getRegistration("/")) || (await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }));
+      await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) { const k = atob(VAPID.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (VAPID.length % 4)) % 4)); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(k, (ch) => ch.charCodeAt(0)) }); }
+      const res = await pushPost({ act: "sub", sub: sub.toJSON(), times: pushTimes(), flags: pushFlags(), d: dk(), meals: slotsOn().filter((s) => mealDone(dk(), s.id)).map((s) => s.id) });
+      if (res.ok) { r.healAt = Date.now(); save(); }
+    } catch (e) { console.warn("pushHeal", e); }
+  }
   function pushOff() { pushPost({ act: "off" }); rmd().push = false; save(); render(); if (Sheet.el && Sheet.el.dataset.bell) bellSheet(); toast("Đã tắt thông báo nhắc bữa"); }
   function remindSettings() {
     const r = rmd();
@@ -3425,9 +3440,11 @@
     pullSync(Date.now() - (S.sync.pulled || 0) > 30e3);
     verCheck();
     scanJobsCheck();
+    pushHeal();
     // Phím tắt "Khi Connect/Zalo bị đóng" chạy ngầm 15–40s mới gửi xong (08/12: POST đến sau 12s → app không thấy số mới) → hỏi lại tới ~75s
     if (syncOn()) [4e3, 12e3, 25e3, 45e3, 75e3].forEach((ms) => setTimeout(() => { if (document.visibilityState === "visible") pullSync(true); }, ms));
   });
-  setTimeout(scanJobsCheck, 800); // phiếu đọc ở nền còn dở / đã xong khi app đóng (bấm thông báo ?scan=… cũng vào đây)
+  setTimeout(scanJobsCheck, 800);
+  setTimeout(() => pushHeal(true), 1500); // mở app là chắc chắn máy chủ có đăng ký thông báo // phiếu đọc ở nền còn dở / đã xong khi app đóng (bấm thông báo ?scan=… cũng vào đây)
   if (!calc() && !sessionStorage.getItem("ht_wiz")) { sessionStorage.setItem("ht_wiz", "1"); setTimeout(() => wizard(0), RM ? 0 : 450); }
 })();
