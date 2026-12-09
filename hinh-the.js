@@ -2700,7 +2700,7 @@
   async function onFoodFile(file) {
     if (!file) return;
     let r;
-    try { r = await resizeImage(file, 1024); } catch (e) { toast(e.message); return; }
+    try { r = await resizeImage(file, 1280, 0.82); } catch (e) { toast(e.message); return; } // 09/12: 1280px cho bát nhỏ/mép ảnh rõ hơn (chống sót món)
     const thumb = thumbOf(r.canvas);
     const body = Sheet.open("Đang phân tích món ăn / đồ uống", `<div class="pose-shot"><img src="${r.data}" alt="Món ăn"></div><div class="card"><div style="display:flex;gap:10px;align-items:center"><span class="spinner"></span><b>Coach đang nhận món & ước khẩu phần…</b><b id="fSec" style="margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mut)">0s</b></div><div class="sk mt12" style="height:14px"></div><div class="sk mt8" style="height:14px;width:70%"></div><div id="fSlow" style="display:none" class="mt12"><p class="hint">Mạng hoặc máy chủ AI đang chậm hơn thường lệ (bình thường ~5 giây). Chờ thêm chút, hoặc thêm món bằng tay.</p><button class="btn sec mt8" data-act="addFood">Thêm bằng tay</button></div></div>`);
     // đồng hồ đếm: khách biết máy vẫn đang chạy, không phải treo
