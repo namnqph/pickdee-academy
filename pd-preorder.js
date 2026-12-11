@@ -20,8 +20,8 @@
          chỉ đóng khi anh Nam báo có hàng. Tạm ngừng: paused:true + after_price.
          Đổi gì → đổi ?v= ở shop, shop-product, shop-checkout, shop-admin. */
       after_price: 0,
-      eta_text: "Dự kiến giao khoảng 11/01/2027 (lượt 2)",
-      eta_short: "Giao ~11/01/2027",
+      eta_text: "Giao trong vòng 30 ngày (trước 11/01/2027) — có thể sớm hơn",
+      eta_short: "Giao trong 30 ngày, có thể sớm hơn",
       end_at: null,
       paused: false,
       deposit_percents: [70, 100],
