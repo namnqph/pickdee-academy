@@ -24,6 +24,9 @@
          after_price (DB đổi cùng lúc bằng cron pd-mvppro-het-preorder-2750).
          KHÔNG tự báo "hàng về" (chỉ anh Nam báo có hàng). */
       end_at: "2026-12-11T00:00:00+07:00",
+      /* 11/12 anh Nam: TẠM NGỪNG đặt trước MVP Pro — tắt hẳn, không phụ thuộc giờ máy khách.
+         Mở lại: đổi thành false + sửa end_at/eta + đổi ?v= ở shop, shop-product, shop-checkout, shop-admin. */
+      paused: true,
       deposit_percents: [70, 100],
       gifts: [
         "01 áo chính hãng ESS/ON",
@@ -41,7 +44,7 @@
 
   /* Hết chương trình đặt trước → giá sau chương trình */
   PD_PREORDERS.forEach(function (p) {
-    if (p.end_at && p.after_price && Date.now() >= new Date(p.end_at).getTime()) {
+    if (p.after_price && (p.paused || (p.end_at && Date.now() >= new Date(p.end_at).getTime()))) {
       p.price = p.after_price;
     }
   });
@@ -65,6 +68,7 @@
   /* Qua end_at → hết đặt trước: sản phẩm bán như hàng có sẵn (anh Nam 06/12:
      từ 11/12 có hàng, không ghi "đặt trước" nữa) — không cọc, không thẻ đặt trước. */
   function isActive(p) {
+    if (p.paused) return false;
     return !p.end_at || Date.now() < new Date(p.end_at).getTime();
   }
 
