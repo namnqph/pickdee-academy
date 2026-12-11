@@ -15,18 +15,15 @@
       tagline: "MẶT VỢT SIÊU NHÁM THẾ HỆ MỚI",
       price: 2499000,
       list_price: 3199000,
-      /* Giá khi HẾT chương trình đặt trước (anh Nam 06/12) — chỉ hiện để khách biết */
-      after_price: 2750000,
-      eta_text: "Dự kiến giao ngày 10/12/2026",
-      eta_short: "Giao ngày 10/12",
-      /* Chương trình đặt trước KẾT THÚC hết ngày 10/12 (anh Nam 06/12).
-         Đồng hồ trên ảnh đếm tới mốc này; qua mốc: đồng hồ ẩn, giá hiện
-         after_price (DB đổi cùng lúc bằng cron pd-mvppro-het-preorder-2750).
-         KHÔNG tự báo "hàng về" (chỉ anh Nam báo có hàng). */
-      end_at: "2026-12-11T00:00:00+07:00",
-      /* 11/12 anh Nam: TẠM NGỪNG đặt trước MVP Pro — tắt hẳn, không phụ thuộc giờ máy khách.
-         Mở lại: đổi thành false + sửa end_at/eta + đổi ?v= ở shop, shop-product, shop-checkout, shop-admin. */
-      paused: true,
+      /* 12/12 anh Nam: MỞ ĐẶT TRƯỚC LƯỢT 2 (lô 1 hãng giao thiếu) — giá 2.499.000đ,
+         giao khoảng 30 ngày. Không đồng hồ, không mốc tự đổi giá (end_at null):
+         chỉ đóng khi anh Nam báo có hàng. Tạm ngừng: paused:true + after_price.
+         Đổi gì → đổi ?v= ở shop, shop-product, shop-checkout, shop-admin. */
+      after_price: 0,
+      eta_text: "Dự kiến giao khoảng 11/01/2027 (lượt 2)",
+      eta_short: "Giao ~11/01/2027",
+      end_at: null,
+      paused: false,
       deposit_percents: [70, 100],
       gifts: [
         "01 áo chính hãng ESS/ON",
