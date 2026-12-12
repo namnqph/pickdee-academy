@@ -25,6 +25,10 @@
       end_at: null,
       paused: false,
       deposit_percents: [70, 100],
+      /* 12/12 anh Nam: Hybrid lô 1 dư → bán HÀNG CÓ SẴN SP 46 giá 2.750.000đ (giới hạn số cây ở DB
+         shop_product_stock_caps). 2 trang SP hiện ô "2 lựa chọn" để khách tự chọn có sẵn / đặt trước. */
+      in_stock: { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" },
+      pre_shapes: "Elongate hoặc Hybrid",
       gifts: [
         "01 áo chính hãng ESS/ON",
         "01 khăn ESS/ON",
@@ -81,6 +85,37 @@
     return null;
   }
 
+  /* SP hàng có sẵn đi kèm 1 chương trình đặt trước (vd MVP Pro Hybrid có sẵn SP 46) */
+  function findInStock(key) {
+    var idNum = Number(key);
+    if (isNaN(idNum)) return null;
+    for (var i = 0; i < PD_PREORDERS.length; i++) {
+      var p = PD_PREORDERS[i];
+      if (p.in_stock && p.in_stock.product_id === idNum) return p;
+    }
+    return null;
+  }
+
+  /* Ô "2 lựa chọn": CÓ SẴN giao ngay ↔ ĐẶT TRƯỚC — ô đang xem viền vàng, ô kia là link */
+  function choiceBox(p, current) {
+    var n = p.in_stock;
+    if (!n) return "";
+    function tile(kind, href, tag, shapes, price, eta) {
+      var on = kind === current;
+      return '<' + (on ? 'div' : 'a href="' + href + '"') + ' class="pd-ch-tile' + (on ? ' is-on' : '') + '">' +
+        '<span class="pd-ch-tag pd-ch-' + kind + '">' + tag + '</span>' +
+        '<span class="pd-ch-price">' + money(price) + '</span>' +
+        '<span class="pd-ch-sub">' + escapeHtml(shapes) + '</span>' +
+        '<span class="pd-ch-sub">' + escapeHtml(eta) + '</span>' +
+        '<span class="pd-ch-cta">' + (on ? '✓ Đang xem' : 'Xem lựa chọn này →') + '</span>' +
+      '</' + (on ? 'div' : 'a') + '>';
+    }
+    return '<div class="pd-ch"><div class="pd-ch-title">MVP PRO CÓ 2 LỰA CHỌN</div><div class="pd-ch-grid">' +
+      tile("now", "./shop-product?id=" + n.product_id, "CÓ SẴN", "Dáng " + n.shapes, n.price, n.eta_short) +
+      (isActive(p) ? tile("pre", "./shop-product?id=" + p.product_id, "ĐẶT TRƯỚC", "Dáng " + (p.pre_shapes || ""), p.price, p.eta_short) : "") +
+      '</div></div>';
+  }
+
   /* Dòng giỏ hàng nào là hàng đặt trước (khớp theo product_id) */
   function preorderItems(cart) {
     return (Array.isArray(cart) ? cart : []).filter(function (item) {
@@ -116,6 +151,18 @@
       ".pd-pre-card .pd-pre-row{font-size:13px;line-height:1.7;color:rgba(255,255,255,.9)}" +
       ".pd-pre-card .pd-pre-row b{color:#fff}" +
       ".pd-pre-card .pd-pre-eta{display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-size:12.5px;font-weight:800;color:#0b0b0b;background:#ffc934;padding:6px 11px;border-radius:999px}" +
+      /* Ô 2 lựa chọn có sẵn / đặt trước */
+      ".pd-ch{margin:14px 0 4px}" +
+      ".pd-ch-title{font-size:12px;font-weight:900;letter-spacing:.06em;color:#ffc934;margin-bottom:8px}" +
+      ".pd-ch-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}" +
+      ".pd-ch-tile{display:flex;flex-direction:column;gap:3px;padding:11px 11px 10px;border-radius:14px;border:1.5px solid rgba(255,255,255,.16);background:#121212;color:#fff;text-decoration:none;transition:border-color .2s ease-out,transform .2s ease-out}" +
+      ".pd-ch-tile:active{transform:scale(.98)}" +
+      ".pd-ch-tile.is-on{border-color:#ffc934;box-shadow:0 0 0 3px rgba(255,201,52,.16)}" +
+      ".pd-ch-tag{align-self:flex-start;font-size:10.5px;font-weight:900;letter-spacing:.06em;padding:3px 8px;border-radius:999px}" +
+      ".pd-ch-now{background:#fff;color:#0b0b0b}.pd-ch-pre{background:#ffc934;color:#0b0b0b}" +
+      ".pd-ch-price{font-size:17px;font-weight:900;margin-top:3px}" +
+      ".pd-ch-sub{font-size:12px;line-height:1.4;color:rgba(255,255,255,.75)}" +
+      ".pd-ch-cta{margin-top:4px;font-size:11.5px;font-weight:800;color:#ffc934}" +
       /* Chọn mức cọc ở checkout */
       ".pd-pre-deposit{margin:10px 0 12px;border-radius:14px;border:1px solid rgba(255,201,52,.45);background:rgba(255,201,52,.06);padding:12px 13px}" +
       ".pd-pre-deposit-title{font-size:12.5px;font-weight:900;letter-spacing:.03em;color:#ffc934;margin-bottom:8px}" +
@@ -195,6 +242,8 @@
     if (!slot) return;
     var p = findPreorder(key);
     if (!p) {
+      var parent = findInStock(key);
+      if (parent) { injectStyle(); slot.innerHTML = choiceBox(parent, "now"); return; }
       slot.innerHTML = "";
       return;
     }
@@ -203,7 +252,7 @@
     var deposit = depositAmount(p.price, 70);
     var rest = Number(p.price) - deposit;
 
-    slot.innerHTML =
+    slot.innerHTML = choiceBox(p, "pre") +
       '<div class="pd-pre-card">' +
         '<span class="pd-pre-tag">⚡ HÀNG ĐẶT TRƯỚC</span>' +
         "<h3>Tặng kèm " + p.gifts.length + " món khi đặt trước</h3>" +
@@ -290,6 +339,7 @@
   global.pdPreorder = {
     list: PD_PREORDERS,
     find: findPreorder,
+    findInStock: findInStock,
     items: preorderItems,
     cartHas: cartHasPreorder,
     deposit: depositAmount,
