@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <style id="pdVT">@view-transition{navigation:auto}::view-transition-old(root),::view-transition-new(root){animation-duration:.16s;animation-timing-function:cubic-bezier(.23,1,.32,1)}</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+  <style id="pd-no-zoom">html{touch-action:manipulation}</style>
+  <meta name="theme-color" content="#0f0f0f">
+  <title>Giao vợt | PickDee Shop</title>
+  <script src="/supabase-js.js?v=20261104-self1"></script>
+  <script src="./config.js?v=20261119s-keep30"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #0f0f0f; color: #fff; font-family: "Be Vietnam Pro", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+    button, input, a { font-family: inherit; touch-action: manipulation; }
+    .header { position: sticky; top: 0; z-index: 50; background: rgba(15,15,15,.97); border-bottom: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(15px); }
+    .header-inner { width: min(760px, calc(100% - 18px)); min-height: 60px; margin: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .brand { color: #fff; text-decoration: none; font-size: 20px; font-weight: 950; letter-spacing: -.04em; }
+    .brand span { color: #ffc934; }
+    .back { min-height: 36px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 10px; border: 1px solid rgba(255,255,255,.12); color: rgba(255,255,255,.72); text-decoration: none; font-size: 12px; font-weight: 800; }
+    main { width: min(760px, calc(100% - 18px)); margin: auto; padding: 18px 0 60px; }
+    .eyebrow { color: #ffc934; font-size: 11px; font-weight: 950; letter-spacing: .14em; }
+    h1 { margin: 6px 0 12px; font-size: 28px; font-weight: 950; }
+    .muted { color: rgba(255,255,255,.55); font-size: 13px; line-height: 1.5; }
+    #msg { margin: 0 0 12px; font-weight: 800; color: #ffb3b3; }
+    .tabs { position: sticky; top: 60px; z-index: 40; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px 0; background: #0f0f0f; }
+    .tab { min-height: 52px; padding: 6px 4px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1); background: #161616; color: rgba(255,255,255,.7); font-size: 11.5px; font-weight: 800; cursor: pointer; line-height: 1.25; transition: background .15s ease-out, color .15s ease-out; }
+    .tab b { display: block; font-size: 19px; font-weight: 950; color: #fff; }
+    .tab.on { background: #ffc934; color: #0f0f0f; border-color: #ffc934; }
+    .tab.on b { color: #0f0f0f; }
+    .search { width: 100%; min-height: 44px; margin: 4px 0 12px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: #161616; color: #fff; font-size: 16px; }
+    .card { margin: 0 0 10px; padding: 13px; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; background: #161616; line-height: 1.5; transition: opacity .2s ease-out; }
+    .card.done { opacity: .45; }
+    .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .code { color: #ffc934; font-weight: 950; text-decoration: none; font-size: 15px; }
+    .name { font-weight: 900; font-size: 16px; }
+    .item { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #0f0f0f; font-size: 14px; font-weight: 700; }
+    .addr { margin-top: 6px; font-size: 13px; color: rgba(255,255,255,.72); }
+    .note { margin-top: 6px; font-size: 12px; color: rgba(255,255,255,.5); white-space: pre-line; }
+    .warn { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255,110,110,.14); color: #ffb3b3; font-size: 13px; font-weight: 800; }
+    .ok { margin-top: 8px; font-size: 13px; color: #ffc934; font-weight: 800; }
+    .tel { color: #fff; text-decoration: none; border-bottom: 1px dashed rgba(255,255,255,.4); }
+    .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .btn { min-height: 44px; padding: 0 10px; border: 0; border-radius: 11px; background: #ffc934; color: #0f0f0f; font-weight: 900; font-size: 13.5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; text-align: center; transition: transform .12s ease-out; }
+    .btn:active { transform: scale(.97); }
+    .btn.ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.2); }
+    .btn.arm { background: #fff; color: #0f0f0f; }
+    .btn[disabled] { opacity: .5; }
+    .empty { padding: 30px 10px; text-align: center; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgba(255,255,255,.08); color: rgba(255,255,255,.75); }
+  </style>
+  <link rel="manifest" href="/shop-admin.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Shop Admin">
+  <link rel="apple-touch-icon" href="/pickdee-shop-icon.png">
+</head>
+<body>
+
+<header class="header">
+  <div class="header-inner">
+    <a href="/shop-admin" class="brand">PickDee<span>Shop</span></a>
+    <a href="/shop-admin" class="back">← Shop Admin</a>
+  </div>
+</header>
+
+<main>
+  <div class="eyebrow">SHOP ADMIN</div>
+  <h1>Giao vợt</h1>
+  <div id="msg"></div>
+  <p class="muted" style="margin:0 0 4px">Mọi đơn có vợt đã đặt. Giao tận tay → bấm <b>Đã giao tận tay</b>. Gửi hãng ship → <b>Nhập mã ship</b>. Đơn đã chốt chuyển sang tab "Đã giao", không sót đơn nào.</p>
+
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-t="todo"><b id="c_todo">–</b>Cần giao</button>
+    <button class="tab" data-t="ship"><b id="c_ship">–</b>Đang ship</button>
+    <button class="tab" data-t="done"><b id="c_done">–</b>Đã giao</button>
+    <button class="tab" data-t="wait"><b id="c_wait">–</b>Chờ hàng lượt 2</button>
+  </div>
+
+  <input class="search" id="q" type="search" placeholder="Tìm tên, SĐT, mã đơn, Elongate/Hybrid…" autocomplete="off">
+  <div id="list"><p class="muted">Đang tải…</p></div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  const sb = window.sb;
+  const $ = function (id) { return document.getElementById(id); };
+  const esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  const money = function (n) { return Number(n || 0).toLocaleString("vi-VN") + "đ"; };
+  const fmt = function (s) { if (!s) return ""; const d = new Date(s); return d.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+  const SINCE = "2026-10-01T00:00:00Z";
+  // Đơn đặt trước MVP Pro (SP 39) tạo từ 11/12 = lượt 2 (trừ đơn anh nhập tay cho lô 1)
+  const LOT2_FROM = "2026-12-10T17:00:00Z";
+
+  let orders = [];
+  let tab = "todo";
+  const armed = {};
+
+  function bucket(o) {
+    if (o.order_status === "completed") return "done";
+    if (o.order_status === "shipping" || o.shipping_status === "shipped") return "ship";
+    const note = String(o.internal_note || "");
+    if (/CHỜ LƯỢT 2/i.test(note)) return "wait";
+    if (o._lot2 && !/NHẬP TAY/i.test(note)) return "wait";
+    return "todo";
+  }
+
+  function owed(o) {
+    const total = Number(o.total_amount || 0);
+    const got = Number(o.amount_received || 0);
+    if (o.payment_status !== "paid") return total - got;
+    if (got > 0 && got < total && o.balance_review_status !== "confirmed") return total - got;
+    return 0;
+  }
+
+  async function load() {
+    $("msg").textContent = "";
+    const r = await sb.from("shop_orders_admin")
+      .select("id,order_code,customer_name,phone,address_line,ward,province,order_status,shipping_status,payment_status,total_amount,amount_received,balance_review_status,internal_note,shipping_note,shipping_provider,tracking_code,created_at,shipped_at,completed_at")
+      .gte("created_at", SINCE)
+      .neq("order_status", "cancelled")
+      .order("created_at", { ascending: true })
+      .limit(1000);
+    if (r.error) {
+      $("list").innerHTML = "";
+      $("msg").innerHTML = "Cần đăng nhập tài khoản quản trị Shop. <a href=\"/login?next=%2Fshop-admin-giao-vot\" style=\"color:#ffc934\">Đăng nhập</a>";
+      return;
+    }
+    const all = (r.data || []).filter(function (o) { return o.payment_status !== "refunded"; });
+    const ids = all.map(function (o) { return o.id; });
+    const items = {};
+    for (let i = 0; i < ids.length; i += 200) {
+      const ir = await sb.from("shop_order_items").select("order_id,product_id,variant_id,product_name,variant_name,quantity").in("order_id", ids.slice(i, i + 200));
+      if (ir.error) { $("msg").textContent = "Lỗi tải món: " + ir.error.message; return; }
+      (ir.data || []).forEach(function (it) { (items[it.order_id] = items[it.order_id] || []).push(it); });
+    }
+    // Đơn rất sớm có variant_name thiếu dáng vợt ("Áo tặng kèm size L") → lấy tên biến thể gốc
+    const vids = [];
+    Object.keys(items).forEach(function (k) { items[k].forEach(function (it) { if (it.variant_id && !/elongate|hybrid/i.test(it.variant_name || "") && /^\s*vợt/i.test(it.product_name || "")) vids.push(it.variant_id); }); });
+    if (vids.length) {
+      const vr = await sb.from("shop_product_variants").select("id,variant_name").in("id", Array.from(new Set(vids)));
+      const vn = {};
+      (vr.data || []).forEach(function (v) { vn[v.id] = v.variant_name; });
+      Object.keys(items).forEach(function (k) { items[k].forEach(function (it) { if (vn[it.variant_id] && /elongate|hybrid/i.test(vn[it.variant_id]) && !/elongate|hybrid/i.test(it.variant_name || "")) it.variant_name = vn[it.variant_id]; }); });
+    }
+    orders = all.map(function (o) {
+      const its = items[o.id] || [];
+      const paddles = its.filter(function (it) { return /^\s*vợt/i.test(it.product_name || ""); });
+      o._paddles = paddles;
+      o._lot2 = paddles.some(function (it) { return Number(it.product_id) === 39; }) && o.created_at >= LOT2_FROM;
+      return o;
+    }).filter(function (o) { return o._paddles.length; });
+    // Đã giao: chỉ giữ 45 ngày gần nhất cho gọn
+    const cut = Date.now() - 45 * 864e5;
+    orders = orders.filter(function (o) { return o.order_status !== "completed" || new Date(o.completed_at || o.created_at).getTime() >= cut; });
+    render();
+  }
+
+  function render() {
+    const c = { todo: 0, ship: 0, done: 0, wait: 0 };
+    orders.forEach(function (o) { c[bucket(o)]++; });
+    Object.keys(c).forEach(function (k) { $("c_" + k).textContent = c[k]; });
+    const q = $("q").value.trim().toLowerCase();
+    let list = orders.filter(function (o) { return bucket(o) === tab; });
+    if (q) {
+      const qd = q.replace(/\D/g, "");
+      list = list.filter(function (o) {
+        const hay = [o.order_code, o.customer_name, o.address_line, o.province].concat(o._paddles.map(function (p) { return p.variant_name; })).join(" ").toLowerCase();
+        return hay.indexOf(q) >= 0 || (qd.length >= 3 && String(o.phone || "").indexOf(qd) >= 0);
+      });
+    }
+    if (tab === "done") list.sort(function (a, b) { return String(b.completed_at).localeCompare(String(a.completed_at)); });
+    if (!list.length) {
+      $("list").innerHTML = "<div class=\"empty muted\">" + (tab === "todo" && !q ? "Đã giao hết, không còn đơn vợt nào chờ giao." : "Không có đơn.") + "</div>";
+      return;
+    }
+    $("list").innerHTML = list.map(card).join("");
+  }
+
+  function card(o) {
+    const b = bucket(o);
+    const due = owed(o);
+    const items = o._paddles.map(function (p) {
+      return "🏓 " + esc(String(p.product_name).replace(/\s*\(ĐẶT TRƯỚC\)\s*/i, " ").trim()) + (p.variant_name ? " · <b>" + esc(p.variant_name) + "</b>" : "") + (Number(p.quantity) > 1 ? " × " + p.quantity : "");
+    }).join("<br>");
+    const addr = [o.address_line, o.ward, o.province].filter(Boolean).join(", ");
+    const note = String(o.internal_note || "").split("\n").slice(-2).join("\n");
+    let h = "<div class=\"card\" id=\"o" + o.id + "\">"
+      + "<div class=\"top\"><a class=\"code\" href=\"/shop-admin-order?id=" + o.id + "\">" + esc(o.order_code) + "</a><span class=\"tag\">đặt " + esc(fmt(o.created_at)) + "</span></div>"
+      + "<div class=\"name\">" + esc(o.customer_name) + " · <a class=\"tel\" href=\"tel:" + esc(o.phone) + "\">" + esc(o.phone) + "</a></div>"
+      + "<div class=\"item\">" + items + "</div>"
+      + (addr ? "<div class=\"addr\">📍 " + esc(addr) + "</div>" : "")
+      + (note ? "<div class=\"note\">" + esc(note.length > 220 ? note.slice(0, 220) + "…" : note) + "</div>" : "");
+    if (due > 0 && b !== "done") h += "<div class=\"warn\">⚠️ Còn thu " + money(due) + " — thu đủ rồi mới giao</div>";
+    if (b === "ship") h += "<div class=\"ok\">🚚 " + esc(String(o.shipping_provider || "").toUpperCase()) + " " + esc(o.tracking_code || "") + (o.shipped_at ? " · gửi " + esc(fmt(o.shipped_at)) : "") + "</div>";
+    if (b === "done") {
+      const how = /giao tận tay/i.test(o.shipping_note || "") ? "🤝 Giao tận tay" : (o.tracking_code ? "🚚 " + esc(String(o.shipping_provider || "").toUpperCase()) + " " + esc(o.tracking_code) : "✅ Khách đã nhận");
+      h += "<div class=\"ok\">" + how + " · " + esc(fmt(o.completed_at)) + "</div>";
+    }
+    if (b === "todo" || b === "wait") {
+      h += "<div class=\"acts\"><button class=\"btn\" data-hand=\"" + o.id + "\">🤝 Đã giao tận tay</button>"
+        + "<a class=\"btn ghost\" href=\"/shop-admin-order?id=" + o.id + "#shipping\">🚚 Nhập mã ship</a></div>";
+    } else if (b === "ship") {
+      h += "<div class=\"acts\"><button class=\"btn\" data-hand=\"" + o.id + "\" data-recv=\"1\">✅ Khách đã nhận</button>"
+        + "<a class=\"btn ghost\" href=\"/shop-admin-order?id=" + o.id + "\">Mở đơn</a></div>";
+    }
+    return h + "</div>";
+  }
+
+  async function markDelivered(id, recv) {
+    const o = orders.find(function (x) { return String(x.id) === String(id); });
+    if (!o) return;
+    const d = new Date();
+    const stamp = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    const upd = { order_status: "completed", shipping_status: "delivered" };
+    if (!recv) upd.shipping_note = (o.shipping_note ? o.shipping_note + "\n" : "") + "Giao tận tay " + stamp;
+    const r = await sb.from("shop_orders_admin").update(upd).eq("id", o.id).select("id,order_status,shipping_status,shipping_note,completed_at").single();
+    if (r.error) { $("msg").textContent = "Chưa lưu được " + o.order_code + ": " + r.error.message; return false; }
+    Object.assign(o, r.data);
+    return true;
+  }
+
+  $("tabs").addEventListener("click", function (e) {
+    const t = e.target.closest(".tab");
+    if (!t) return;
+    tab = t.dataset.t;
+    document.querySelectorAll(".tab").forEach(function (x) { x.classList.toggle("on", x === t); });
+    render();
+  });
+  $("q").addEventListener("input", render);
+
+  // Bấm 2 lần để chốt (tránh chạm nhầm trên điện thoại)
+  $("list").addEventListener("click", async function (e) {
+    const btn = e.target.closest("[data-hand]");
+    if (!btn) return;
+    const id = btn.dataset.hand;
+    if (!armed[id]) {
+      armed[id] = true;
+      btn.classList.add("arm");
+      const o = orders.find(function (x) { return String(x.id) === String(id); });
+      const due = o ? owed(o) : 0;
+      btn.textContent = due > 0 ? "Đã thu " + money(due) + "? Bấm lại" : "Bấm lần nữa để chốt";
+      setTimeout(function () { if (armed[id]) { delete armed[id]; render(); } }, 4000);
+      return;
+    }
+    delete armed[id];
+    btn.disabled = true;
+    btn.textContent = "Đang lưu…";
+    const ok = await markDelivered(id, btn.dataset.recv === "1");
+    if (ok) {
+      const el = $("o" + id);
+      if (el) el.classList.add("done");
+      setTimeout(render, 350);
+    } else render();
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>
