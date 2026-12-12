@@ -163,6 +163,7 @@
       ".pd-ch-price{font-size:17px;font-weight:900;margin-top:3px}" +
       ".pd-ch-sub{font-size:12px;line-height:1.4;color:rgba(255,255,255,.75)}" +
       ".pd-ch-cta{margin-top:4px;font-size:11.5px;font-weight:800;color:#ffc934}" +
+      ".pd-ch-out{opacity:.55}" +
       /* Chọn mức cọc ở checkout */
       ".pd-pre-deposit{margin:10px 0 12px;border-radius:14px;border:1px solid rgba(255,201,52,.45);background:rgba(255,201,52,.06);padding:12px 13px}" +
       ".pd-pre-deposit-title{font-size:12.5px;font-weight:900;letter-spacing:.03em;color:#ffc934;margin-bottom:8px}" +
@@ -237,13 +238,39 @@
     mountCountdown(slot.querySelector(".pd-promo-img"), p.product_id, "sm");
   }
 
+  /* 12/12: SP có sẵn bán hết số cây giới hạn (DB shop_product_stock_caps tự bật is_sold_out)
+     → ô "CÓ SẴN" đổi thành "TẠM HẾT", không còn ghi "Giao ngay" / không dẫn khách sang SP đã hết. */
+  function markInStockSoldOut(slot, p, current) {
+    var n = p && p.in_stock;
+    if (!n || !global.sb || !slot) return;
+    global.sb.from("shop_product_variants").select("is_sold_out")
+      .eq("product_id", n.product_id).eq("is_active", true)
+      .then(function (r) {
+        var rows = (r && r.data) || [];
+        if (r.error || !rows.length || rows.some(function (v) { return !v.is_sold_out; })) return;
+        var tile = slot.querySelector(".pd-ch-tile .pd-ch-now");
+        tile = tile && tile.parentNode;
+        if (!tile) return;
+        var link = isActive(p) && current === "now";
+        var dead = document.createElement(link ? "a" : "div");
+        if (link) dead.href = "./shop-product?id=" + p.product_id;
+        dead.className = "pd-ch-tile pd-ch-out";
+        dead.innerHTML = '<span class="pd-ch-tag pd-ch-now">TẠM HẾT</span>' +
+          '<span class="pd-ch-price">' + money(n.price) + '</span>' +
+          '<span class="pd-ch-sub">Dáng ' + escapeHtml(n.shapes) + '</span>' +
+          '<span class="pd-ch-sub">Đã bán hết hàng có sẵn</span>' +
+          '<span class="pd-ch-cta">' + (!isActive(p) ? "Liên hệ 0926 629 966" : link ? "Chọn đặt trước →" : "Chọn đặt trước bên cạnh") + '</span>';
+        tile.parentNode.replaceChild(dead, tile);
+      }, function () {});
+  }
+
   /* ---------- Thẻ trên trang sản phẩm ---------- */
   function renderProductCard(slot, key) {
     if (!slot) return;
     var p = findPreorder(key);
     if (!p) {
       var parent = findInStock(key);
-      if (parent) { injectStyle(); slot.innerHTML = choiceBox(parent, "now"); return; }
+      if (parent) { injectStyle(); slot.innerHTML = choiceBox(parent, "now"); markInStockSoldOut(slot, parent, "now"); return; }
       slot.innerHTML = "";
       return;
     }
@@ -269,6 +296,7 @@
         '<div class="pd-pre-row">🛡️ Bảo hành 3 tháng lỗi nhà sản xuất • đồng kiểm khi nhận hàng</div>' +
         '<span class="pd-pre-eta">📦 ' + escapeHtml(p.eta_text) + "</span>" +
       "</div>";
+    markInStockSoldOut(slot, p, "pre");
   }
 
   /* ---------- Đồng hồ đếm ngược đè lên ảnh ---------- */
