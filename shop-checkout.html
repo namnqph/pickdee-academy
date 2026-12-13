@@ -8446,6 +8446,19 @@ const successDepositRest =
           paddleBillUpload
         ) {
 
+          /* 13/12: đang tự gửi bill (mạng chậm có khi 30 giây) → khoá nút, tránh khách gửi lần 2. */
+          const autoSendLock =
+            function (locked) {
+              if (paymentProofInput) paymentProofInput.disabled = locked;
+              if (submitPaymentProofBtn) {
+                submitPaymentProofBtn.disabled = locked;
+                submitPaymentProofBtn.textContent =
+                  locked ? "ĐANG GỬI BILL..." : "GỬI BILL XÁC NHẬN";
+              }
+            };
+
+          autoSendLock(true);
+
           const bankBox =
             checkoutContent.querySelector(
               ".bank-transfer-box"
@@ -8469,7 +8482,7 @@ const successDepositRest =
               "proof-message success";
 
             proofMessage.textContent =
-              "Đang gửi bill...";
+              "Đang gửi bill, anh/chị chờ chút, không cần gửi lại...";
           }
 
           try {
@@ -8522,6 +8535,8 @@ const successDepositRest =
               "PADDLE BILL ERROR:",
               error
             );
+
+            autoSendLock(false);
 
             if (proofMessage) {
               proofMessage.className =
