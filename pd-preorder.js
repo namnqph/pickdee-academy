@@ -138,6 +138,38 @@
     return Math.ceil(amount / 1000) * 1000;
   }
 
+  /* 15/12 anh Nam: khách chọn cọc 70% / trả 100% NGAY ở trang sản phẩm, giữ sang giỏ + thanh toán */
+  var DEPOSIT_KEY = "pickdee_preorder_deposit";
+  var depositChoice = null;
+  function depositPercent() {
+    var v = depositChoice;
+    if (v === null) { try { v = global.localStorage.getItem(DEPOSIT_KEY); } catch (e) {} }
+    return Number(v) === 100 ? 100 : 70;
+  }
+  function setDepositPercent(v) {
+    depositChoice = Number(v) === 100 ? 100 : 70;
+    try { global.localStorage.setItem(DEPOSIT_KEY, String(depositChoice)); } catch (e) {}
+    document.dispatchEvent(new CustomEvent("pd-deposit-change"));
+  }
+
+  /* Thanh đáy: hiện ĐÚNG số tiền chuyển hôm nay theo mức đã chọn + phần còn lại */
+  function paintPayBar(labelEl, priceEl, total) {
+    if (!priceEl) return;
+    var pct = depositPercent();
+    var pay = depositAmount(total, pct);
+    var rest = Math.max(0, Number(total || 0) - pay);
+    if (labelEl) labelEl.textContent = rest > 0 ? "CỌC " + pct + "% HÔM NAY" : "THANH TOÁN 100%";
+    priceEl.textContent = money(pay);
+    var note = priceEl.parentNode.querySelector(".pd-pay-rest");
+    if (!note) {
+      note = document.createElement("div");
+      note.className = "pd-pay-rest";
+      note.style.cssText = "margin-top:2px;color:rgba(255,255,255,.7);font-size:11px;font-weight:600;line-height:1.35";
+      priceEl.insertAdjacentElement("afterend", note);
+    }
+    note.textContent = rest > 0 ? "Còn " + money(rest) + " khi hàng về" : "Trả đủ một lần";
+  }
+
   var styleInjected = false;
 
   function injectStyle() {
@@ -288,9 +320,12 @@
         "<ul>" +
           p.gifts.map(function (g) { return "<li>" + escapeHtml(g) + "</li>"; }).join("") +
         "</ul>" +
-        '<div class="pd-pre-row" style="margin-top:10px">' +
-          "💳 <b>Cọc 70%</b> = " + money(deposit) + "/cây (còn " + money(rest) +
-          " thanh toán khi PickDee báo hàng về), hoặc <b>thanh toán 100%</b> ngay." +
+        '<div class="pd-pre-deposit" role="radiogroup" aria-label="Chọn mức thanh toán">' +
+          '<div class="pd-pre-deposit-title">💳 CHỌN MỨC THANH TOÁN</div>' +
+          '<div class="pd-pre-deposit-opts">' +
+            depositOption(70, "Cọc 70% — " + money(deposit), "Còn lại " + money(rest) + " thanh toán khi PickDee báo hàng về, trước lúc giao.") +
+            depositOption(100, "Thanh toán 100% — " + money(p.price), "Trả đủ một lần, nhận hàng là xong.") +
+          "</div>" +
         "</div>" +
         (p.after_price > p.price
           ? '<div class="pd-pre-row">⏰ Hết ngày 10/12 giá lên <b>' + money(p.after_price) + "</b> — đặt ngay tiết kiệm <b>" + money(p.after_price - p.price) + "</b>.</div>"
@@ -298,7 +333,22 @@
         '<div class="pd-pre-row">🛡️ Bảo hành 3 tháng lỗi nhà sản xuất • đồng kiểm khi nhận hàng</div>' +
         '<span class="pd-pre-eta">📦 ' + escapeHtml(p.eta_text) + "</span>" +
       "</div>";
+    slot.querySelectorAll('input[name="pdProductDeposit"]').forEach(function (input) {
+      input.addEventListener("change", function () {
+        setDepositPercent(input.value);
+        slot.querySelectorAll(".pd-pre-deposit-opt").forEach(function (l) {
+          l.classList.toggle("is-on", !!l.querySelector("input:checked"));
+        });
+      });
+    });
     markInStockSoldOut(slot, p, "pre");
+  }
+
+  function depositOption(percent, main, sub) {
+    var on = depositPercent() === percent;
+    return '<label class="pd-pre-deposit-opt' + (on ? " is-on" : "") + '">' +
+      '<input type="radio" name="pdProductDeposit" value="' + percent + '"' + (on ? " checked" : "") + ">" +
+      '<span><span class="pd-pre-opt-main">' + main + '</span><span class="pd-pre-opt-sub">' + sub + "</span></span></label>";
   }
 
   /* ---------- Đồng hồ đếm ngược đè lên ảnh ---------- */
@@ -373,6 +423,9 @@
     items: preorderItems,
     cartHas: cartHasPreorder,
     deposit: depositAmount,
+    depositPercent: depositPercent,
+    setDepositPercent: setDepositPercent,
+    paintPayBar: paintPayBar,
     parseOrderNote: parseOrderNote,
     money: money,
     injectStyle: injectStyle,

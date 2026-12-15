@@ -803,6 +803,7 @@
 ></header>
 
 <script src="./shop-public-nav.js?v=20261127-hp200"></script>
+<script src="/pd-preorder.js?v=20261215-coc1"></script>
 <script src="./shop-pending-payment.js?v=20261021-caps1" defer></script>
 
 <main>
@@ -2457,7 +2458,7 @@
                   ?
                     "TẠM TÍNH TỪ"
                   :
-                    "TỔNG THANH TOÁN"
+                    (window.pdPreorder?.cartHas(cart) ? "TỔNG GIÁ TRỊ ĐƠN" : "TỔNG THANH TOÁN")
               }
             </div>
 
@@ -2529,6 +2530,24 @@
           money(
             shipping.customerTotal
           );
+
+
+    /* Giỏ có hàng đặt trước: đáy trang hiện số tiền theo mức cọc đã chọn (đổi được ở bước sau) */
+    checkoutBar.querySelector(".pd-pay-rest")?.remove();
+
+    if (
+      !hasInvalidSelections
+      &&
+      !shipping.shippingPending
+      &&
+      window.pdPreorder?.cartHas(cart)
+    ) {
+      window.pdPreorder.paintPayBar(
+        checkoutLabel,
+        checkoutTotal,
+        shipping.customerTotal
+      );
+    }
 
 
     if (
