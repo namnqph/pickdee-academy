@@ -27,7 +27,9 @@
       deposit_percents: [70, 100],
       /* 12/12 anh Nam: Hybrid lô 1 dư → bán HÀNG CÓ SẴN SP 46 giá 2.750.000đ (giới hạn số cây ở DB
          shop_product_stock_caps). 2 trang SP hiện ô "2 lựa chọn" để khách tự chọn có sẵn / đặt trước. */
-      in_stock: { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" },
+      /* 15/12 anh Nam: DỪNG BÁN hàng có sẵn → null = ẩn ô "2 lựa chọn" (SP 46 archived, cap 0). Mở lại:
+         { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" } */
+      in_stock: null,
       pre_shapes: "Elongate hoặc Hybrid",
       gifts: [
         "01 áo chính hãng ESS/ON",
