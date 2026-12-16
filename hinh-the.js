@@ -538,7 +538,7 @@
   // → gửi số → báo. (iOS gần như không cho Connect chạy nền: 07/12 Sức khoẻ đứng 322 bước từ 08:44 tới 20:08 dù bật Làm mới nền.)
   // Mặc định bật cho máy đã cài bản cũ "PickDee Sync" (anh Nam — Phím tắt mới tự đồng bộ iCloud sang iPhone); người khác bật trong Đồng hồ.
   const SC_FAST = "PickDee Cap nhat";
-  const scFastOn = () => S.sync.device === "garmin" && (S.sync.cn ?? scName() === "PickDee Sync");
+  const scFastOn = () => S.sync.device === "garmin" && (S.sync.cn ?? !!S.sync.last);
   // 07/12 22h anh chốt: chạy Phím tắt bằng nút/link thì iPhone LUÔN hiện thanh "đang chạy" sát camera, không tắt được
   // → nút ↻ chỉ MỞ Garmin Connect (gcm-ciq://); tự động hoá "Khi Connect bị đóng" chạy PickDee Sync NGẦM gửi số.
   const scUpd = () => (scFastOn() ? "gcm-ciq://" : scRun());
@@ -562,7 +562,7 @@
     if (!force && Date.now() - (S.sync.pulled || 0) < 10 * 60e3) return false;
     S.sync.pulled = Date.now();
     try {
-      const j = await (await fetch(SYNC_URL + "?read=1&t=" + encodeURIComponent(S.sync.token))).json();
+      const j = await (await fetch(SYNC_URL + "?read=1&t=" + encodeURIComponent(S.sync.token) + (rmd().push ? "&p=" + pushTok() : ""))).json();
       if (!j.ok) return false;
       let changed = false, newest = 0;
       (j.days || []).forEach((x) => {
@@ -589,6 +589,8 @@
       });
       if (changed) { S.weights.sort((a, b) => a.d.localeCompare(b.d)); const lw = S.weights.at(-1); if (lw && lw.src === "dev") S.profile.weight = String(lw.kg); }
       if (newest) S.sync.last = newest;
+      // 17/12: Phím tắt có chạy nhưng Sức khoẻ rỗng → app nói đúng chỗ hỏng (Garmin Connect), không đổ cho Phím tắt
+      const ck = Date.parse(j.checked_at) || 0; if (ck && ck !== S.sync.empty) { S.sync.empty = ck; changed = true; }
       save(); if (changed) render();
       return true;
     } catch (_) { return false; }
@@ -1229,7 +1231,7 @@
     if (showInstall()) h += installCard();
     if (syncOn()) {
       if (!S.sync.last) h += `<button class="row card" style="width:100%" data-act="syncOpen"><span class="t"><b>⌚ Kết nối đồng hồ — làm 1 lần</b><small>Để app tự lấy calo, bước chân, cân nặng mỗi ngày</small></span>${ICON.chev}</button>`;
-      else if (Date.now() - S.sync.last > 26 * 3600e3) h += `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scUpd()}">⌚ Cập nhật số từ đồng hồ</a><p class="hint" style="text-align:center">Đồng hồ chưa gửi số từ ${new Date(S.sync.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} — tự đồng bộ có thể đã tắt. Bấm 1 lần để lấy số.</p>`;
+      else if (Date.now() - S.sync.last > 26 * 3600e3) h += `<a class="btn mt8" style="text-decoration:none;display:block;text-align:center" href="${scUpd()}">⌚ Cập nhật số từ đồng hồ</a><p class="hint" style="text-align:center">Đồng hồ chưa gửi số từ ${new Date(S.sync.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} — ${(S.sync.empty || 0) > S.sync.last && S.sync.device === "garmin" ? `Phím tắt vẫn chạy (kiểm lúc ${hm(S.sync.empty)}) nhưng <b>Garmin Connect chưa gửi số sang Sức khoẻ</b>. Bấm nút trên, chờ Connect đồng bộ xong rồi thoát ra.` : "tự đồng bộ có thể đã tắt. Bấm 1 lần để lấy số."}</p>`;
       else h += `<p class="hint mt8" style="text-align:center">⌚ Tự đồng bộ đồng hồ · lần cuối ${new Date(S.sync.last).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} · <a href="${scUpd()}" style="color:var(--accent);font-weight:600">Cập nhật ngay</a></p>`; // tự động hoá iPhone chạy khi đóng Connect → không cần nút to
     }
     h += `<div class="list">${coachMessages().map((m) => `<div class="coach"><span class="av" style="background:var(--fill)">${m.av}</span><div><p>${m.t}</p>${m.act ? `<div class="act"><button class="btn small ${m.act[1] === "wizard" ? "" : "sec"}" data-act="${m.act[1]}">${m.act[0]}</button></div>` : ""}</div></div>`).join("")}</div>`;
@@ -2543,7 +2545,7 @@
           <button class="btn mt8" style="width:100%" data-act="scInstall">Cài Phím tắt PickDee</button>` : `<span class="hint">Phím tắt cho loại đồng hồ này đang được chuẩn bị.</span>`)}
         ${step(3, "Lấy số lần đầu", `Bấm nút dưới. iPhone hỏi quyền → bấm <b>Cho phép</b> hết. Xong quay lại app này.
           <a class="btn sec mt8" style="text-decoration:none;display:block;text-align:center" href="${scRun()}">⌚ Lấy số từ đồng hồ</a>`)}
-        ${step(4, "Cho tự chạy (nên làm)", `Mở app <b>Phím tắt</b> → tab <b>Tự động hoá</b> (dưới cùng) → nút <b>+</b> → kéo xuống chọn <b>Ứng dụng</b> → chọn <b>${app}</b> → tích <b>Bị đóng</b> → chọn <b>Chạy ngay</b> → <b>Tiếp</b> → chọn <b>${esc(scName())}</b>.<br>Từ đó mỗi lần bạn mở rồi đóng ${app}, số tự gửi về PickDee.`)}
+        ${step(4, "Cho tự chạy (bắt buộc để số tự về)", `Mở app <b>Phím tắt</b> → tab <b>Tự động hoá</b> (dưới cùng) → nút <b>+</b> → kéo xuống chọn <b>Ứng dụng</b> → chọn <b>${app}</b> → tích <b>Bị đóng</b> → chọn <b>Chạy ngay</b> → <b>Tiếp</b> → chọn <b>${esc(scName())}</b>.<br>Từ đó mỗi lần bạn mở rồi đóng ${app}, số tự gửi về PickDee.`)}
         <details class="mt12"><summary class="hint">iPhone không hỏi mã / cần mã để dán tay?</summary>
           <div class="field mt8" style="display:flex;gap:8px;align-items:center"><code style="flex:1;user-select:all;-webkit-user-select:all;word-break:break-all">${esc(tk)}</code><button class="btn small sec" data-act="syncCopy">Chép mã</button></div>
           <p class="hint">Mã riêng cho máy này — mỗi người một mã, không dùng chung Phím tắt với người khác.</p></details>
