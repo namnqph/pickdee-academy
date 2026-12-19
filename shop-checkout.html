@@ -5662,6 +5662,91 @@ function shippingQuote(
     }
 
   }
+  /* Email không bắt buộc; có nhập thì phải đúng dạng và không rơi vào tên miền gõ nhầm hay gặp. */
+  const PD_EMAIL_TYPOS = {
+    "gmai.com": "gmail.com", "gmial.com": "gmail.com", "gmal.com": "gmail.com", "gmil.com": "gmail.com",
+    "gamil.com": "gmail.com", "gnail.com": "gmail.com", "gmaill.com": "gmail.com", "gmali.com": "gmail.com",
+    "gmail.con": "gmail.com", "gmail.co": "gmail.com", "gmail.cm": "gmail.com", "gmail.om": "gmail.com",
+    "gmail.comm": "gmail.com", "gmail.vn": "gmail.com", "gmail.com.vn": "gmail.com",
+    "yaho.com": "yahoo.com", "yahoo.con": "yahoo.com", "yahoo.co": "yahoo.com",
+    "hotmai.com": "hotmail.com", "hotmial.com": "hotmail.com", "hotmail.con": "hotmail.com",
+    "outlok.com": "outlook.com", "outlook.con": "outlook.com",
+    "iclould.com": "icloud.com", "icloud.con": "icloud.com"
+  };
+
+  function pdEmailProblem(value) {
+
+    const email = String(value || "").trim();
+
+    if (!email) {
+      return null;
+    }
+
+    if (!/^[^\s@,;]+@[^\s@,;.]+(\.[^\s@,;.]+)+$/.test(email)) {
+      return { text: "Email chưa đúng. Anh/chị sửa lại hoặc để trống." };
+    }
+
+    const at = email.lastIndexOf("@");
+    const right = PD_EMAIL_TYPOS[email.slice(at + 1).toLowerCase()];
+
+    if (!right) {
+      return null;
+    }
+
+    const fix = email.slice(0, at + 1) + right;
+
+    return { text: "Email có vẻ gõ nhầm, đúng là " + fix + "?", fix: fix };
+
+  }
+
+  function pdShowEmailProblem(problem, quiet) {
+
+    const input = document.getElementById("customerEmail");
+    let hint = document.getElementById("pdEmailHint");
+
+    if (!problem) {
+      if (hint) { hint.remove(); }
+      input.style.outline = "";
+      return;
+    }
+
+    if (!hint) {
+      hint = document.createElement("div");
+      hint.id = "pdEmailHint";
+      hint.style.cssText = "margin-top:6px;color:#ff6b6b;font-size:12px;font-weight:700";
+      input.insertAdjacentElement("afterend", hint);
+    }
+
+    hint.textContent = problem.text;
+    input.style.outline = "2px solid #ff6b6b";
+
+    if (problem.fix) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "Sửa giúp tôi";
+      btn.style.cssText = "display:block;margin-top:8px;min-height:40px;padding:0 16px;border:0;border-radius:10px;background:#ffc934;color:#0f0f0f;font:inherit;font-weight:800;cursor:pointer";
+      btn.addEventListener("click", function () {
+        input.value = problem.fix;
+        pdShowEmailProblem(null);
+        showMessage("", "");
+      });
+      hint.appendChild(btn);
+    }
+
+    if (!quiet) {
+      input.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+  }
+
+  document.getElementById("customerEmail")?.addEventListener("change", function () {
+    pdShowEmailProblem(pdEmailProblem(this.value), true);
+  });
+
+  document.getElementById("customerEmail")?.addEventListener("input", function () {
+    pdShowEmailProblem(null);
+  });
+
   function normalizeCustomerPhone(value) {
 
     return String(
@@ -6839,6 +6924,29 @@ function shippingQuote(
         showMessage(
           "Số điện thoại chưa đúng.",
           "error"
+        );
+
+        return;
+
+      }
+
+
+      /*
+        Form đặt novalidate nên email phải tự soát: thư xác nhận có địa chỉ nhà + link theo dõi đơn,
+        gõ nhầm "gmai.com" là thư bay tới hộp của người lạ (đơn thật 18/12/2026).
+      */
+      const emailProblem =
+        pdEmailProblem(emailRaw);
+
+      if (emailProblem) {
+
+        showMessage(
+          emailProblem.text,
+          "error"
+        );
+
+        pdShowEmailProblem(
+          emailProblem
         );
 
         return;
