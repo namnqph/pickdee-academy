@@ -445,6 +445,17 @@
     );
 
 
+  /* Coach hay dán chữ từ ChatGPT: bỏ dấu ** và # của markdown */
+  function plainText(value) {
+
+    return String(value ?? "")
+      .replace(/\*\*(.+?)\*\*/g, "$1")
+      .replace(/^#{1,6}\s+/gm, "")
+      .trim();
+
+  }
+
+
   function escapeHtml(value) {
 
     return String(
@@ -1591,7 +1602,7 @@ profileBox.className =
           "
         >
           ${escapeHtml(
-            coach.bio
+            plainText(coach.bio)
             ||
             "Chưa cập nhật"
           )}
@@ -1621,7 +1632,7 @@ profileBox.className =
           "
         >
           ${escapeHtml(
-            coach.coaching_specialties
+            plainText(coach.coaching_specialties)
             ||
             "Chưa cập nhật"
           )}
@@ -1651,7 +1662,7 @@ profileBox.className =
           "
         >
           ${escapeHtml(
-            coach.coaching_style
+            plainText(coach.coaching_style)
             ||
             "Chưa cập nhật"
           )}
@@ -1681,7 +1692,7 @@ profileBox.className =
           "
         >
           ${escapeHtml(
-            coach.achievements
+            plainText(coach.achievements)
             ||
             "Chưa cập nhật"
           )}
