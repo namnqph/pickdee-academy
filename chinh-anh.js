@@ -43,7 +43,7 @@ const KIEU = [
 ];
 
 /* ---------- Trạng thái ---------- */
-let ds = [], cur = null, nhom = 0, muc = null, coMau = "#c7121f", coR = 22, coK = 60, soGoc = false, dangLuu = false;
+let ds = [], cur = null, nhom = 0, muc = null, coMau = "#c7121f", coR = 22, coK = 60, soGoc = false, ghimGoc = false, dangLuu = false;
 let zoom = { s: 1, x: 0, y: 0 };
 let kieuRieng = []; try { kieuRieng = JSON.parse(localStorage.getItem("pd_chinhanh_kieu") || "[]"); } catch (_) {}
 const v = (k) => cur?.p[k] || 0;
@@ -301,7 +301,7 @@ function napGPU(a, src) {
   const W = src.width, H = src.height, D = Math.max(W, H), fw = (a.an?.fw || .15) * D; const S = tex("S", src, true);
   mo("SM", S, Math.max(.8, fw * .006), W, H); mo("MB", S, Math.max(2, D * .006), W, H); mo("WB", S, fw * .07, W, H); mo("BL", kho.SM, Math.max(2, fw * .028), W, H, "giu");
   const M1 = tex("M1t", a.an?.m1 || DEN); mo("M1", M1, Math.max(1, fw * .006), W, H); mo("MR", M1, fw * .12, W, H); tex("HC", a.an?.hc || DEN);
-  veMat(a, W, H).forEach((c, i) => mo("M" + (i + 2), tex("m" + i, c), Math.max(1, fw * [.008, .012, .006][i]), W, H)); tex("T", tuyet()); dung = { a, W, H }; napCo(a, W, H);
+  veMat(a, W, H).forEach((c, i) => mo("M" + (i + 2), tex("m" + i, c), Math.max(1, fw * [.008, .012, .006][i]), W, H)); tex("T", tuyet()); dung = { a, W, H, src }; napCo(a, W, H);
 }
 function napCo(a, W, H) { veCo(a, W, H).forEach((c, i) => tex("B" + (i + 1), c)); }
 function ve(a, goc, catKhung = true) {
@@ -319,7 +319,9 @@ function ve(a, goc, catKhung = true) {
   chay("cuoi", null, { G, SA, SB, N, M1: K.M1, MR: K.MR, T: K.T }, { px: [Math.max(1, D / 2200) / W, Math.max(1, D / 2200) / H], net: q("net"), xoa: q("xoa"), toa: q("toa"), mem: q("mem"), vien: q("vien"), tuyet: q("tuyet"), tam: [tb(0), tb(1)], A: k.A, B: k.B, lat: 1 }); return k;
 }
 FS.nhonet = DAU + `uniform sampler2D G,BB,B2; void main(){ vec3 g=texture(G,u).rgb,b=texture(BB,u).rgb; float k=texture(B2,u).r; float y=max(L(g),.0005),z=max(L(b),.0005); o=vec4(g*clamp(pow(y/z,k*1.1),.6,1.7),1.); }`;
-let cho = false; function veLai() { if (cho || !cur || dangLuu) return; cho = true; requestAnimationFrame(() => { cho = false; if (!cur?.src || dangLuu || dung.a !== cur) return; cur.k = ve(cur, soGoc); xepKhung(); }); }
+let cho = false; function veLai() { if (cho || !cur || dangLuu) return; cho = true; requestAnimationFrame(() => { cho = false; if (!cur?.src || dangLuu || dung.a !== cur) return; const g = soGoc || ghimGoc, s = (g && cur.src0) || cur.src; if (dung.src !== s) napGPU(cur, s); cur.k = ve(cur, g); $("nhanTruoc").hidden = !g; $("giup").hidden = g || !dangCo(); xepKhung(); }); }
+const banSao = (c) => { const o = document.createElement("canvas"); o.width = c.width; o.height = c.height; o.getContext("2d").drawImage(c, 0, 0); return o; };
+function doiGoc(b) { if (ghimGoc === b) return; ghimGoc = b; $("truoc").className = b ? "on" : ""; $("sau").className = b ? "" : "on"; $("truoc").setAttribute("aria-pressed", b); $("sau").setAttribute("aria-pressed", !b); veLai(); }
 
 /* ---------- Khung nhìn ---------- */
 let KC = { w: 1, h: 1, x: 0, y: 0 };
@@ -333,7 +335,7 @@ $("khung").addEventListener("pointerdown", (e) => {
   if (!cur?.src || dung.a !== cur || !cur.k || dangLuu || e.target.closest("button")) return; e.preventDefault(); try { $("khung").setPointerCapture(e.pointerId); } catch (_) {} ngon.set(e.pointerId, e);
   if (ngon.size === 2) { if (net) { net = null; napCo(cur, dung.W, dung.H); veLai(); } clearTimeout(henGoc); if (soGoc) { soGoc = false; veLai(); } hienCo(); const [a, b] = [...ngon.values()]; hai = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, z: { ...zoom } }; return; }
   if (ngon.size > 2) return; dau1 = { x: e.clientX, y: e.clientY, z: { ...zoom } };
-  if (dangCo()) { net = { l: muc, p: [toaDo(e)], r: rCo(), k: coK / 100, m: coMau, s: (Math.random() * 1e9) | 0 }; hienCo(e); } else henGoc = setTimeout(() => { soGoc = true; veLai(); }, 260);
+  if (dangCo()) { doiGoc(false); net = { l: muc, p: [toaDo(e)], r: rCo(), k: coK / 100, m: coMau, s: (Math.random() * 1e9) | 0 }; hienCo(e); } else henGoc = setTimeout(() => { soGoc = true; veLai(); }, 260);
 });
 let henNet = 0; $("khung").addEventListener("pointermove", (e) => {
   if (!ngon.has(e.pointerId)) { if (e.pointerType === "mouse" && cur?.k) hienCo(e.target === cv ? e : null); return; } ngon.set(e.pointerId, e);
@@ -343,7 +345,7 @@ let henNet = 0; $("khung").addEventListener("pointermove", (e) => {
 });
 function nha(e) {
   if (!ngon.delete(e.pointerId)) return; clearTimeout(henGoc); if (soGoc) { soGoc = false; veLai(); } if (ngon.size) return; if (e.pointerType !== "mouse") hienCo(); if (hai) { hai = null; net = null; return; }
-  if (net) { const q = net; net = null; if (q.l === "cotoc" && !cur.an) { tin("Đợi nhận diện tóc xong đã nhé"); napCo(cur, dung.W, dung.H); veLai(); return; } nho(); if (q.l === "cotay") { const c = cur.src, D = Math.max(c.width, c.height), r = Math.max(2, q.r * D); q.d = []; let t = null; for (const [x, y] of q.p) { if (t && Math.hypot((x - t[0]) * c.width, (y - t[1]) * c.height) < r * .9) continue; t = [x, y]; const [dx, dy] = timMau(c, x * c.width, y * c.height, r); q.d.push([x, y, dx / D, dy / D]); tay1(c, x * c.width, y * c.height, r, dx, dy); } delete q.p; cur.net.push(q); napGPU(cur, c); } else { cur.net.push(q); napCo(cur, dung.W, dung.H); } veLai(); veNut(); }
+  if (net) { const q = net; net = null; if (q.l === "cotoc" && !cur.an) { tin("Đợi nhận diện tóc xong đã nhé"); napCo(cur, dung.W, dung.H); veLai(); return; } nho(); if (q.l === "cotay") { const c = cur.src, D = Math.max(c.width, c.height), r = Math.max(2, q.r * D); q.d = []; cur.src0 ||= banSao(c); let t = null; for (const [x, y] of q.p) { if (t && Math.hypot((x - t[0]) * c.width, (y - t[1]) * c.height) < r * .9) continue; t = [x, y]; const [dx, dy] = timMau(c, x * c.width, y * c.height, r); q.d.push([x, y, dx / D, dy / D]); tay1(c, x * c.width, y * c.height, r, dx, dy); } delete q.p; cur.net.push(q); napGPU(cur, c); } else { cur.net.push(q); napCo(cur, dung.W, dung.H); } veLai(); veNut(); }
 }
 $("khung").addEventListener("pointerup", nha); $("khung").addEventListener("pointercancel", nha);
 $("khung").addEventListener("wheel", (e) => { if (!cur?.k) return; e.preventDefault(); const s = Math.min(8, Math.max(1, zoom.s * Math.exp(-e.deltaY * .003))), f = s / zoom.s, cx = e.clientX - KC.l - KC.W / 2, cy = e.clientY - KC.t - KC.H / 2; zoom = { s, x: cx - (cx - zoom.x) * f, y: cy - (cy - zoom.y) * f }; xepKhung(); }, { passive: false });
@@ -358,19 +360,19 @@ async function them(fs) {
   for (const a of m) if (!a.nho) { try { const [i, u] = await docAnh(a.f), c = document.createElement("canvas"); c.width = c.height = 96; const s = Math.min(i.naturalWidth, i.naturalHeight); c.getContext("2d").drawImage(i, (i.naturalWidth - s) / 2, (i.naturalHeight - s) / 2, s, s, 0, 0, 96, 96); a.nho = c.toDataURL("image/jpeg", .7); URL.revokeObjectURL(u); veDai(); } catch (_) {} }
 }
 async function mo_(a) {
-  if (cur && cur !== a) { cur.src = null; } cur = a; zoom = { s: 1, x: 0, y: 0 }; veDai(); veNut(); $("goc").disabled = $("luu").disabled = false; $("lui").disabled = !a.lui.length;
-  try { a.src = tayHet(await napNguon(a), a); } catch (e) { tin(e.message); return; } if (cur !== a) { a.src = null; return; }
+  if (cur && cur !== a) { cur.src = cur.src0 = null; } doiGoc(false); cur = a; zoom = { s: 1, x: 0, y: 0 }; veDai(); veNut(); $("luu").disabled = false; $("lui").disabled = !a.lui.length;
+  try { a.src0 = null; a.src = await napNguon(a); if (a.net.some((q) => q.l === "cotay")) { a.src0 = banSao(a.src); tayHet(a.src, a); } } catch (e) { tin(e.message); return; } if (cur !== a) { a.src = a.src0 = null; return; }
   cv.hidden = false; napGPU(a, a.src); veLai(); if (a.an) return;
   tin(aiP ? "Đang tìm khuôn mặt, tóc…" : "Đang tải bộ nhận diện, lần đầu hơi lâu…", true); await new Promise((r) => setTimeout(r, 60));
   try { await phanTich(a, a.src); if (cur !== a) return; napGPU(a, a.src); veLai(); tin(a.an.mats.length ? `Đã nhận ra ${a.an.mats.length} khuôn mặt` : "Không thấy rõ khuôn mặt, vẫn chỉnh được ánh sáng, màu và cọ"); }
   catch (e) { console.error(e); if (cur === a) tin("Chưa tải được bộ nhận diện, kiểm tra mạng rồi chọn lại ảnh"); }
 }
-function ap(s) { const o = JSON.parse(s), doiTay = JSON.stringify(o.net.filter((q) => q.l === "cotay")) !== JSON.stringify(cur.net.filter((q) => q.l === "cotay")); Object.assign(cur, o); if (doiTay) { const a = cur; napNguon(a).then((c) => { if (cur !== a) return; a.src = tayHet(c, a); napGPU(a, a.src); veLai(); }); } else { napCo(cur, dung.W, dung.H); veLai(); } veNut(); }
+function ap(s) { const o = JSON.parse(s), doiTay = JSON.stringify(o.net.filter((q) => q.l === "cotay")) !== JSON.stringify(cur.net.filter((q) => q.l === "cotay")); Object.assign(cur, o); if (doiTay) { const a = cur; napNguon(a).then((c) => { if (cur !== a) return; a.src0 = a.net.some((q) => q.l === "cotay") ? banSao(c) : null; a.src = tayHet(c, a); napGPU(a, a.src); veLai(); }); } else { napCo(cur, dung.W, dung.H); veLai(); } veNut(); }
 
 /* ---------- Giao diện ---------- */
 function nut(t, on, f, lop = "the") { const b = document.createElement("button"); b.className = lop + (on ? " on" : ""); if (lop === "the") b.textContent = t; else { b.style.background = t; b.setAttribute("aria-label", "Màu " + t); } b.onclick = f; return b; }
 function veDai() { const d = $("dai"); d.hidden = ds.length < 2; d.replaceChildren(...ds.map((a, i) => { const b = document.createElement("button"); b.setAttribute("aria-label", "Ảnh " + (i + 1)); if (a.nho) b.style.backgroundImage = `url(${a.nho})`; b.className = a === cur ? "on" : ""; b.onclick = () => a !== cur && !dangLuu && mo_(a); return b; })); }
-function chonKieu(p) { nho(); const g = Object.fromEntries(KHUNG.map((k) => [k, cur.p[k]])); cur.p = { ...p, ...g }; veLai(); veNut(); }
+function chonKieu(p) { doiGoc(false); nho(); const g = Object.fromEntries(KHUNG.map((k) => [k, cur.p[k]])); cur.p = { ...p, ...g }; veLai(); veNut(); }
 function veNut() {
   if (!cur) return; const g = NHOM[nhom], m = [];
   $("nhom").replaceChildren(...NHOM.map((x, i) => { const b = nut(x.ten, i === nhom, () => { nhom = i; muc = x.nut[0]?.k || x.co?.[0] || null; veNut(); }, "the"); b.className = i === nhom ? "on" : ""; return b; }));
@@ -391,11 +393,11 @@ function veNut() {
   const x = g.nut.find((q) => q.k === muc), t = $("thanh"); $("keo").style.visibility = x || dangCo() ? "visible" : "hidden"; if (x) { $("nhan").textContent = x.ten; t.min = x.lo; t.max = x.hi; t.value = v(x.k); } else if (dangCo()) { const tay = muc === "cotay"; $("nhan").textContent = tay ? "Cỡ cọ" : "Lực cọ"; t.min = tay ? 4 : 5; t.max = tay ? 60 : 100; t.value = tay ? coR : coK; } $("so").textContent = t.value;
   hienCo(); $("lui").disabled = !cur.lui.length;
 }
-let keoMoi = true; $("thanh").addEventListener("input", (e) => { const z = +e.target.value; $("so").textContent = z; if (dangCo()) { if (muc === "cotay") coR = z; else coK = z; return; } if (keoMoi) { nho(); keoMoi = false; } cur.p[muc] = Math.abs(z) < 2 && e.target.min < 0 ? 0 : z; veLai(); });
+let keoMoi = true; $("thanh").addEventListener("input", (e) => { const z = +e.target.value; $("so").textContent = z; if (dangCo()) { if (muc === "cotay") coR = z; else coK = z; return; } doiGoc(false); if (keoMoi) { nho(); keoMoi = false; } cur.p[muc] = Math.abs(z) < 2 && e.target.min < 0 ? 0 : z; veLai(); });
 $("thanh").addEventListener("change", () => { keoMoi = true; if (!dangCo()) veNut(); });
 $("chon").onclick = $("them").onclick = () => $("tep").click(); $("tep").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) them(f); };
 $("lui").onclick = () => { const s = cur?.lui.pop(); if (s) ap(s); };
-$("goc").addEventListener("pointerdown", () => { soGoc = true; veLai(); }); for (const t of ["pointerup", "pointerleave", "pointercancel"]) $("goc").addEventListener(t, () => { if (soGoc) { soGoc = false; veLai(); } });
+$("truoc").onclick = () => doiGoc(true); $("sau").onclick = () => doiGoc(false);
 document.addEventListener("dragover", (e) => e.preventDefault()); document.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files.length) them(e.dataTransfer.files); });
 cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); tin("Máy hết bộ nhớ đồ hoạ. Mở lại trang và chọn ít ảnh hơn nhé.", true); });
 
