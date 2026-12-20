@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Chỉnh Ảnh PickDee</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Chỉnh ảnh ngay trên điện thoại: mịn da, dày tóc, trang điểm, ánh sáng, màu. Ảnh không gửi đi đâu.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Chỉnh Ảnh">
+<link rel="icon" type="image/png" href="/img/chinh-anh/icon-192.png">
+<link rel="apple-touch-icon" href="/img/chinh-anh/icon-180.png">
+<link rel="manifest" href="/chinh-anh.webmanifest">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+:root{--v:#ffc934;--x:#1c1c1e;--x2:#2c2c2e;--mo:rgba(235,235,245,.62);color-scheme:dark}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#000}
+body{position:fixed;inset:0;display:flex;flex-direction:column;color:#fff;font:400 15px/1.45 "Be Vietnam Pro",-apple-system,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;background:none;border:0;touch-action:manipulation;cursor:pointer}
+button:disabled{opacity:.35}
+button:focus-visible,input:focus-visible{outline:2px solid var(--v);outline-offset:2px}
+[hidden]{display:none!important}
+#dau{display:flex;gap:6px;align-items:center;padding:6px 10px;height:56px;flex:none}
+#dau button{min-width:44px;height:44px;padding:0 12px;border-radius:12px;font-weight:600;font-size:14px;background:var(--x)}
+#dau svg{width:21px;height:21px;display:block;margin:auto}
+#dau .gian{flex:1}
+#dau #luu{background:var(--v);color:#1d1d1f}
+#khung{flex:1;position:relative;overflow:hidden;min-height:0;touch-action:none}
+#cv{position:absolute;left:50%;top:50%;transform-origin:0 0;touch-action:none}
+#co{position:absolute;border:1.5px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none;transform:translate(-50%,-50%)}
+#tin{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(28,28,30,.9);padding:7px 14px;border-radius:99px;font-size:13px;max-width:92%;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
+#tin.hien{opacity:1}
+#trong{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+#trong img{width:84px;border-radius:20px}
+#trong h1{font-size:24px;line-height:1.2}
+#trong p{color:var(--mo);max-width:34ch}
+.chinh{background:var(--v);color:#1d1d1f;font-weight:700;border-radius:14px;padding:13px 24px;min-height:48px}
+#dai{display:flex;gap:6px;overflow-x:auto;padding:6px 10px;flex:none}
+#dai button{flex:none;width:48px;height:48px;border-radius:8px;border:2px solid transparent;background:var(--x) center/cover;padding:0}
+#dai button.on{border-color:var(--v)}
+#duoi{flex:none;background:#0b0b0c;border-top:1px solid #222}
+#keo{display:flex;align-items:center;gap:12px;padding:8px 16px 0;height:44px}
+#keo label{font-size:14px;font-weight:600;flex:none;min-width:96px}
+#keo output{width:38px;text-align:right;font-variant-numeric:tabular-nums;font-size:14px;color:var(--v)}
+input[type=range]{flex:1;min-width:0;appearance:none;-webkit-appearance:none;height:36px;background:none;touch-action:none}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:9px;background:#48484a}
+input[type=range]::-moz-range-track{height:4px;border-radius:9px;background:#48484a}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-11px;border-radius:50%;background:#fff}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:#fff}
+.hang{display:flex;gap:7px;overflow-x:auto;padding:8px 12px;scrollbar-width:none;align-items:center;min-height:60px}
+.hang::-webkit-scrollbar,#dai::-webkit-scrollbar{display:none}
+.hang>*{flex:none}
+.the{height:44px;padding:0 14px;border-radius:12px;background:var(--x);font-size:14px;font-weight:500;white-space:nowrap}
+.the.on{background:#fff;color:#000}
+.the.co:not(.on){box-shadow:inset 0 -3px 0 var(--v)}
+.mau{width:36px;height:36px;border-radius:50%;border:3px solid #0b0b0c;box-shadow:0 0 0 1px #555}
+.mau.on{box-shadow:0 0 0 2px var(--v)}
+#nhom{border-top:1px solid #1c1c1e;min-height:50px;padding-block:3px}
+#nhom button{height:44px;padding:0 12px;color:var(--mo);font-weight:600;font-size:14px;white-space:nowrap}
+#nhom button.on{color:var(--v)}
+#giup{position:absolute;left:0;right:0;bottom:8px;margin:auto;width:fit-content;max-width:94%;font-size:13px;text-align:center;background:rgba(28,28,30,.82);padding:6px 12px;border-radius:12px;pointer-events:none}
+#hop{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:9}
+#hop>div{background:var(--x);width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));display:grid;gap:12px;text-align:center}
+#hop img{max-width:100%;max-height:42vh;margin:auto;border-radius:10px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+#hop p{color:var(--mo);font-size:14px}
+#hop .phu{min-height:44px;color:var(--mo);font-weight:600}
+@media(min-width:900px){.hang{justify-content:center}#keo{max-width:720px;margin:auto}#hop{align-items:center}#hop>div{border-radius:22px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header id="dau">
+  <button id="them" aria-label="Thêm ảnh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="lui" aria-label="Hoàn tác" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button id="goc" disabled>Ảnh gốc</button>
+  <span class="gian"></span>
+  <button id="luu" disabled>Lưu</button>
+</header>
+<main id="khung">
+  <canvas id="cv" hidden></canvas><div id="co" hidden></div>
+  <div id="trong"><img src="/img/chinh-anh/icon-192.png" alt=""><h1>Chỉnh Ảnh PickDee</h1><p>Mịn da, dày tóc, trang điểm, ánh sáng và màu. Ảnh xử lý ngay trên máy của bạn, không gửi đi đâu.</p><button class="chinh" id="chon">Chọn ảnh</button></div>
+  <p id="giup" hidden></p>
+  <div id="tin" role="status"></div>
+</main>
+<nav id="dai" hidden aria-label="Các ảnh đã chọn"></nav>
+<section id="duoi" hidden>
+  <div id="keo"><label for="thanh" id="nhan"></label><input id="thanh" type="range"><output id="so"></output></div>
+  <div class="hang" id="muc"></div>
+  <div class="hang" id="nhom"></div>
+</section>
+<div id="hop" hidden role="dialog" aria-modal="true" aria-label="Lưu ảnh"><div></div></div>
+<input type="file" id="tep" accept="image/*" multiple hidden>
+<script type="module" src="/chinh-anh.js?v=20261220a"></script>
+</body>
+</html>
