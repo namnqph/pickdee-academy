@@ -73,6 +73,16 @@ async function loadStudents() {
   renderStudents(allStudents);
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+
 function renderStudents(list) {
 
   const tbody =
@@ -96,13 +106,13 @@ function renderStudents(list) {
       document.createElement("tr");
 
     row.innerHTML = `
-      <td>${student.student_code || "—"}</td>
-      <td>${student.full_name || "—"}</td>
-      <td>${student.phone || "—"}</td>
-      <td>${student.email || "—"}</td>
-      <td>${student.preferred_area || "—"}</td>
-      <td>${student.preferred_ward || "—"}</td>
-      <td>${student.status || "—"}</td>
+      <td>${escapeHtml(student.student_code || "—")}</td>
+      <td>${escapeHtml(student.full_name || "—")}</td>
+      <td>${escapeHtml(student.phone || "—")}</td>
+      <td>${escapeHtml(student.email || "—")}</td>
+      <td>${escapeHtml(student.preferred_area || "—")}</td>
+      <td>${escapeHtml(student.preferred_ward || "—")}</td>
+      <td>${escapeHtml(student.status || "—")}</td>
     `;
 
     row.style.cursor = "pointer";

@@ -312,6 +312,16 @@
     );
 
 
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#039;");
+  }
+
+
   const claimInfo =
     document.getElementById(
       "claimInfo"
@@ -492,15 +502,15 @@
   claimInfo.innerHTML = `
 
     <div class="court-name">
-      🏟 ${court?.court_name || "Sân"}
+      🏟 ${escapeHtml(court?.court_name || "Sân")}
     </div>
 
     <div class="meta">
-      ${court?.ward || ""}${court?.province ? ", " + court.province : ""}
+      ${escapeHtml(court?.ward || "")}${escapeHtml(court?.province ? ", " + court.province : "")}
       <br>
-      Người yêu cầu: ${claim.claimant_name || "—"}
+      Người yêu cầu: ${escapeHtml(claim.claimant_name || "—")}
       <br>
-      Zalo: ${claim.claimant_zalo || claim.claimant_phone || "—"}
+      Zalo: ${escapeHtml(claim.claimant_zalo || claim.claimant_phone || "—")}
     </div>
 
   `;
