@@ -428,6 +428,22 @@
     return { percent: Number(m[1]) || 0, paid: num(m[2]), rest: num(m[3]) };
   }
 
+  /* Giỏ / thanh toán mở sẵn qua mốc đổi giá → tải lại để QR ra đúng số tiền mới.
+     Khách đã đính bill (đã chuyển khoản) thì KHÔNG tải lại, tránh mất bill. */
+  if (/\/shop-(cart|checkout)(\.html)?$/.test(global.location.pathname)) {
+    PD_PREORDERS.forEach(function (p) {
+      var left = p.price_end_at ? new Date(p.price_end_at).getTime() - Date.now() : 0;
+      if (!(left > 0) || left > 2000000000) return;
+      setTimeout(function () {
+        var bill = document.getElementById("paddleBillInput");
+        if (bill && bill.files && bill.files.length) return;
+        var cart = [];
+        try { cart = JSON.parse(global.localStorage.getItem("pickdee_shop_cart") || "[]"); } catch (e) {}
+        if (cartHasPreorder(cart)) global.location.reload();
+      }, left + 8000);
+    });
+  }
+
   global.pdPreorder = {
     list: PD_PREORDERS,
     find: findPreorder,

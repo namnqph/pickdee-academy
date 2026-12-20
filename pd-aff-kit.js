@@ -23,7 +23,7 @@
     "vot-ess-on-mvp-pro": {
       short: "VỢT ESS/ON MVP PRO",
       photo: 5,
-      lines: ["Đặt trước · giao 28/11 – 5/12", "Tặng áo + khăn + quấn cán + dán viền", "Cọc 70% hoặc trả 100%"]
+      lines: ["Đặt trước · giao trước 11/01/2027", "Tặng áo + khăn + quấn cán + dán viền", "Cọc 70% hoặc trả 100%"]
     },
     "vot-highpicks-x-prime-signature-edition": {
       short: "VỢT HIGHPICKS SIGNATURE",
@@ -43,7 +43,7 @@
     },
     {
       q: "Bao lâu nhận được vợt? Lấy trực tiếp ở Hà Nội được không?",
-      a: "Hàng giao Hà Nội 1–2 ngày, các tỉnh khác 2–3 ngày ạ. Hiện không có hình thức tới lấy trực tiếp ở Hà Nội."
+      a: "Hàng có sẵn giao Hà Nội 1–2 ngày, các tỉnh khác 2–3 ngày ạ. Riêng MVP Pro là hàng đặt trước, giao trước 11/01/2027, có thể sớm hơn. Hiện không có hình thức tới lấy trực tiếp ở Hà Nội."
     },
     {
       q: "Chọn dáng Elongate hay Hybrid? Vợt nặng bao nhiêu?",
