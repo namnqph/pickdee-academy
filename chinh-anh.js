@@ -365,7 +365,7 @@ async function taoNho(m) {
   ghiNgay(m);
 }
 async function mo_(a) {
-  if (cur && cur !== a) { cur.src = cur.src0 = null; } doiGoc(false); cur = a; zoom = { s: 1, x: 0, y: 0 }; veDai(); veNut(); $("luu").disabled = $("bo").disabled = false; $("lui").disabled = !a.lui.length; $("toi").disabled = !a.toi.length;
+  if (cur && cur !== a) { cur.src = cur.src0 = null; } doiGoc(false); cur = a; zoom = { s: 1, x: 0, y: 0 }; veDai(); veNut(); $("luu").disabled = $("khac").disabled = false; $("lui").disabled = !a.lui.length; $("toi").disabled = !a.toi.length;
   try { a.src0 = null; a.src = await napNguon(a); if (a.net.some((q) => q.l === "cotay")) { a.src0 = banSao(a.src); tayHet(a.src, a); } } catch (e) { tin(e.message); return; } if (cur !== a) { a.src = a.src0 = null; return; }
   cv.hidden = false; napGPU(a, a.src); veLai(); if (a.an) return;
   tin(aiP ? "Đang tìm khuôn mặt, tóc…" : "Đang tải bộ nhận diện, lần đầu hơi lâu…", true); await new Promise((r) => setTimeout(r, 60));
@@ -400,7 +400,7 @@ function veNut() {
 }
 let keoMoi = true; $("thanh").addEventListener("input", (e) => { const z = +e.target.value; $("so").textContent = z; if (dangCo()) { if (muc === "cotay") coR = z; else coK = z; return; } doiGoc(false); if (keoMoi) { nho(); keoMoi = false; } cur.p[muc] = Math.abs(z) < 2 && e.target.min < 0 ? 0 : z; veLai(); });
 $("thanh").addEventListener("change", () => { keoMoi = true; if (!dangCo()) veNut(); });
-$("chon").onclick = $("them").onclick = () => $("tep").click(); $("tep").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) them(f); };
+$("chon").onclick = () => $("tep").click(); $("tep").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) them(f); };
 function buoc(tu, den) { if (!cur?.src || dangLuu || !cur[tu].length) return; doiGoc(false); cur[den].push(chup(cur)); ap(cur[tu].pop()); }
 $("lui").onclick = () => buoc("lui", "toi"); $("toi").onclick = () => buoc("toi", "lui");
 $("truoc").onclick = () => doiGoc(true); $("sau").onclick = () => doiGoc(false);
@@ -439,7 +439,7 @@ async function taoDA() {
 }
 const xoaDA = (d) => giaoDich((S, A) => { S.delete(d.id); for (const x of d.l) { S.delete(x.id); A.delete(x.id); } });
 function dongDA() {
-  doiGoc(false); if (cur) cur.src = cur.src0 = null; cur = null; da = null; ds = []; for (const k of [DAK, CURK, CUOI, DANGMO]) lsDat(k, null); cv.hidden = true; $("trong").hidden = false; $("duoi").hidden = $("dai").hidden = $("giup").hidden = $("nha").hidden = true; hienCo(); tin(""); for (const k of ["luu", "lui", "toi", "bo"]) $(k).disabled = true; return veDS();
+  doiGoc(false); if (cur) cur.src = cur.src0 = null; cur = null; da = null; ds = []; for (const k of [DAK, CURK, CUOI, DANGMO]) lsDat(k, null); cv.hidden = true; $("trong").hidden = false; $("duoi").hidden = $("dai").hidden = $("giup").hidden = $("nha").hidden = true; hienCo(); tin(""); for (const k of ["luu", "lui", "toi", "khac"]) $(k).disabled = true; return veDS();
 }
 $("nha").onclick = async () => {
   if (dangLuu || !da) return; const d = da; tin("Đang lưu dự án…", true); await catP; await ghiNgay(); if (da !== d) return;
@@ -451,7 +451,8 @@ async function boAnh(l) {
   if (!con.length) { const z = ds; await dongDA(); await catP; await xoaDA({ ...d, l: z }).catch(console.warn); veDS(); return; }
   ds = con; giaoDich((S, A) => { for (const a of l) { S.delete(a.id); A.delete(a.id); } }).catch(console.warn); if (ds.includes(cur)) { veDai(); veNut(); } else mo_(ds[Math.min(Math.max(i, 0), ds.length - 1)]);
 }
-$("bo").onclick = () => { if (!cur || dangLuu) return; const n = ds.length, b = phan("button", n > 1 ? "Bỏ ảnh này" : "Xoá dự án này", "chinh"), c = phan("button", "Đóng", "phu"); b.onclick = () => { hopN(); boAnh([cur]); }; c.onclick = () => hopN(); hopN(phan("p", (n > 1 ? "Bỏ ảnh này khỏi dự án, kèm các bước đã chỉnh." : "Dự án chỉ còn 1 ảnh, bỏ ảnh là xoá luôn dự án.") + " Ảnh gốc trong máy vẫn còn nguyên."), b, c); };
+const hoiBo = () => { const n = ds.length, b = phan("button", n > 1 ? "Bỏ ảnh này" : "Xoá dự án này", "chinh"), c = phan("button", "Đóng", "phu"); b.onclick = () => { hopN(); boAnh([cur]); }; c.onclick = () => hopN(); hopN(phan("p", (n > 1 ? "Bỏ ảnh này khỏi dự án, kèm các bước đã chỉnh." : "Dự án chỉ còn 1 ảnh, bỏ ảnh là xoá luôn dự án.") + " Ảnh gốc trong máy vẫn còn nguyên."), b, c); };
+$("khac").onclick = () => { if (!cur || dangLuu) return; const t = phan("button", "Thêm ảnh vào dự án", "chinh"), b = phan("button", "Bỏ ảnh này", "phu do"), c = phan("button", "Đóng", "phu"); t.onclick = () => { hopN(); $("tep").click(); }; b.onclick = hoiBo; c.onclick = () => hopN(); hopN(t, b, c); };
 async function moDA(d) {
   if (da || dangLuu) return; da = d; lsDat(DANGMO, d.id); tin("Đang mở dự án…", true); await catP; const l = [];
   try { for (const s of d.l) { const x = await giaoDich((_, A) => A.get(s.id), true); if (x) l.push({ ...s, f: new File([x.b], x.ten || "anh.jpg", { type: x.loai || "image/jpeg" }), daCat: true }); } } catch (e) { console.warn(e); }
