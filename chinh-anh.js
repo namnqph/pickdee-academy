@@ -319,7 +319,7 @@ function ve(a, goc, catKhung = true) {
   chay("cuoi", null, { G, SA, SB, N, M1: K.M1, MR: K.MR, T: K.T }, { px: [Math.max(1, D / 2200) / W, Math.max(1, D / 2200) / H], net: q("net"), xoa: q("xoa"), toa: q("toa"), mem: q("mem"), vien: q("vien"), tuyet: q("tuyet"), tam: [tb(0), tb(1)], A: k.A, B: k.B, lat: 1 }); return k;
 }
 FS.nhonet = DAU + `uniform sampler2D G,BB,B2; void main(){ vec3 g=texture(G,u).rgb,b=texture(BB,u).rgb; float k=texture(B2,u).r; float y=max(L(g),.0005),z=max(L(b),.0005); o=vec4(g*clamp(pow(y/z,k*1.1),.6,1.7),1.); }`;
-let cho = false; function veLai() { if (cho || !cur || dangLuu) return; cho = true; requestAnimationFrame(() => { cho = false; if (!cur?.src || dangLuu || dung.a !== cur) return; const g = soGoc || ghimGoc, s = (g && cur.src0) || cur.src; if (dung.src !== s) napGPU(cur, s); cur.k = ve(cur, g); $("nhanTruoc").hidden = !g; $("giup").hidden = g || !dangCo(); xepKhung(); }); }
+let cho = false; function veLai() { ghiSau(); if (cho || !cur || dangLuu) return; cho = true; requestAnimationFrame(() => { cho = false; if (!cur?.src || dangLuu || dung.a !== cur) return; const g = soGoc || ghimGoc, s = (g && cur.src0) || cur.src; if (dung.src !== s) napGPU(cur, s); cur.k = ve(cur, g); $("nhanTruoc").hidden = !g; $("giup").hidden = g || !dangCo(); xepKhung(); }); }
 const banSao = (c) => { const o = document.createElement("canvas"); o.width = c.width; o.height = c.height; o.getContext("2d").drawImage(c, 0, 0); return o; };
 function doiGoc(b) { if (ghimGoc === b) return; ghimGoc = b; $("truoc").className = b ? "on" : ""; $("sau").className = b ? "" : "on"; $("truoc").setAttribute("aria-pressed", b); $("sau").setAttribute("aria-pressed", !b); veLai(); }
 
@@ -355,12 +355,16 @@ addEventListener("resize", () => cur?.k && xepKhung()); for (const t of ["gestur
 const chup = (a) => JSON.stringify({ p: a.p, net: a.net, son: a.son, phan: a.phan });
 function nho() { cur.lui.push(chup(cur)); if (cur.lui.length > 60) cur.lui.shift(); cur.toi = []; $("lui").disabled = false; $("toi").disabled = true; }
 async function them(fs) {
-  const m = [...fs].filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name)).map((f) => ({ f, p: {}, net: [], son: SON[0], phan: PHAN[0], lui: [], toi: [] })); if (!m.length) { tin("Không thấy ảnh. Ảnh RAW thì chỉnh trên máy Mac nhé."); return; }
-  ds.push(...m); $("trong").hidden = true; $("duoi").hidden = false; veDai(); await mo_(m[0]);
+  const m = [...fs].filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name)).map((f) => ({ id: idCuoi = Math.max(Date.now(), idCuoi + 1), f, p: {}, net: [], son: SON[0], phan: PHAN[0], lui: [], toi: [] })); if (!m.length) { tin("Không thấy ảnh. Ảnh RAW thì chỉnh trên máy Mac nhé."); return; }
+  ds.push(...m); $("trong").hidden = true; $("duoi").hidden = false; veDai(); (async () => { for (const a of m) await catAnh(a); })(); await mo_(m[0]);
+  taoNho(m);
+}
+async function taoNho(m) {
   for (const a of m) if (!a.nho) { try { const [i, u] = await docAnh(a.f), c = document.createElement("canvas"); c.width = c.height = 96; const s = Math.min(i.naturalWidth, i.naturalHeight); c.getContext("2d").drawImage(i, (i.naturalWidth - s) / 2, (i.naturalHeight - s) / 2, s, s, 0, 0, 96, 96); a.nho = c.toDataURL("image/jpeg", .7); URL.revokeObjectURL(u); veDai(); } catch (_) {} }
+  ghiSau();
 }
 async function mo_(a) {
-  if (cur && cur !== a) { cur.src = cur.src0 = null; } doiGoc(false); cur = a; zoom = { s: 1, x: 0, y: 0 }; veDai(); veNut(); $("luu").disabled = false; $("lui").disabled = !a.lui.length; $("toi").disabled = !a.toi.length;
+  if (cur && cur !== a) { cur.src = cur.src0 = null; } doiGoc(false); cur = a; zoom = { s: 1, x: 0, y: 0 }; veDai(); veNut(); $("luu").disabled = $("bo").disabled = false; $("lui").disabled = !a.lui.length; $("toi").disabled = !a.toi.length;
   try { a.src0 = null; a.src = await napNguon(a); if (a.net.some((q) => q.l === "cotay")) { a.src0 = banSao(a.src); tayHet(a.src, a); } } catch (e) { tin(e.message); return; } if (cur !== a) { a.src = a.src0 = null; return; }
   cv.hidden = false; napGPU(a, a.src); veLai(); if (a.an) return;
   tin(aiP ? "Đang tìm khuôn mặt, tóc…" : "Đang tải bộ nhận diện, lần đầu hơi lâu…", true); await new Promise((r) => setTimeout(r, 60));
@@ -374,7 +378,7 @@ function nut(t, on, f, lop = "the") { const b = document.createElement("button")
 function veDai() { const d = $("dai"); d.hidden = ds.length < 2; d.replaceChildren(...ds.map((a, i) => { const b = document.createElement("button"); b.setAttribute("aria-label", "Ảnh " + (i + 1)); if (a.nho) b.style.backgroundImage = `url(${a.nho})`; b.className = a === cur ? "on" : ""; b.onclick = () => a !== cur && !dangLuu && mo_(a); return b; })); }
 function chonKieu(p) { doiGoc(false); nho(); const g = Object.fromEntries(KHUNG.map((k) => [k, cur.p[k]])); cur.p = { ...p, ...g }; veLai(); veNut(); }
 function veNut() {
-  if (!cur) return; const g = NHOM[nhom], m = [];
+  if (!cur) return; ghiSau(); const g = NHOM[nhom], m = [];
   $("nhom").replaceChildren(...NHOM.map((x, i) => { const b = nut(x.ten, i === nhom, () => { nhom = i; muc = x.nut[0]?.k || x.co?.[0] || null; veNut(); }, "the"); b.className = i === nhom ? "on" : ""; return b; }));
   if (g.kieu) {
     const giong = (p) => Object.keys({ ...p, ...cur.p }).every((k) => KHUNG.includes(k) || (p[k] || 0) === (cur.p[k] || 0)); for (const [t, p] of [...KIEU, ...kieuRieng]) m.push(nut(t, giong(p), () => chonKieu(p)));
@@ -400,7 +404,44 @@ function buoc(tu, den) { if (!cur?.src || dangLuu || !cur[tu].length) return; do
 $("lui").onclick = () => buoc("lui", "toi"); $("toi").onclick = () => buoc("toi", "lui");
 $("truoc").onclick = () => doiGoc(true); $("sau").onclick = () => doiGoc(false);
 document.addEventListener("dragover", (e) => e.preventDefault()); document.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files.length) them(e.dataTransfer.files); });
-cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); tin("Máy hết bộ nhớ đồ hoạ. Mở lại trang và chọn ít ảnh hơn nhé.", true); });
+cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); tin("Máy hết bộ nhớ đồ hoạ. Tải lại trang, ảnh đang chỉnh vẫn còn.", true); });
+
+/* ---------- Nhớ ảnh đang chỉnh (IndexedDB trên máy, không gửi đi đâu) ---------- */
+const HAN = 7 * 864e5, DANGMO = "pd_chinhanh_dangmo", CURK = "pd_chinhanh_cur"; let dbP = null, henGhi = 0, idCuoi = 0, baoDay = false;
+const moDB = () => dbP ||= new Promise((ok, loi) => { const r = indexedDB.open("pd_chinhanh", 1); r.onupgradeneeded = () => { r.result.createObjectStore("anh", { keyPath: "id" }); r.result.createObjectStore("sua", { keyPath: "id" }); }; r.onsuccess = () => { r.result.onclose = () => { dbP = null; }; ok(r.result); }; r.onerror = () => loi(r.error); }).catch((e) => { dbP = null; throw e; });
+const giaoDich = async (bang, f, doc) => { const d = await moDB(); return new Promise((ok, loi) => { const t = d.transaction(bang, doc ? "readonly" : "readwrite"), r = f(t); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => loi(t.error); }); };
+const dayBo = (e) => { console.warn(e); if (baoDay) return; baoDay = true; tin("Máy không cho cất ảnh. Nhớ lưu trước khi tải lại trang."); };
+const lsDat = (k, x) => { try { x == null ? localStorage.removeItem(k) : localStorage.setItem(k, x); } catch (_) {} }, lsDoc = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+async function catAnh(a) {
+  const ghi1 = (b) => giaoDich("anh", (t) => { if (ds.includes(a)) t.objectStore("anh").put({ id: a.id, ten: a.f.name, loai: a.f.type, b }); });
+  try { try { await ghi1(new Blob([a.f], { type: a.f.type })); } catch (_) { await ghi1(await a.f.arrayBuffer()); } a.daCat = true; ghiNgay(); } catch (e) { dayBo(e); }
+}
+function ghiNgay() {
+  clearTimeout(henGhi); henGhi = 0; const l = []; for (const a of ds) { if (!a.daCat) continue; const k = chup(a) + a.lui.length + "/" + a.toi.length + (a.nho ? 1 : 0); if (k !== a.daGhi) { l.push(a); a.daGhi = k; } }
+  if (cur) lsDat(CURK, cur.id); if (l.length) giaoDich("sua", (t) => { for (const a of l) t.objectStore("sua").put({ id: a.id, luc: Date.now(), p: a.p, net: a.net, son: a.son, phan: a.phan, lui: a.lui, toi: a.toi, nho: a.nho }); }).catch((e) => { l.forEach((a) => { a.daGhi = null; }); dayBo(e); });
+}
+const ghiSau = () => { if (!henGhi) henGhi = setTimeout(ghiNgay, 300); };
+const CUOI = "pd_chinhanh_cuoi"; function roiTrang() { if (cur) { const { id, p, net, son, phan, lui, toi } = cur; lsDat(CUOI, null); lsDat(CUOI, JSON.stringify({ id, luc: Date.now(), p, net, son, phan, lui, toi })); } ghiNgay(); } // ghi đồng bộ, vì IndexedDB có thể chưa kịp xong khi trang đóng
+addEventListener("pagehide", roiTrang); document.addEventListener("visibilitychange", () => { if (document.hidden) roiTrang(); });
+function boAnh(l) {
+  const ids = l.map((a) => a.id), i = ds.indexOf(cur); ds = ds.filter((a) => !l.includes(a)); giaoDich(["anh", "sua"], (t) => { for (const id of ids) { t.objectStore("anh").delete(id); t.objectStore("sua").delete(id); } }).catch(console.warn);
+  if (ds.includes(cur)) { veDai(); veNut(); return; } if (ds.length) { mo_(ds[Math.min(Math.max(i, 0), ds.length - 1)]); return; }
+  doiGoc(false); cur.src = cur.src0 = null; cur = null; lsDat(CURK, null); cv.hidden = true; $("trong").hidden = false; $("duoi").hidden = true; $("dai").hidden = true; $("giup").hidden = true; hienCo(); tin(""); for (const k of ["luu", "lui", "toi", "bo"]) $(k).disabled = true;
+}
+$("bo").onclick = () => { if (!cur || dangLuu) return; const b = phan("button", "Bỏ ảnh này", "chinh"), a = phan("button", `Bỏ cả ${ds.length} ảnh`, "chinh"), c = phan("button", "Đóng", "phu"); b.onclick = () => { hopN(); boAnh([cur]); }; a.onclick = () => { hopN(); boAnh(ds.slice()); }; c.onclick = () => hopN(); hopN(phan("p", "Bỏ ảnh khỏi trang này, kèm các bước đã chỉnh. Ảnh gốc trong máy vẫn còn nguyên."), b, ...(ds.length > 1 ? [a] : []), c); };
+async function khoiPhuc() {
+  let S, A; try { S = await giaoDich("sua", (t) => t.objectStore("sua").getAll(), true); A = await giaoDich("anh", (t) => t.objectStore("anh").getAllKeys(), true); } catch (e) { console.warn(e); return; }
+  const ban = new Map(S.map((x) => [x.id, x])); try { const x = JSON.parse(lsDoc(CUOI)); if (x && x.luc >= (ban.get(x.id)?.luc || 0)) ban.set(x.id, { ...ban.get(x.id), ...x }); } catch (_) {} lsDat(CUOI, null);
+  const sua = ban, cu = A.filter((id) => Date.now() - (sua.get(id)?.luc || id) > HAN), con = A.filter((id) => !cu.includes(id));
+  if (cu.length) giaoDich(["anh", "sua"], (t) => { for (const id of cu) { t.objectStore("anh").delete(id); t.objectStore("sua").delete(id); } }).catch(console.warn);
+  if (!con.length) { lsDat(DANGMO, null); return; }
+  const chay1 = async () => {
+    lsDat(DANGMO, 1); const l = []; try { for (const id of con) { const x = await giaoDich("anh", (t) => t.objectStore("anh").get(id), true), s = sua.get(id) || {}; if (!x) continue; l.push({ id, f: new File([x.b], x.ten || "anh.jpg", { type: x.loai || "image/jpeg" }), p: s.p || {}, net: s.net || [], son: s.son || SON[0], phan: s.phan || PHAN[0], lui: s.lui || [], toi: s.toi || [], nho: s.nho, daCat: true }); } } catch (e) { console.warn(e); tin("Không mở lại được ảnh đang chỉnh"); return; }
+    if (!l.length) return; const moi = cur; ds = [...l, ...ds]; $("trong").hidden = true; $("duoi").hidden = false; veDai(); if (!moi) await mo_(l.find((a) => String(a.id) === lsDoc(CURK)) || l[l.length - 1]); lsDat(DANGMO, null); taoNho(l);
+  };
+  if (!lsDoc(DANGMO)) return chay1(); // lần trước đang mở lại thì trang sập: hỏi, tránh sập lặp
+  const b = phan("button", "Mở lại", "chinh"), x = phan("button", "Bỏ các ảnh này", "phu"); b.onclick = () => { hopN(); chay1(); }; x.onclick = () => { hopN(); lsDat(DANGMO, null); giaoDich(["anh", "sua"], (t) => { for (const id of con) { t.objectStore("anh").delete(id); t.objectStore("sua").delete(id); } }).catch(console.warn); }; hopN(phan("p", `Còn ${con.length} ảnh đang chỉnh dở từ lần trước.`), b, x);
+}
 
 /* ---------- Lưu ---------- */
 async function xuat(a) {
@@ -425,4 +466,4 @@ async function luu(l) {
   hopN(...o, dong);
 }
 
-try { if (!dungGL()) throw Error("no webgl2"); } catch (e) { console.error(e); $("chon").disabled = true; $("trong").querySelector("p").textContent = "Trình duyệt này không hỗ trợ. Hãy cập nhật máy hoặc mở bằng Safari, Chrome mới."; }
+try { if (!dungGL()) throw Error("no webgl2"); khoiPhuc(); } catch (e) { console.error(e); $("chon").disabled = true; $("trong").querySelector("p").textContent = "Trình duyệt này không hỗ trợ. Hãy cập nhật máy hoặc mở bằng Safari, Chrome mới."; }
