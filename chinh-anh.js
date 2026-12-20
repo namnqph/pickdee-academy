@@ -356,12 +356,13 @@ const chup = (a) => JSON.stringify({ p: a.p, net: a.net, son: a.son, phan: a.pha
 function nho() { cur.lui.push(chup(cur)); if (cur.lui.length > 60) cur.lui.shift(); cur.toi = []; $("lui").disabled = false; $("toi").disabled = true; }
 async function them(fs) {
   const m = [...fs].filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name)).map((f) => ({ id: idCuoi = Math.max(Date.now(), idCuoi + 1), f, p: {}, net: [], son: SON[0], phan: PHAN[0], lui: [], toi: [] })); if (!m.length) { tin("Không thấy ảnh. Ảnh RAW thì chỉnh trên máy Mac nhé."); return; }
-  ds.push(...m); $("trong").hidden = true; $("duoi").hidden = false; veDai(); (async () => { for (const a of m) await catAnh(a); })(); await mo_(m[0]);
+  if (!da) { const d = await taoDA(); if (da) return; da = d; lsDat(DAK, d.id); } for (const a of m) a.da = da.id;
+  ds.push(...m); $("trong").hidden = true; $("duoi").hidden = $("nha").hidden = false; veDai(); catP = catP.then(async () => { for (const a of m) await catAnh(a); }); await mo_(m[0]);
   taoNho(m);
 }
 async function taoNho(m) {
-  for (const a of m) if (!a.nho) { try { const [i, u] = await docAnh(a.f), c = document.createElement("canvas"); c.width = c.height = 96; const s = Math.min(i.naturalWidth, i.naturalHeight); c.getContext("2d").drawImage(i, (i.naturalWidth - s) / 2, (i.naturalHeight - s) / 2, s, s, 0, 0, 96, 96); a.nho = c.toDataURL("image/jpeg", .7); URL.revokeObjectURL(u); veDai(); } catch (_) {} }
-  ghiSau();
+  for (const a of m) if (!a.nho) { try { const [i, u] = await docAnh(a.f), c = document.createElement("canvas"); c.width = c.height = 96; const s = Math.min(i.naturalWidth, i.naturalHeight); c.getContext("2d").drawImage(i, (i.naturalWidth - s) / 2, (i.naturalHeight - s) / 2, s, s, 0, 0, 96, 96); a.nho = c.toDataURL("image/jpeg", .7); URL.revokeObjectURL(u); if (ds.includes(a)) veDai(); } catch (_) {} }
+  ghiNgay(m);
 }
 async function mo_(a) {
   if (cur && cur !== a) { cur.src = cur.src0 = null; } doiGoc(false); cur = a; zoom = { s: 1, x: 0, y: 0 }; veDai(); veNut(); $("luu").disabled = $("bo").disabled = false; $("lui").disabled = !a.lui.length; $("toi").disabled = !a.toi.length;
@@ -384,7 +385,7 @@ function veNut() {
     const giong = (p) => Object.keys({ ...p, ...cur.p }).every((k) => KHUNG.includes(k) || (p[k] || 0) === (cur.p[k] || 0)); for (const [t, p] of [...KIEU, ...kieuRieng]) m.push(nut(t, giong(p), () => chonKieu(p)));
     m.push(nut("+ Lưu kiểu này", false, () => { const p = { ...cur.p }; KHUNG.forEach((k) => delete p[k]); kieuRieng.push(["Kiểu " + (kieuRieng.length + 1), p]); try { localStorage.setItem("pd_chinhanh_kieu", JSON.stringify(kieuRieng)); tin("Đã lưu kiểu riêng"); } catch (_) { tin("Máy không cho lưu kiểu"); } veNut(); }));
     if (kieuRieng.length) m.push(nut("Xoá kiểu riêng cuối", false, () => { kieuRieng.pop(); try { localStorage.setItem("pd_chinhanh_kieu", JSON.stringify(kieuRieng)); } catch (_) {} veNut(); }));
-    if (ds.length > 1) m.unshift(nut(`Áp cho cả ${ds.length} ảnh`, false, () => { for (const a of ds) if (a !== cur) { a.lui.push(chup(a)); a.toi = []; const k = Object.fromEntries(KHUNG.map((q) => [q, a.p[q]])); a.p = { ...cur.p, ...k }; a.son = cur.son; a.phan = cur.phan; } tin(`Đã áp cho ${ds.length} ảnh`); }));
+    if (ds.length > 1) m.unshift(nut(`Áp cho cả ${ds.length} ảnh`, false, () => { for (const a of ds) if (a !== cur) { a.lui.push(chup(a)); a.toi = []; const k = Object.fromEntries(KHUNG.map((q) => [q, a.p[q]])); a.p = { ...cur.p, ...k }; a.son = cur.son; a.phan = cur.phan; } tin(`Đã áp cho ${ds.length} ảnh`); ghiSau(); }));
   }
   if (g.tile) for (const [t, r] of TILE) m.push(nut(t, (cur.p.tile || 0) === r, () => { nho(); cur.p.tile = r; veLai(); veNut(); }));
   for (const x of g.nut) { const b = nut(x.ten, muc === x.k, () => { muc = x.k; veNut(); }); if (v(x.k)) b.classList.add("co"); m.push(b); }
@@ -406,41 +407,74 @@ $("truoc").onclick = () => doiGoc(true); $("sau").onclick = () => doiGoc(false);
 document.addEventListener("dragover", (e) => e.preventDefault()); document.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files.length) them(e.dataTransfer.files); });
 cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); tin("Máy hết bộ nhớ đồ hoạ. Tải lại trang, ảnh đang chỉnh vẫn còn.", true); });
 
-/* ---------- Nhớ ảnh đang chỉnh (IndexedDB trên máy, không gửi đi đâu) ---------- */
-const HAN = 7 * 864e5, DANGMO = "pd_chinhanh_dangmo", CURK = "pd_chinhanh_cur"; let dbP = null, henGhi = 0, idCuoi = 0, baoDay = false;
+/* ---------- Dự án (IndexedDB trên máy, không gửi đi đâu) ----------
+   "anh": {id, ten, loai, b}; "sua": số = các bước chỉnh của ảnh {id, da, luc, p, ...}, chuỗi "d..." = dự án {id, ten, luc} */
+const DAK = "pd_chinhanh_da", DANGMO = "pd_chinhanh_dangmo", CURK = "pd_chinhanh_cur", CUOI = "pd_chinhanh_cuoi"; let dbP = null, henGhi = 0, idCuoi = 0, baoDay = false, da = null, catP = Promise.resolve();
 const moDB = () => dbP ||= new Promise((ok, loi) => { const r = indexedDB.open("pd_chinhanh", 1); r.onupgradeneeded = () => { r.result.createObjectStore("anh", { keyPath: "id" }); r.result.createObjectStore("sua", { keyPath: "id" }); }; r.onsuccess = () => { r.result.onclose = () => { dbP = null; }; ok(r.result); }; r.onerror = () => loi(r.error); }).catch((e) => { dbP = null; throw e; });
-const giaoDich = async (bang, f, doc) => { const d = await moDB(); return new Promise((ok, loi) => { const t = d.transaction(bang, doc ? "readonly" : "readwrite"), r = f(t); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => loi(t.error); }); };
-const dayBo = (e) => { console.warn(e); if (baoDay) return; baoDay = true; tin("Máy không cho cất ảnh. Nhớ lưu trước khi tải lại trang."); };
+const giaoDich = async (f, doc) => { const d = await moDB(); return new Promise((ok, loi) => { const t = d.transaction(["anh", "sua"], doc ? "readonly" : "readwrite"), r = f(t.objectStore("sua"), t.objectStore("anh")); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => loi(t.error); }); };
+const dayBo = (e) => { console.warn(e); if (baoDay) return; baoDay = true; tin("Máy không cho cất ảnh. Nhớ bấm Lưu trước khi rời trang."); };
 const lsDat = (k, x) => { try { x == null ? localStorage.removeItem(k) : localStorage.setItem(k, x); } catch (_) {} }, lsDoc = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
-async function catAnh(a) {
-  const ghi1 = (b) => giaoDich("anh", (t) => { if (ds.includes(a)) t.objectStore("anh").put({ id: a.id, ten: a.f.name, loai: a.f.type, b }); });
+const goi = (a) => ({ id: a.id, da: a.da, luc: Date.now(), p: a.p, net: a.net, son: a.son, phan: a.phan, lui: a.lui, toi: a.toi, nho: a.nho });
+async function catAnh(a) { // ảnh + bước chỉnh ghi cùng một giao dịch, không bao giờ có ảnh mồ côi
+  const ghi1 = (b) => giaoDich((S, A) => { if (a.bo) return; A.put({ id: a.id, ten: a.f.name, loai: a.f.type, b }); S.put(goi(a)); });
   try { try { await ghi1(new Blob([a.f], { type: a.f.type })); } catch (_) { await ghi1(await a.f.arrayBuffer()); } a.daCat = true; ghiNgay(); } catch (e) { dayBo(e); }
 }
-function ghiNgay() {
-  clearTimeout(henGhi); henGhi = 0; const l = []; for (const a of ds) { if (!a.daCat) continue; const k = chup(a) + a.lui.length + "/" + a.toi.length + (a.nho ? 1 : 0); if (k !== a.daGhi) { l.push(a); a.daGhi = k; } }
-  if (cur) lsDat(CURK, cur.id); if (l.length) giaoDich("sua", (t) => { for (const a of l) t.objectStore("sua").put({ id: a.id, luc: Date.now(), p: a.p, net: a.net, son: a.son, phan: a.phan, lui: a.lui, toi: a.toi, nho: a.nho }); }).catch((e) => { l.forEach((a) => { a.daGhi = null; }); dayBo(e); });
+function ghiNgay(them = []) {
+  clearTimeout(henGhi); henGhi = 0; const l = []; for (const a of new Set([...ds, ...them])) { if (!a.daCat || a.bo) continue; const k = chup(a) + a.lui.length + "/" + a.toi.length + (a.nho ? 1 : 0); if (k !== a.daGhi) { l.push(a); a.daGhi = k; } }
+  if (cur) lsDat(CURK, cur.id); return l.length ? giaoDich((S) => { for (const a of l) S.put(goi(a)); }).catch((e) => { l.forEach((a) => { a.daGhi = null; }); dayBo(e); }) : Promise.resolve();
 }
 const ghiSau = () => { if (!henGhi) henGhi = setTimeout(ghiNgay, 300); };
-const CUOI = "pd_chinhanh_cuoi"; function roiTrang() { if (cur) { const { id, p, net, son, phan, lui, toi } = cur; lsDat(CUOI, null); lsDat(CUOI, JSON.stringify({ id, luc: Date.now(), p, net, son, phan, lui, toi })); } ghiNgay(); } // ghi đồng bộ, vì IndexedDB có thể chưa kịp xong khi trang đóng
+function roiTrang() { if (cur?.daCat) { lsDat(CUOI, null); lsDat(CUOI, JSON.stringify({ ...goi(cur), nho: undefined })); } ghiNgay(); } // ghi đồng bộ, vì IndexedDB có thể chưa kịp xong khi trang đóng
 addEventListener("pagehide", roiTrang); document.addEventListener("visibilitychange", () => { if (document.hidden) roiTrang(); });
-function boAnh(l) {
-  const ids = l.map((a) => a.id), i = ds.indexOf(cur); ds = ds.filter((a) => !l.includes(a)); giaoDich(["anh", "sua"], (t) => { for (const id of ids) { t.objectStore("anh").delete(id); t.objectStore("sua").delete(id); } }).catch(console.warn);
-  if (ds.includes(cur)) { veDai(); veNut(); return; } if (ds.length) { mo_(ds[Math.min(Math.max(i, 0), ds.length - 1)]); return; }
-  doiGoc(false); cur.src = cur.src0 = null; cur = null; lsDat(CURK, null); cv.hidden = true; $("trong").hidden = false; $("duoi").hidden = true; $("dai").hidden = true; $("giup").hidden = true; hienCo(); tin(""); for (const k of ["luu", "lui", "toi", "bo"]) $(k).disabled = true;
+async function docDA() {
+  let S = await giaoDich((s) => s.getAll(), true); const K = await giaoDich((_, a) => a.getAllKeys(), true), co = new Set(S.filter((x) => typeof x.id === "string").map((x) => x.id)), m = new Map(S.map((x) => [x.id, x]));
+  const le = K.filter((id) => !co.has(m.get(id)?.da)); // ảnh cất từ bản trước khi có dự án
+  if (le.length) { const d = { id: "d" + Date.now(), ten: "Ảnh đang chỉnh dở", luc: Date.now() }; await giaoDich((s) => { s.put(d); for (const id of le) s.put({ luc: Date.now(), p: {}, net: [], son: SON[0], phan: PHAN[0], lui: [], toi: [], ...m.get(id), id, da: d.id }); }); S = await giaoDich((s) => s.getAll(), true); }
+  const coAnh = new Set(K); return S.filter((x) => typeof x.id === "string").map((d) => { const l = S.filter((x) => x.da === d.id && coAnh.has(x.id)); return { ...d, l, luc: Math.max(d.luc, ...l.map((x) => x.luc || 0)) }; }).sort((a, b) => b.luc - a.luc);
 }
-$("bo").onclick = () => { if (!cur || dangLuu) return; const b = phan("button", "Bỏ ảnh này", "chinh"), a = phan("button", `Bỏ cả ${ds.length} ảnh`, "chinh"), c = phan("button", "Đóng", "phu"); b.onclick = () => { hopN(); boAnh([cur]); }; a.onclick = () => { hopN(); boAnh(ds.slice()); }; c.onclick = () => hopN(); hopN(phan("p", "Bỏ ảnh khỏi trang này, kèm các bước đã chỉnh. Ảnh gốc trong máy vẫn còn nguyên."), b, ...(ds.length > 1 ? [a] : []), c); };
+const ngay = (t) => { const d = new Date(t); return `${d.getDate()}/${d.getMonth() + 1}`; };
+async function taoDA() {
+  const n = "Dự án " + ngay(Date.now()); let ten = n; try { const c = new Set((await docDA()).map((d) => d.ten)); for (let i = 2; c.has(ten); i++) ten = `${n} (${i})`; } catch (_) {}
+  const d = { id: "d" + Date.now(), ten, luc: Date.now() }; try { await giaoDich((s) => { s.put(d); }); navigator.storage?.persist?.().catch(() => {}); } catch (e) { dayBo(e); } return d;
+}
+const xoaDA = (d) => giaoDich((S, A) => { S.delete(d.id); for (const x of d.l) { S.delete(x.id); A.delete(x.id); } });
+function dongDA() {
+  doiGoc(false); if (cur) cur.src = cur.src0 = null; cur = null; da = null; ds = []; for (const k of [DAK, CURK, CUOI, DANGMO]) lsDat(k, null); cv.hidden = true; $("trong").hidden = false; $("duoi").hidden = $("dai").hidden = $("giup").hidden = $("nha").hidden = true; hienCo(); tin(""); for (const k of ["luu", "lui", "toi", "bo"]) $(k).disabled = true; return veDS();
+}
+$("nha").onclick = async () => {
+  if (dangLuu || !da) return; const d = da; tin("Đang lưu dự án…", true); await catP; await ghiNgay(); if (da !== d) return;
+  if (ds.some((a) => !a.daCat)) { const b = phan("button", "Ở lại", "chinh"), x = phan("button", "Vẫn thoát, bỏ ảnh chưa cất", "phu"); b.onclick = () => hopN(); x.onclick = () => { hopN(); dongDA(); }; tin(""); hopN(phan("p", "Máy không cất được ảnh (đầy bộ nhớ hoặc đang ở tab Riêng tư). Thoát ra là mất, hãy bấm Lưu ảnh trước."), b, x); return; }
+  await dongDA(); tin(`Đã lưu “${d.ten}”`);
+};
+async function boAnh(l) {
+  const i = ds.indexOf(cur), d = da; for (const a of l) a.bo = true; const con = ds.filter((a) => !a.bo); lsDat(CUOI, null);
+  if (!con.length) { const z = ds; await dongDA(); await catP; await xoaDA({ ...d, l: z }).catch(console.warn); veDS(); return; }
+  ds = con; giaoDich((S, A) => { for (const a of l) { S.delete(a.id); A.delete(a.id); } }).catch(console.warn); if (ds.includes(cur)) { veDai(); veNut(); } else mo_(ds[Math.min(Math.max(i, 0), ds.length - 1)]);
+}
+$("bo").onclick = () => { if (!cur || dangLuu) return; const n = ds.length, b = phan("button", n > 1 ? "Bỏ ảnh này" : "Xoá dự án này", "chinh"), c = phan("button", "Đóng", "phu"); b.onclick = () => { hopN(); boAnh([cur]); }; c.onclick = () => hopN(); hopN(phan("p", (n > 1 ? "Bỏ ảnh này khỏi dự án, kèm các bước đã chỉnh." : "Dự án chỉ còn 1 ảnh, bỏ ảnh là xoá luôn dự án.") + " Ảnh gốc trong máy vẫn còn nguyên."), b, c); };
+async function moDA(d) {
+  if (da || dangLuu) return; da = d; lsDat(DANGMO, d.id); tin("Đang mở dự án…", true); await catP; const l = [];
+  try { for (const s of d.l) { const x = await giaoDich((_, A) => A.get(s.id), true); if (x) l.push({ ...s, f: new File([x.b], x.ten || "anh.jpg", { type: x.loai || "image/jpeg" }), daCat: true }); } } catch (e) { console.warn(e); }
+  if (da !== d) return; if (!l.length) { await dongDA(); tin("Không mở được dự án này"); return; }
+  lsDat(DAK, d.id); ds = l; $("trong").hidden = true; $("duoi").hidden = $("nha").hidden = false; await mo_(l.find((a) => String(a.id) === lsDoc(CURK)) || l[0]); lsDat(DANGMO, null); taoNho(l);
+}
+function suaDA(d) {
+  const o = phan("input"), b = phan("button", "Lưu tên", "chinh"), x = phan("button", "Xoá dự án", "phu do"), c = phan("button", "Đóng", "phu"); o.value = d.ten; o.maxLength = 60; o.setAttribute("aria-label", "Tên dự án"); o.enterKeyHint = "done"; o.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) b.click(); };
+  b.onclick = async () => { const t = o.value.trim(); if (!t) { o.focus(); return; } hopN(); await giaoDich((S) => { S.put({ id: d.id, ten: t, luc: d.luc }); }).catch(dayBo); veDS(); }; c.onclick = () => hopN();
+  x.onclick = () => { const y = phan("button", "Xoá hẳn", "chinh"), k = phan("button", "Giữ lại", "phu"); y.onclick = async () => { hopN(); await catP; await xoaDA(d).catch(console.warn); veDS(); }; k.onclick = () => hopN(); hopN(phan("p", `Xoá “${d.ten}” và các bước đã chỉnh của ${d.l.length} ảnh? Không lấy lại được. Ảnh gốc trong máy vẫn còn nguyên.`), y, k); };
+  hopN(o, b, x, c);
+}
+async function veDS() {
+  let D = []; try { D = await docDA(); } catch (e) { console.warn(e); } if (da) return D;
+  $("trong").classList.toggle("co", !!D.length); $("chon").textContent = D.length ? "Dự án mới" : "Chọn ảnh";
+  $("dsda").replaceChildren(...D.map((d) => { const r = phan("div", "", "da"), m = phan("button", "", "mo"), i = phan("span", "", "bia"), t = phan("span", "", "ten"), k = phan("button", "⋯", "them"); const n = d.l.find((x) => x.nho)?.nho; if (n) i.style.backgroundImage = `url(${n})`; t.append(phan("b", d.ten), phan("small", `${d.l.length} ảnh · sửa ngày ${ngay(d.luc)}`)); m.append(i, t); m.onclick = () => moDA(d); k.setAttribute("aria-label", "Đổi tên hoặc xoá " + d.ten); k.onclick = () => suaDA(d); r.append(m, k); return r; }));
+  return D;
+}
 async function khoiPhuc() {
-  let S, A; try { S = await giaoDich("sua", (t) => t.objectStore("sua").getAll(), true); A = await giaoDich("anh", (t) => t.objectStore("anh").getAllKeys(), true); } catch (e) { console.warn(e); return; }
-  const ban = new Map(S.map((x) => [x.id, x])); try { const x = JSON.parse(lsDoc(CUOI)); if (x && x.luc >= (ban.get(x.id)?.luc || 0)) ban.set(x.id, { ...ban.get(x.id), ...x }); } catch (_) {} lsDat(CUOI, null);
-  const sua = ban, cu = A.filter((id) => Date.now() - (sua.get(id)?.luc || id) > HAN), con = A.filter((id) => !cu.includes(id));
-  if (cu.length) giaoDich(["anh", "sua"], (t) => { for (const id of cu) { t.objectStore("anh").delete(id); t.objectStore("sua").delete(id); } }).catch(console.warn);
-  if (!con.length) { lsDat(DANGMO, null); return; }
-  const chay1 = async () => {
-    lsDat(DANGMO, 1); const l = []; try { for (const id of con) { const x = await giaoDich("anh", (t) => t.objectStore("anh").get(id), true), s = sua.get(id) || {}; if (!x) continue; l.push({ id, f: new File([x.b], x.ten || "anh.jpg", { type: x.loai || "image/jpeg" }), p: s.p || {}, net: s.net || [], son: s.son || SON[0], phan: s.phan || PHAN[0], lui: s.lui || [], toi: s.toi || [], nho: s.nho, daCat: true }); } } catch (e) { console.warn(e); tin("Không mở lại được ảnh đang chỉnh"); return; }
-    if (!l.length) return; const moi = cur; ds = [...l, ...ds]; $("trong").hidden = true; $("duoi").hidden = false; veDai(); if (!moi) await mo_(l.find((a) => String(a.id) === lsDoc(CURK)) || l[l.length - 1]); lsDat(DANGMO, null); taoNho(l);
-  };
-  if (!lsDoc(DANGMO)) return chay1(); // lần trước đang mở lại thì trang sập: hỏi, tránh sập lặp
-  const b = phan("button", "Mở lại", "chinh"), x = phan("button", "Bỏ các ảnh này", "phu"); b.onclick = () => { hopN(); chay1(); }; x.onclick = () => { hopN(); lsDat(DANGMO, null); giaoDich(["anh", "sua"], (t) => { for (const id of con) { t.objectStore("anh").delete(id); t.objectStore("sua").delete(id); } }).catch(console.warn); }; hopN(phan("p", `Còn ${con.length} ảnh đang chỉnh dở từ lần trước.`), b, x);
+  try { const x = JSON.parse(lsDoc(CUOI)); if (x) { const c = await giaoDich((S) => S.get(x.id), true); if (c && x.luc >= (c.luc || 0)) await giaoDich((S) => { S.put({ ...c, ...x, da: x.da || c.da }); }); } } catch (e) { console.warn(e); } lsDat(CUOI, null);
+  const D = await veDS(), sap = lsDoc(DANGMO), truoc = lsDoc(DAK) || (lsDoc(CURK) && D.find((d) => d.l.some((x) => String(x.id) === lsDoc(CURK)))?.id); lsDat(DANGMO, null); if (da) return;
+  if (sap) { if (D.length) tin("Lần trước trang tắt giữa lúc mở dự án. Bấm vào dự án để mở lại.", true); return; } // không tự mở, tránh sập lặp
+  const d = D.find((x) => x.id === truoc); if (d?.l.length) await moDA(d);
 }
 
 /* ---------- Lưu ---------- */
