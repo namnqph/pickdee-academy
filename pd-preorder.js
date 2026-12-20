@@ -16,13 +16,18 @@
       price: 2499000,
       list_price: 3199000,
       /* 12/12 anh Nam: MỞ ĐẶT TRƯỚC LƯỢT 2 (lô 1 hãng giao thiếu) — giá 2.499.000đ,
-         giao khoảng 30 ngày. Không đồng hồ, không mốc tự đổi giá (end_at null):
-         chỉ đóng khi anh Nam báo có hàng. Tạm ngừng: paused:true + after_price.
+         giao khoảng 30 ngày. end_at null: chỉ đóng đặt trước khi anh Nam báo có hàng.
+         20/12 anh Nam: giá 2.499.000đ chỉ đến HẾT 21/12 (price_end_at, có đồng hồ) → sau đó
+         after_price 2.750.000đ, quà GIỮ NGUYÊN, vẫn đặt trước vì hàng chưa về. DB tự đổi giá cùng
+         mốc bằng cron pd-mvppro-luot2-gia-chuan. Tạm ngừng: paused:true.
          Đổi gì → đổi ?v= ở shop, shop-product, shop-checkout, shop-admin. */
-      after_price: 0,
+      after_price: 2750000,
       eta_text: "Giao trong vòng 30 ngày (trước 11/01/2027) — có thể sớm hơn",
       eta_short: "Giao trong 30 ngày, có thể sớm hơn",
       end_at: null,
+      price_end_at: "2026-12-22T00:00:00+07:00",
+      price_last_day: "21/12",
+      after_from: "22/12",
       paused: false,
       deposit_percents: [70, 100],
       /* 12/12 anh Nam: Hybrid lô 1 dư → bán HÀNG CÓ SẴN SP 46 giá 2.750.000đ (giới hạn số cây ở DB
@@ -47,7 +52,8 @@
 
   /* Hết chương trình đặt trước → giá sau chương trình */
   PD_PREORDERS.forEach(function (p) {
-    if (p.after_price && (p.paused || (p.end_at && Date.now() >= new Date(p.end_at).getTime()))) {
+    var priceEnd = p.price_end_at || p.end_at;
+    if (p.after_price && (p.paused || (priceEnd && Date.now() >= new Date(priceEnd).getTime()))) {
       p.price = p.after_price;
     }
   });
@@ -263,7 +269,7 @@
           "</span>" +
           '<span class="pd-promo-meta">Tặng ' + escapeHtml(giftShort(p.gifts)) + " · " + (live ? escapeHtml(p.eta_short) : "Freeship") + "</span>" +
           (live && p.after_price > p.price
-            ? '<span class="pd-promo-after">Từ 11/12: ' + money(p.after_price) + "</span>"
+            ? '<span class="pd-promo-after">Từ ' + escapeHtml(p.after_from) + ': ' + money(p.after_price) + "</span>"
             : "") +
           '<span class="pd-promo-cta">' + (live ? "Đặt trước" : "Mua ngay") + ' <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>' +
         "</span>" +
@@ -328,7 +334,7 @@
           "</div>" +
         "</div>" +
         (p.after_price > p.price
-          ? '<div class="pd-pre-row">⏰ Hết ngày 10/12 giá lên <b>' + money(p.after_price) + "</b> — đặt ngay tiết kiệm <b>" + money(p.after_price - p.price) + "</b>.</div>"
+          ? '<div class="pd-pre-row">⏰ Giá này chỉ đến <b>hết ngày ' + escapeHtml(p.price_last_day) + '</b>. Từ ' + escapeHtml(p.after_from) + ' giá <b>' + money(p.after_price) + "</b>, quà tặng giữ nguyên — đặt ngay tiết kiệm <b>" + money(p.after_price - p.price) + "</b>.</div>"
           : "") +
         '<div class="pd-pre-row">🛡️ Bảo hành 3 tháng lỗi nhà sản xuất • đồng kiểm khi nhận hàng</div>' +
         '<span class="pd-pre-eta">📦 ' + escapeHtml(p.eta_text) + "</span>" +
@@ -357,8 +363,9 @@
   function mountCountdown(host, key, size) {
     if (!host) return;
     var p = key ? findPreorder(key) : PD_PREORDERS[0];
-    if (!p || !p.end_at) return;
-    var end = new Date(p.end_at).getTime();
+    var endAt = p && (p.price_end_at || p.end_at);
+    if (!endAt) return;
+    var end = new Date(endAt).getTime();
     if (!(end > Date.now())) return;
     injectStyle();
     var old = host.querySelector(":scope > .pd-cd");
@@ -385,12 +392,17 @@
     function tick() {
       if (!box.isConnected) { clearInterval(timer); return; }
       var left = Math.floor((end - Date.now()) / 1000);
-      if (left <= 0) { clearInterval(timer); box.remove(); return; }
+      if (left <= 0) {
+        clearInterval(timer); box.remove();
+        /* Khách mở trang qua mốc → tải lại để thấy giá mới (chờ vài giây cho DB đổi giá xong) */
+        setTimeout(function () { global.location.reload(); }, 8000 + Math.random() * 7000);
+        return;
+      }
       els.d.textContent = pad2(Math.floor(left / 86400));
       els.h.textContent = pad2(Math.floor(left % 86400 / 3600));
       els.m.textContent = pad2(Math.floor(left % 3600 / 60));
       els.s.textContent = pad2(left % 60);
-      box.setAttribute("aria-label", "Còn " + els.d.textContent + " ngày " + els.h.textContent + " giờ " + els.m.textContent + " phút là hết đặt trước");
+      box.setAttribute("aria-label", "Còn " + els.d.textContent + " ngày " + els.h.textContent + " giờ " + els.m.textContent + " phút là hết giá đặt trước");
     }
     tick();
     timer = setInterval(tick, 1000);
