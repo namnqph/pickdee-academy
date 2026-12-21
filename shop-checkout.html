@@ -3011,6 +3011,56 @@
   }
 
 
+  /* Khách đã nhập SĐT và đang xem mã QR → ghi nháp lên máy chủ. Sau 8 phút mà SĐT này
+     chưa có đơn, cron pickdee-checkout-no-order-alert báo Telegram để kiểm tiền và gọi khách. */
+  let checkoutDraftSig = "";
+  function saveCheckoutDraft() {
+    try {
+      if (document.hidden || isCreatingOrder || /^(localhost|127\.)/.test(location.hostname)) return;
+      const rect = document.getElementById("paddleQr")?.getBoundingClientRect();
+      if (!rect || rect.height < 40 || rect.bottom < 0 || rect.top > window.innerHeight) return;
+      const phone = String(document.getElementById("customerPhone")?.value || "").replace(/\D/g, "").replace(/^84/, "0");
+      if (!/^0\d{9}$/.test(phone)) return;
+      const cart = readCart();
+      if (!cart.length) return;
+      const draft = {
+        phone: phone,
+        amount: preorderPayAmount(cart).pay,
+        reference: transferReference(paddlePayReference()),
+        items: cart.slice(0, 20).map(function (item) {
+          return {
+            product_name: item.product_name,
+            variant_name: item.backend_variant_name || item.variant_name,
+            gift_shirt_size: item.gift_shirt_size,
+            quantity: item.quantity || 1
+          };
+        })
+      };
+      const sig = JSON.stringify(draft);
+      if (sig === checkoutDraftSig) return;
+      checkoutDraftSig = sig;
+      draft.name = String(document.getElementById("customerName")?.value || "").trim();
+      sb.rpc("shop_checkout_draft_save", { p: draft }).then(function (r) {
+        if (r?.error) console.warn("CHECKOUT DRAFT:", r.error.message);
+      }, function () {});
+    } catch (_) {}
+  }
+  setInterval(saveCheckoutDraft, 4000);
+
+  /* Lỗi ảnh bill phải nằm NGAY dưới ô chọn ảnh, không nằm cuối form (khách tưởng nút hỏng). */
+  function showPaddleBillError(text) {
+    const box = document.getElementById("paddleBillError");
+    const input = document.getElementById("paddleBillInput");
+    if (!box || !input) {
+      showMessage(text, "error");
+      return;
+    }
+    box.textContent = "⚠️ " + text + " Vẫn không được thì gửi bill qua Zalo 0926 629 966, PickDee lên đơn giúp.";
+    box.style.display = "block";
+    input.style.outline = "2px solid #ff6b6b";
+    input.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   function updatePaddlePayBox(
     cart
   ) {
@@ -5194,14 +5244,32 @@
               billInput.value =
                 "";
 
-              showMessage(
-                "Ảnh bill tối đa 8 MB.",
-                "error"
-              );
+              showPaddleBillError("Ảnh bill tối đa 8 MB.");
 
               return;
 
             }
+
+
+            if (!paymentProofExtension(file)) {
+
+              billInput.value = "";
+
+              showPaddleBillError("Ảnh này không đúng dạng JPG, PNG hoặc WEBP. Anh/chị chụp màn hình bill rồi chọn lại.");
+
+              return;
+
+            }
+
+
+            billPreview.onerror = function () {
+
+              billPreview.classList.remove("show");
+              billInput.value = "";
+
+              showPaddleBillError("Không đọc được ảnh này. Anh/chị chụp màn hình bill rồi chọn lại.");
+
+            };
 
             billPreview.src =
               URL.createObjectURL(
@@ -7140,11 +7208,10 @@ function shippingQuote(
           submitBtn.textContent =
             "ĐẶT HÀNG";
 
-          showMessage(
+          showPaddleBillError(
             error?.message
             ||
-            "Không đọc được ảnh bill. Vui lòng chọn ảnh JPG, PNG hoặc WEBP.",
-            "error"
+            "Không đọc được ảnh bill. Vui lòng chọn ảnh JPG, PNG hoặc WEBP."
           );
 
           return;
