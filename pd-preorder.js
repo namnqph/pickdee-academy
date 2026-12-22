@@ -21,13 +21,10 @@
          after_price 2.750.000đ, quà GIỮ NGUYÊN, vẫn đặt trước vì hàng chưa về. DB tự đổi giá cùng
          mốc bằng cron pd-mvppro-luot2-gia-chuan. Tạm ngừng: paused:true.
          Đổi gì → đổi ?v= ở shop, shop-product, shop-checkout, shop-admin. */
-      after_price: 2750000,
-      eta_text: "Giao trong vòng 30 ngày (trước 11/01/2027) — có thể sớm hơn",
-      eta_short: "Giao trong 30 ngày, có thể sớm hơn",
+      /* 22/12 anh Nam: ĐỢT 3 — order 2.499.000đ (không hạn), mua sẵn 2.750.000đ; chưa có ngày giao, chờ anh báo. */
+      eta_text: "Đặt trước đợt 3 — PickDee báo ngay khi hàng về",
+      eta_short: "Giao khi hàng đợt 3 về",
       end_at: null,
-      price_end_at: "2026-12-22T00:00:00+07:00",
-      price_last_day: "21/12",
-      after_from: "22/12",
       paused: false,
       deposit_percents: [70, 100],
       /* 12/12 anh Nam: Hybrid lô 1 dư → bán HÀNG CÓ SẴN SP 46 giá 2.750.000đ (giới hạn số cây ở DB
@@ -287,7 +284,11 @@
           if (!card) return;
           card.href = "./shop-product?id=" + n.product_id;
           card.querySelector(".pd-promo-tag").lastChild.nodeValue = n.shapes + " có sẵn";
-          card.querySelector(".pd-promo-meta").textContent = "Tặng " + giftShort(p.gifts) + " · " + n.eta_short + " · " + p.pre_shapes + " nhận đặt trước";
+          card.querySelector(".pd-promo-now").textContent = money(n.price);
+          var sv = card.querySelector(".pd-promo-save");
+          if (sv) sv.textContent = "-" + money(p.list_price - n.price);
+          card.setAttribute("aria-label", p.title + " " + n.shapes + " " + money(n.price));
+          card.querySelector(".pd-promo-meta").textContent = "Tặng " + giftShort(p.gifts) + " · " + n.eta_short + " · " + p.pre_shapes + " đặt trước " + money(p.price);
           card.querySelector(".pd-promo-cta").firstChild.nodeValue = "Mua ngay ";
         }, function () {});
     }
