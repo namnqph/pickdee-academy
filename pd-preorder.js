@@ -33,9 +33,10 @@
       /* 12/12 anh Nam: Hybrid lô 1 dư → bán HÀNG CÓ SẴN SP 46 giá 2.750.000đ (giới hạn số cây ở DB
          shop_product_stock_caps). 2 trang SP hiện ô "2 lựa chọn" để khách tự chọn có sẵn / đặt trước. */
       /* 15/12 anh Nam: DỪNG BÁN hàng có sẵn → null = ẩn ô "2 lựa chọn" (SP 46 archived, cap 0). Mở lại:
-         { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" } */
-      in_stock: null,
-      pre_shapes: "Elongate hoặc Hybrid",
+         { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" }
+         22/12 anh Nam: MỞ LẠI — Hybrid có sẵn (8 cây, DB tự khoá khi hết), Elongate vẫn đặt trước ở SP 39. */
+      in_stock: { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" },
+      pre_shapes: "Elongate",
       gifts: [
         "01 áo chính hãng ESS/ON",
         "01 khăn ESS/ON",
@@ -276,6 +277,20 @@
         '<span class="pd-promo-img"><img src="' + escapeHtml(p.card_image || p.banner_image || p.thumb_image) + '" width="600" height="820" alt="' + escapeHtml(p.title) + '" loading="eager" decoding="async"></span>' +
       "</a>";
     mountCountdown(slot.querySelector(".pd-promo-img"), p.product_id, "sm");
+    /* Còn hàng có sẵn → thẻ đầu trang dẫn sang SP có sẵn; hết hàng thì giữ thẻ đặt trước */
+    var n = live && p.in_stock;
+    if (n && global.sb) {
+      global.sb.from("shop_product_variants").select("is_sold_out").eq("product_id", n.product_id).eq("is_active", true)
+        .then(function (r) {
+          if (!r || r.error || !(r.data || []).some(function (v) { return !v.is_sold_out; })) return;
+          var card = slot.querySelector(".pd-promo");
+          if (!card) return;
+          card.href = "./shop-product?id=" + n.product_id;
+          card.querySelector(".pd-promo-tag").lastChild.nodeValue = n.shapes + " có sẵn";
+          card.querySelector(".pd-promo-meta").textContent = "Tặng " + giftShort(p.gifts) + " · " + n.eta_short + " · " + p.pre_shapes + " nhận đặt trước";
+          card.querySelector(".pd-promo-cta").firstChild.nodeValue = "Mua ngay ";
+        }, function () {});
+    }
   }
 
   /* 12/12: SP có sẵn bán hết số cây giới hạn (DB shop_product_stock_caps tự bật is_sold_out)
