@@ -31,9 +31,10 @@
          shop_product_stock_caps). 2 trang SP hiện ô "2 lựa chọn" để khách tự chọn có sẵn / đặt trước. */
       /* 15/12 anh Nam: DỪNG BÁN hàng có sẵn → null = ẩn ô "2 lựa chọn" (SP 46 archived, cap 0). Mở lại:
          { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" }
-         22/12 anh Nam: MỞ LẠI — Hybrid có sẵn (8 cây, DB tự khoá khi hết), Elongate vẫn đặt trước ở SP 39. */
+         22/12 anh Nam: MỞ LẠI — Hybrid có sẵn (8 cây, DB tự khoá khi hết), Elongate vẫn đặt trước ở SP 39.
+         23/12 anh Nam: SP 39 nhận đặt trước CẢ 2 dáng giá 2.499.000đ; mua sẵn Hybrid 2.750.000đ. */
       in_stock: { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" },
-      pre_shapes: "Elongate",
+      pre_shapes: "Elongate hoặc Hybrid",
       gifts: [
         "01 áo chính hãng ESS/ON",
         "01 khăn ESS/ON",
@@ -288,7 +289,7 @@
           var sv = card.querySelector(".pd-promo-save");
           if (sv) sv.textContent = "-" + money(p.list_price - n.price);
           card.setAttribute("aria-label", p.title + " " + n.shapes + " " + money(n.price));
-          card.querySelector(".pd-promo-meta").textContent = "Tặng " + giftShort(p.gifts) + " · " + n.eta_short + " · " + p.pre_shapes + " đặt trước " + money(p.price);
+          card.querySelector(".pd-promo-meta").textContent = "Tặng " + giftShort(p.gifts) + " · " + n.eta_short + " · Đặt trước " + money(p.price);
           card.querySelector(".pd-promo-cta").firstChild.nodeValue = "Mua ngay ";
         }, function () {});
     }
