@@ -10,11 +10,12 @@
     return rules;
   }
   function gifts(list, cart) {
-    return list.filter(function (p) {
+    return list.map(function (p) {
       var ids = (p.product_ids || []).map(Number);
       var n = (cart || []).reduce(function (s, it) { return s + (ids.indexOf(Number(it.product_id)) >= 0 ? Number(it.quantity || 0) : 0); }, 0);
-      return n >= p.min_quantity;
-    }).map(function (p) { return p.gift_text; });
+      var sets = Math.floor(n / p.min_quantity);  // mỗi min_quantity món 1 bộ, khớp shop_order_gift_sync()
+      return sets < 1 ? "" : (sets > 1 ? sets + " bộ quà, mỗi bộ gồm " : "") + p.gift_text;
+    }).filter(Boolean);
   }
   // Vẽ ngay sau phần tử `after`; gọi lại nhiều lần vẫn chỉ có 1 khung.
   var turn = 0;
