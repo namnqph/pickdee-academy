@@ -2061,7 +2061,7 @@
     if (!slot) return;
     const items = Array.isArray(data.items) ? data.items : [];
     if (!items.length) { slot.remove(); return; }
-    const key = JSON.stringify([items, data.can_change_items, data.change_block_reason]);
+    const key = JSON.stringify([items, data.can_change_items, data.change_block_reason, data.gift_note]);
     if (!itemsEl || (key !== itemsKey && !itemsBusy)) {
       itemsEl = buildItemsBox(data, items);
       itemsKey = key;
@@ -2099,7 +2099,7 @@
     } else if (active && data.change_block_reason) {
       note = `<div class="it-note">${escapeHtml(data.change_block_reason)} Cần hỗ trợ đổi: 0926 629 966.</div>`;
     }
-    box.innerHTML = `<div class="it-title">Sản phẩm trong đơn</div>${rows}${note}`;
+    box.innerHTML = `<div class="it-title">Sản phẩm trong đơn</div>${rows}${data.gift_note ? `<div class="it-row"><div class="it-name" style="color:#ffc934">🎁 Quà tặng kèm đơn</div><div class="it-meta">Tặng ${escapeHtml(data.gift_note)}</div></div>` : ""}${note}`;
 
     box.querySelectorAll(".it-row").forEach(function (row) {
       const btn = row.querySelector(".it-change");
