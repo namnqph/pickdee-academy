@@ -2715,6 +2715,7 @@ addEventListener("DOMContentLoaded",function(){
 })();
 
 </script>
+<script src="/pd-preorder.js?v=20261226-gop"></script>
 <script>
 /* màn hình chính: sản phẩm, sân, số trong giỏ, lời chào */
 (function(){
@@ -2739,9 +2740,9 @@ addEventListener("DOMContentLoaded",function(){
     var price={},img={};
     r[1].data.forEach(function(v){var p=Number(v.price);if(p>0&&(!(v.product_id in price)||p<price[v.product_id]))price[v.product_id]=p});
     r[2].data.forEach(function(i){var c=img[i.product_id],sc=(i.is_primary?2:0)+(i.variant_id?0:1);if(!c||sc>c.sc)img[i.product_id]={p:i.storage_path,sc:sc}});
-    var list=r[0].data.filter(function(p){return p.id in price&&img[p.id]}).slice(0,10);
+    var list=(window.pdPreorder?pdPreorder.mergeList(r[0].data):r[0].data).filter(function(p){return p.id in price&&img[p.id]}).slice(0,10);
     if(!list.length)throw 0;
-    P.innerHTML=list.map(function(p){var u=sb.storage.from("shop-products").getPublicUrl(img[p.id].p).data.publicUrl;return '<a class="ap-card" href="/shop-product?id='+encodeURIComponent(p.id)+'"><img src="'+esc(u)+'" alt="'+esc(p.name)+'" loading="lazy" decoding="async" width="300" height="300"><span class="ap-card-b"><span class="ap-card-n">'+esc(p.name)+'</span><span class="ap-card-p">'+money(price[p.id])+'</span></span></a>'}).join("");
+    P.innerHTML=list.map(function(p){var u=sb.storage.from("shop-products").getPublicUrl(img[p.id].p).data.publicUrl;return '<a class="ap-card" href="/shop-product?id='+encodeURIComponent(p.id)+'"><img src="'+esc(u)+'" alt="'+esc(p.name)+'" loading="lazy" decoding="async" width="300" height="300"><span class="ap-card-b"><span class="ap-card-n">'+esc(p.name)+'</span><span class="ap-card-p">'+(p.pd_pair?"Từ ":"")+money(price[p.id])+'</span></span></a>'}).join("");
     P.removeAttribute("aria-busy");
   }).catch(function(){fail(P,"Chưa tải được sản phẩm.","/shop","Mở Shop")});
   sb.from("court_directory").select("id,court_name,province,ward,photo_path,verified").eq("status","active").not("photo_path","is",null).order("verified",{ascending:false}).order("court_name").limit(10).then(function(r){

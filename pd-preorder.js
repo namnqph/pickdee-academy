@@ -103,6 +103,25 @@
     return null;
   }
 
+  /* 26/12 anh Nam: danh sách SP chỉ hiện 1 thẻ cho cặp có sẵn + đặt trước (2 mã SP, kho, giá giữ riêng).
+     Thẻ dẫn vào trang đặt trước, ở đó có ô "2 lựa chọn". Tắt 1 trong 2 bên → tự về thẻ thường. */
+  function mergeId(id) {
+    var p = findInStock(id);
+    return p && isActive(p) ? p.product_id : id;
+  }
+  function mergeList(products) {
+    var list = products || [];
+    function has(id) { return list.some(function (x) { return Number(x.id) === Number(id); }); }
+    return list.filter(function (x) {
+      var main = mergeId(x.id);
+      return Number(main) === Number(x.id) || !has(main);
+    }).map(function (x) {
+      var p = findPreorder(x.id);
+      if (!p || !p.in_stock || !has(p.in_stock.product_id)) return x;
+      return Object.assign({}, x, { name: p.title, pd_pair: p });
+    });
+  }
+
   /* Ô "2 lựa chọn": CÓ SẴN giao ngay ↔ ĐẶT TRƯỚC — ô đang xem viền vàng, ô kia là link */
   function choiceBox(p, current) {
     var n = p.in_stock;
@@ -465,6 +484,8 @@
     list: PD_PREORDERS,
     find: findPreorder,
     findInStock: findInStock,
+    mergeId: mergeId,
+    mergeList: mergeList,
     items: preorderItems,
     cartHas: cartHasPreorder,
     deposit: depositAmount,
