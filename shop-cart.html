@@ -805,6 +805,7 @@
 <script src="./shop-public-nav.js?v=20261127-hp200"></script>
 <script src="/pd-preorder.js?v=20261226-gop"></script>
 <script src="/pd-gift.js?v=20261224-2"></script>
+<script src="/pd-min-qty.js?v=20261227-1"></script>
 <script src="./shop-pending-payment.js?v=20261021-caps1" defer></script>
 
 <main>
@@ -1010,6 +1011,7 @@
     async function refreshCartPrices(
     cart
   ) {
+    await window.pdApplyMinQty(cart);
 
     const pricedCart =
       await Promise.all(
@@ -2258,7 +2260,7 @@
   class="quantity-input"
   type="number"
   inputmode="numeric"
-  min="1"
+  min="${window.pdMinQtyOf(item)}"
   max="9999"
   value="${Number(
     item.quantity || 1
@@ -2707,7 +2709,7 @@ bindQuantityInputs();
                       item.quantity || 1
                     )
                     +
-                    1
+                    window.pdQtyStep(window.pdMinQtyOf(item))
                   );
 
               }
@@ -2719,12 +2721,12 @@ bindQuantityInputs();
 
                 item.quantity =
                   Math.max(
-                    1,
+                    window.pdMinQtyOf(item),
                     Number(
                       item.quantity || 1
                     )
                     -
-                    1
+                    window.pdQtyStep(window.pdMinQtyOf(item))
                   );
 
               }
@@ -2776,7 +2778,7 @@ bindQuantityInputs();
 
     const quantity =
       Math.max(
-        1,
+        window.pdMinQtyOf(item),
         Math.min(
           9999,
           Math.round(

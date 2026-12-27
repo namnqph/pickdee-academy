@@ -1608,6 +1608,7 @@
 <script src="/pd-motion.js?v=20261020-gold2"></script>
 <script src="/pd-flashsale.js?v=20261110-1"></script>
 <script src="/pd-preorder.js?v=20261226-gop"></script>
+<script src="/pd-min-qty.js?v=20261227-1"></script>
 <link rel="stylesheet" href="/pd-apple.css?v=20261029-a3">
 <link rel="stylesheet" href="/pd-apple-shoptab.css?v=20261029-t2">
 </head>
@@ -2929,6 +2930,8 @@ function updateCartCount() {
     ||
     null;
 
+  quantity = Math.max(quantity, window.pdMinQtyOf(selectedVariant));
+
 
   if (!selectedVariant) {
 
@@ -3836,7 +3839,7 @@ function updateCartCount() {
         <div class="quantity-row">
 
           <div class="section-label">
-            SỐ LƯỢNG
+            SỐ LƯỢNG${window.pdMinQtyOf(selectedVariant) > 1 ? ` (TỪ ${window.pdMinQtyOf(selectedVariant)})` : ""}
           </div>
 
 
@@ -3853,7 +3856,7 @@ function updateCartCount() {
             <input
               id="quantityInput"
               type="number"
-              min="1"
+              min="${window.pdMinQtyOf(selectedVariant)}"
               max="9999"
               step="1"
               inputmode="numeric"
@@ -4574,6 +4577,8 @@ function bindProductEvents() {
     =====================================================
   */
 
+  const minQty = () => window.pdMinQtyOf(selectedVariant);
+
   function syncQuantityInput() {
 
     if (quantityInput) {
@@ -4599,7 +4604,7 @@ function bindProductEvents() {
     ) {
 
       next =
-        1;
+        minQty();
 
     }
 
@@ -4610,7 +4615,7 @@ function bindProductEvents() {
 
     quantity =
       Math.max(
-        1,
+        minQty(),
         Math.min(
           9999,
           next
@@ -4630,7 +4635,7 @@ function bindProductEvents() {
     function () {
 
       setQuantity(
-        quantity - 1
+        quantity - window.pdQtyStep(minQty())
       );
 
     }
@@ -4642,7 +4647,7 @@ function bindProductEvents() {
     function () {
 
       setQuantity(
-        quantity + 1
+        quantity + window.pdQtyStep(minQty())
       );
 
     }
@@ -4662,7 +4667,7 @@ function bindProductEvents() {
       if (
         Number.isInteger(value)
         &&
-        value >= 1
+        value >= minQty()
         &&
         value <= 9999
       ) {
@@ -6943,6 +6948,9 @@ function bindProductEvents() {
           quantity:
             finalQuantity,
 
+          min_order_qty:
+            window.pdMinQtyOf(selectedVariant),
+
           image_url:
             selectedImageUrl
 
@@ -7105,7 +7113,7 @@ function bindProductEvents() {
               "shop_product_variants"
             )
             .select(
-              "id,product_id,sku,variant_name,option1_name,option1_value,option2_name,option2_value,price,compare_at_price,is_active,sort_order"
+              "id,product_id,sku,variant_name,option1_name,option1_value,option2_name,option2_value,price,compare_at_price,is_active,sort_order,min_order_qty"
             )
             .eq(
               "product_id",
