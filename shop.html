@@ -6102,7 +6102,7 @@ button.product-action:disabled,
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link id="pdFont" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap"><style id="pdFontCss">html body{font-family:'Be Vietnam Pro',ui-sans-serif,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}:where(button,input,select){font-family:inherit}h1,h2,h3{text-wrap:balance}</style>
 <script src="/pd-motion.js?v=20261020-gold2"></script>
 <script src="/pd-flashsale.js?v=20261110-1"></script>
-<script src="/pd-preorder.js?v=20261227-bong"></script>
+<script src="/pd-preorder.js?v=20261228-bong"></script>
 <style id="pdShop2">
 html body .cart-button::before{content:"" !important;display:inline-block;width:18px;height:18px;background:currentColor !important;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M5 8h14l-1 13H6z'/%3E%3Cpath d='M9 8V6a3 3 0 0 1 6 0v2'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M5 8h14l-1 13H6z'/%3E%3Cpath d='M9 8V6a3 3 0 0 1 6 0v2'/%3E%3C/svg%3E") center/contain no-repeat;font-size:0 !important}
 html body .product-action::before{content:"" !important;display:inline-block;width:18px;height:18px;background:currentColor !important;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M5 8h14l-1 13H6z'/%3E%3Cpath d='M9 8V6a3 3 0 0 1 6 0v2'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M5 8h14l-1 13H6z'/%3E%3Cpath d='M9 8V6a3 3 0 0 1 6 0v2'/%3E%3C/svg%3E") center/contain no-repeat;font-size:0 !important}
@@ -7223,6 +7223,8 @@ const resultCount =
 
        if (
       productVariants.length > 1
+      ||
+      product.pd_bundle
       ||
       String(product.id) === "34"
     ) {
@@ -8473,20 +8475,22 @@ const resultCount =
   /* SP bán nhiều kiểu: ghi rõ giá thấp nhất là của kiểu nào + giá kiểu còn lại (giá luôn đọc từ phiên bản thật) */
   const CARD_PRICE_NOTES = {
     1: { low: /^1 quả/i, unit: "/quả", other: "Hộp 3 quả", otherMatch: /^Hộp 3 quả/i },
-    44: { low: /Chỉ vợt/i, unit: " vợt lẻ", other: "Combo kèm quà", otherMatch: /Balo/i }
+    44: { low: /Chỉ vợt/i, unit: " vợt lẻ", other: "Combo kèm quà", otherMatch: /Balo/i },
+    49: { low: /^1 quả/i, unit: "/quả" }
   };
 
   /* Ảnh thẻ riêng (chỉ đổi ở thẻ /shop): ảnh chính là poster dày chữ, thu nhỏ không đọc được */
   const CARD_IMAGES = {
     39: "/img/shop/mvp-pro-card.webp",
-    44: "/img/shop/highpicks-card.webp"
+    44: "/img/shop/highpicks-card.webp",
+    49: "/img/shop/bong-tap-card.webp"
   };
 
   function cardPriceNote(productId, productVariants, lowestVariant) {
     const note = CARD_PRICE_NOTES[productId];
     if (!note || !lowestVariant || !note.low.test(lowestVariant.variant_name || "")) return null;
     const prices = productVariants
-      .filter(function (v) { return note.otherMatch.test(v.variant_name || ""); })
+      .filter(function (v) { return note.otherMatch && note.otherMatch.test(v.variant_name || ""); })
       .map(function (v) { return Number(v.price || 0); })
       .filter(Boolean);
     return { unit: note.unit, other: note.other, otherPrice: prices.length ? Math.min(...prices) : 0 };
@@ -8663,14 +8667,6 @@ const resultCount =
                     <div class="pd-pair">
                       <span>Có sẵn ${escapeHtml(pair.in_stock.shapes)} <b>${money(Math.min(...getProductVariants(pair.in_stock.product_id).map(function (v) { return Number(v.price || 0); })))}</b></span>
                       <span>Đặt trước <b>${money(lowestPrice)}</b></span>
-                    </div>
-                  `
-                :
-              product.pd_bundle
-                ?
-                  `
-                    <div class="pd-pair">
-                      <span>${escapeHtml(product.pd_bundle.other_line)} <b>${escapeHtml(product.pd_bundle.other_price)}</b></span>
                     </div>
                   `
                 :

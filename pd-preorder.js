@@ -103,15 +103,14 @@
     return null;
   }
 
-  /* 27/12 anh Nam: bóng tập + combo túi chỉ hiện 1 thẻ (thẻ combo). Vẫn 2 mã SP vì ship tính khác nhau:
+  /* 27/12 anh Nam: bóng tập + combo túi chỉ hiện 1 thẻ. 28/12: thẻ ngoài là BÓNG TẬP (SP 49), combo túi chọn ở trong. Vẫn 2 mã SP vì ship tính khác nhau:
      combo miễn ship, mua riêng bóng báo cước sau. Trang SP có ô để khách chọn kèm túi / chỉ bóng. */
   var PD_BUNDLES = [
     {
-      main_id: 50, other_id: 49, title: "CHỌN CÁCH MUA",
-      other_line: "Chỉ mua bóng (từ 50 quả)", other_price: "12.000đ/quả",
+      main_id: 49, other_id: 50, title: "CHỌN CÁCH MUA",
       tiles: [
-        { id: 50, tag: "KÈM TÚI X-ACE", price: "865.000đ", subs: ["50 quả + 1 túi", "Miễn ship toàn quốc"] },
-        { id: 49, tag: "CHỈ BÓNG", price: "12.000đ/quả", subs: ["Mua từ 50 quả", "PickDee báo phí ship"] }
+        { id: 49, tag: "CHỈ BÓNG", price: "12.000đ/quả", subs: ["Mua từ 50 quả", "PickDee báo phí ship"] },
+        { id: 50, tag: "KÈM TÚI X-ACE", price: "865.000đ", subs: ["50 quả + 1 túi", "Miễn ship toàn quốc"] }
       ]
     }
   ];
