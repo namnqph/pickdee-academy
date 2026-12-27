@@ -6159,7 +6159,7 @@ html body .hero.has-photo .hero-primary{flex:0 0 auto !important;width:auto !imp
 html body .product-image{position:relative}
 html body .pd-best-badge{position:absolute;z-index:3;left:8px;top:8px;display:inline-flex;align-items:center;gap:4px;padding:5px 9px 5px 7px;border-radius:999px;background:#ffc934;color:#0b0b0b;font-size:11px;font-weight:800;line-height:1;letter-spacing:.01em;box-shadow:0 4px 10px rgba(0,0,0,.14);pointer-events:none;white-space:nowrap}
 html body .pd-best-badge::before{content:"";width:12px;height:12px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2c1 3.5 5 6 5 11a5 5 0 01-10 0c0-2.2 1-3.6 2-4.6.2 1.6 1 2.6 2 2.6-.6-3 0-6 1-9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2c1 3.5 5 6 5 11a5 5 0 01-10 0c0-2.2 1-3.6 2-4.6.2 1.6 1 2.6 2 2.6-.6-3 0-6 1-9z'/%3E%3C/svg%3E") center/contain no-repeat}
-html body .pd-pair{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:12px;line-height:1.4;color:#4a4a4a}html body .pd-pair b{color:#0b0b0b;font-weight:800;white-space:nowrap}
+html body .pd-price-unit{font-size:12px;font-weight:700;color:#4a4a4a}html body .pd-pair{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:12px;line-height:1.4;color:#4a4a4a}html body .pd-pair b{color:#0b0b0b;font-weight:800;white-space:nowrap}
 html body .pd-pre-badge::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E")}
 html body .pd-now-badge::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E")}
 @media(min-width:701px){html body .pd-best-badge{left:10px;top:10px;font-size:12px;padding:6px 11px 6px 9px}}
@@ -6327,14 +6327,15 @@ html body .pd-now-badge::before{-webkit-mask-image:url("data:image/svg+xml,%3Csv
   <nav class="shop-nav">
     <div class="shop-nav-inner">
       <a href="#categories">Danh mục sản phẩm</a>
-      <a href="#productsGrid">Bóng Pickleball</a>
-      <a href="#productsGrid">Vợt</a>
-      <a href="#productsGrid">Quấn cán</a>
-      <a href="#productsGrid">Phụ kiện</a>
-      <a href="#productsGrid">Thời trang</a>
-      <a href="#productsGrid">Chăm sóc vợt</a>
-      <a href="#productsGrid">Combo</a>
-      <a href="#productsGrid" class="shop-nav-cta">Ưu đãi</a>
+      <a href="#productsGrid" data-nav-group="paddles">Vợt</a>
+      <a href="#productsGrid" data-nav-group="shoes">Giày</a>
+      <a href="#productsGrid" data-nav-group="balls">Bóng</a>
+      <a href="#productsGrid" data-nav-group="grips">Quấn cán</a>
+      <a href="#productsGrid" data-nav-group="care">Phụ kiện vợt</a>
+      <a href="#productsGrid" data-nav-group="recovery">Bảo hộ</a>
+      <a href="#productsGrid" data-nav-group="training">Tập luyện</a>
+      <a href="#productsGrid" data-nav-group="combo">Combo</a>
+      <a href="#pdPromoStack" class="shop-nav-cta">Ưu đãi</a>
     </div>
   </nav>
 
@@ -7684,6 +7685,11 @@ const resultCount =
   }
 
 
+  /* Thẻ + ô danh mục dùng bản nhỏ ≤600px (og-s/, trang quản trị tự dựng khi tải ảnh); thiếu thì về ảnh gốc */
+  function smallImageUrl(storagePath) {
+    return storagePath ? publicImageUrl("og-s/" + String(storagePath).replace(/\.[^./]+$/, "") + ".jpg") : "";
+  }
+
   function publicImageUrl(storagePath) {
 
     if (!storagePath) {
@@ -8073,7 +8079,7 @@ const resultCount =
 
   /* Ảnh thiết kế riêng cho mục Combo (02/11/2026, ChatGPT Plus, giữ nguyên chi tiết thật vợt ESS/ON + giày Kaitashi) */
   const COMBO_IMAGE_URL =
-    "https://snxztjsluhdibrklougo.supabase.co/storage/v1/object/public/shop-products/products/combo/combo-premium.png";
+    "/img/shop/combo-premium.webp";
 
   function categoryImageHtml(group) {
 
@@ -8119,8 +8125,8 @@ const resultCount =
       return `
         <span
           class="category-photo"
-          style="background-image:url('${escapeHtml(imageUrl)}')"
-        ></span>
+          style="background-image:url('${escapeHtml(smallImageUrl(image.storage_path))}')"
+        ><img src="${escapeHtml(smallImageUrl(image.storage_path))}" data-full="${escapeHtml(imageUrl)}" alt="" hidden onerror="this.onerror=null;this.parentNode.style.backgroundImage='url('+JSON.stringify(this.dataset.full)+')'"></span>
       `;
 
     }
@@ -8215,6 +8221,21 @@ const resultCount =
       );
 
   }
+
+  /* Menu máy tính: bấm nhóm nào lọc đúng nhóm đó (dùng lại nút danh mục) */
+  document.querySelectorAll(".shop-nav a").forEach(function (link) {
+    link.addEventListener("click", function (event) {
+      const group = link.dataset.navGroup;
+      const promo = link.getAttribute("href") === "#pdPromoStack";
+      if (!group && !promo) return;
+      const button = group && categoriesBox.querySelector('.category-btn[data-category="' + group + '"]');
+      if (group && !button) return; // danh mục chưa tải xong → cuộn xuống lưới như link thường
+      event.preventDefault();
+      if (button) button.click();
+      const target = promo ? document.getElementById("pdPromoStack") : document.getElementById("resultCount").closest(".section-head");
+      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - (promo ? 16 : 120), behavior: "smooth" });
+    });
+  });
 
   /* Thanh chọn nhóm gọn: hiện bám dưới đầu trang khi đã cuộn qua ô danh mục lớn */
   function renderChipBar() {
@@ -8361,13 +8382,26 @@ const resultCount =
   }
 
 
+  /* SP bán nhiều kiểu: ghi rõ giá thấp nhất là của kiểu nào + giá kiểu còn lại (giá luôn đọc từ phiên bản thật) */
+  const CARD_PRICE_NOTES = {
+    1: { low: /^1 quả/i, unit: "/quả", other: "Hộp 3 quả", otherMatch: /^Hộp 3 quả/i },
+    44: { low: /Chỉ vợt/i, unit: " vợt lẻ", hideCompare: true, other: "Combo kèm quà", otherMatch: /Balo/i }
+  };
+
+  function cardPriceNote(productId, productVariants, lowestVariant) {
+    const note = CARD_PRICE_NOTES[productId];
+    if (!note || !lowestVariant || !note.low.test(lowestVariant.variant_name || "")) return null;
+    const prices = productVariants
+      .filter(function (v) { return note.otherMatch.test(v.variant_name || ""); })
+      .map(function (v) { return Number(v.price || 0); })
+      .filter(Boolean);
+    return { unit: note.unit, hideCompare: !!note.hideCompare, other: note.other, otherPrice: prices.length ? Math.min(...prices) : 0 };
+  }
+
   function productCardHtml(product) {
 
     const productVariants =
       getProductVariants(product.id);
-
-    const firstVariant =
-      productVariants[0] || null;
 
     const lowestPrice =
       productVariants.length
@@ -8382,8 +8416,14 @@ const resultCount =
         :
           0;
 
+    /* Giá gạch phải của ĐÚNG phiên bản đang hiện giá (HighPicks từng gạch nhầm giá combo 3,15tr cho vợt lẻ 2,1tr; vợt lẻ giá thật 2,1tr nên không gạch) */
+    const lowestVariant =
+      productVariants.find(function (v) { return Number(v.price || 0) === lowestPrice; }) || null;
+
     const comparePrice =
-      firstVariant?.compare_at_price || null;
+      lowestVariant?.compare_at_price || null;
+
+    const priceNote = cardPriceNote(product.id, productVariants, lowestVariant);
 
     /* Cặp có sẵn + đặt trước gộp 1 thẻ (pd-preorder.js mergeList); hàng có sẵn hết → thẻ đặt trước */
     const pair =
@@ -8464,7 +8504,9 @@ const resultCount =
                 ?
                   `
                     <img
-                      src="${escapeHtml(imageUrl)}"
+                      src="${escapeHtml(smallImageUrl(image.storage_path))}"
+                      data-full="${escapeHtml(imageUrl)}"
+                      onerror="this.onerror=null;this.src=this.dataset.full"
                       alt="${escapeHtml(image?.alt_text || product.name)}"
                       loading="lazy"
                     >
@@ -8494,6 +8536,7 @@ const resultCount =
                   lowestPrice
                     ?
                       (pair ? "Từ " : "") + money(lowestPrice)
+                      + (priceNote ? `<small class="pd-price-unit">${escapeHtml(priceNote.unit)}</small>` : "")
                     :
                       "Liên hệ"
                 }
@@ -8501,6 +8544,8 @@ const resultCount =
 
               ${
                 comparePrice
+                &&
+                !priceNote?.hideCompare
                 &&
                 Number(comparePrice) > Number(lowestPrice)
                   ?
@@ -8529,6 +8574,14 @@ const resultCount =
                   `
                     <div class="pd-pair">
                       <span>${escapeHtml(product.pd_bundle.other_line)} <b>${escapeHtml(product.pd_bundle.other_price)}</b></span>
+                    </div>
+                  `
+                :
+              priceNote && priceNote.otherPrice
+                ?
+                  `
+                    <div class="pd-pair">
+                      <span>${escapeHtml(priceNote.other)} <b>${money(priceNote.otherPrice)}</b></span>
                     </div>
                   `
                 :
@@ -8632,7 +8685,7 @@ const resultCount =
           <div class="product-image">
             <span class="pd-best-badge">Hàng tuyển</span>
             <img
-              src="https://snxztjsluhdibrklougo.supabase.co/storage/v1/object/public/shop-products/products/combo/combo-premium.png"
+              src="/img/shop/combo-premium.webp"
               alt="Combo Vợt ESS/ON + Giày Kaitashi Shinkai"
               loading="lazy"
             >
@@ -9376,7 +9429,7 @@ if (shopSearchButton) {
 </script>
 
 <script src="./shop-pending-payment.js?v=20261021-caps1" defer></script>
-<script src="/support-widget.js?v=20261127-hp200"></script>
+<script src="/support-widget.js?v=20261227-tuck"></script>
 
 <style>
   /* PICKDEE SHOP - tránh Support đè nút Giỏ hàng nổi */

@@ -3385,7 +3385,7 @@ if (
       ? { wait: 1000, minWait: 0 }
       : {
           product: { wait: 18000, scroll: 0.45, minWait: 7000 },
-          shop: { wait: 0, scroll: 0, minWait: 0, chime: true, every: true },
+          shop: { wait: 15000, scroll: 0, minWait: 0, chime: true, every: true, tuck: true }, // tuck: khách cuộn tiếp → tự thu về nút tròn
           academy: { wait: 5000, scroll: 0.3, minWait: 3000, every: true },
           all: { wait: 1800, scroll: 0, minWait: 0, every: true }
         }[BOT_PAGE];
@@ -3413,8 +3413,9 @@ if (
     `;
     document.head.appendChild(st);
 
-    let timer = null, done = false;
+    let timer = null, done = false, lastScroll = 0;
     const t0 = Date.now();
+    if (plan.tuck) addEventListener("scroll", function () { lastScroll = Date.now(); }, { passive: true });
 
     // Tiếng "ting" 2 nốt bằng Web Audio (không tải file). Trình duyệt chặn âm thanh khi khách
     // chưa chạm trang → chờ lần chạm/bấm phím đầu tiên rồi kêu (nếu bong bóng còn hiện).
@@ -3487,6 +3488,8 @@ if (
     function show() {
       if (done) return;
       if (busy()) { clearTimeout(timer); timer = setTimeout(show, 8000); return; }
+      // đang cuộn dở → chờ khách dừng hẳn mới hiện
+      if (plan.tuck && Date.now() - lastScroll < 1500) { clearTimeout(timer); timer = setTimeout(show, 1500); return; }
       done = true;
       cleanup();
       try { sessionStorage.setItem(SEEN, "1"); } catch (_) {}
@@ -3509,7 +3512,10 @@ if (
       let rang = false;
       try { rang = !!sessionStorage.getItem(SEEN + "_ting"); sessionStorage.setItem(SEEN + "_ting", "1"); } catch (_) {}
       if (plan.chime && !rang) chime(box);
-      const hide = function () { box.remove(); };
+      const y0 = scrollY;
+      const tuck = function () { if (Math.abs(scrollY - y0) > 80) hide(); };
+      const hide = function () { removeEventListener("scroll", tuck); box.remove(); };
+      if (plan.tuck) addEventListener("scroll", tuck, { passive: true });
       box.querySelectorAll("[data-act]").forEach(function (c) {
         c.addEventListener("click", function (e) {
           e.stopPropagation();

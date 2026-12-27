@@ -18,7 +18,7 @@ export async function onRequestGet(context) {
     display: "standalone",
     background_color: "#0f0f0f",
     theme_color: "#0f0f0f",
-    icons: [{ src: "/pickdee-shop-icon.png", sizes: "1536x1536", type: "image/png", purpose: "any" }]
+    icons: [{ src: "/pickdee-shop-icon.png", sizes: "512x512", type: "image/png", purpose: "any" }]
   }), {
     headers: {
       "content-type": "application/manifest+json; charset=utf-8",

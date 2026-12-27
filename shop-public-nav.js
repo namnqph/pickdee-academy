@@ -870,7 +870,7 @@
 
 
     script.src =
-      "/support-widget.js?v=20261127-hp200";
+      "/support-widget.js?v=20261227-tuck";
 
 
     script.async =
