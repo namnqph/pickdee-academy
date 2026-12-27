@@ -103,9 +103,39 @@
     return null;
   }
 
+  /* 27/12 anh Nam: bóng tập + combo túi chỉ hiện 1 thẻ (thẻ combo). Vẫn 2 mã SP vì ship tính khác nhau:
+     combo miễn ship, mua riêng bóng báo cước sau. Trang SP có ô để khách chọn kèm túi / chỉ bóng. */
+  var PD_BUNDLES = [
+    {
+      main_id: 50, other_id: 49, title: "CHỌN CÁCH MUA",
+      other_line: "Chỉ mua bóng (từ 50 quả)", other_price: "12.000đ/quả",
+      tiles: [
+        { id: 50, tag: "KÈM TÚI X-ACE", price: "865.000đ", subs: ["50 quả + 1 túi", "Miễn ship toàn quốc"] },
+        { id: 49, tag: "CHỈ BÓNG", price: "12.000đ/quả", subs: ["Mua từ 50 quả", "PickDee báo phí ship"] }
+      ]
+    }
+  ];
+  function findBundle(id) {
+    return PD_BUNDLES.filter(function (b) { return b.main_id === Number(id) || b.other_id === Number(id); })[0] || null;
+  }
+  function bundleBox(b, id) {
+    return '<div class="pd-ch"><div class="pd-ch-title">' + escapeHtml(b.title) + '</div><div class="pd-ch-grid">' +
+      b.tiles.map(function (t) {
+        var on = t.id === Number(id);
+        return '<' + (on ? 'div' : 'a href="./shop-product?id=' + t.id + '"') + ' class="pd-ch-tile' + (on ? ' is-on' : '') + '">' +
+          '<span class="pd-ch-tag pd-ch-' + (t.id === b.main_id ? 'pre' : 'now') + '">' + escapeHtml(t.tag) + '</span>' +
+          '<span class="pd-ch-price">' + escapeHtml(t.price) + '</span>' +
+          t.subs.map(function (x) { return '<span class="pd-ch-sub">' + escapeHtml(x) + '</span>'; }).join('') +
+          '<span class="pd-ch-cta">' + (on ? '✓ Đang xem' : 'Chọn cách này →') + '</span>' +
+        '</' + (on ? 'div' : 'a') + '>';
+      }).join('') + '</div></div>';
+  }
+
   /* 26/12 anh Nam: danh sách SP chỉ hiện 1 thẻ cho cặp có sẵn + đặt trước (2 mã SP, kho, giá giữ riêng).
      Thẻ dẫn vào trang đặt trước, ở đó có ô "2 lựa chọn". Tắt 1 trong 2 bên → tự về thẻ thường. */
   function mergeId(id) {
+    var b = findBundle(id);
+    if (b) return b.main_id;
     var p = findInStock(id);
     return p && isActive(p) ? p.product_id : id;
   }
@@ -116,6 +146,8 @@
       var main = mergeId(x.id);
       return Number(main) === Number(x.id) || !has(main);
     }).map(function (x) {
+      var b = findBundle(x.id);
+      if (b && b.main_id === Number(x.id) && has(b.other_id)) return Object.assign({}, x, { pd_bundle: b });
       var p = findPreorder(x.id);
       if (!p || !p.in_stock || !has(p.in_stock.product_id)) return x;
       return Object.assign({}, x, { name: p.title, pd_pair: p });
@@ -343,6 +375,8 @@
   /* ---------- Thẻ trên trang sản phẩm ---------- */
   function renderProductCard(slot, key) {
     if (!slot) return;
+    var bundle = findBundle(key);
+    if (bundle) { injectStyle(); slot.innerHTML = bundleBox(bundle, key); return; }
     var p = findPreorder(key);
     if (!p) {
       var parent = findInStock(key);
