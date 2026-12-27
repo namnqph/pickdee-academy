@@ -141,6 +141,11 @@
       type: downloaded.data.type || "image/jpeg"
     });
 
+    /* 27/12 (PD-000386): ảnh mã QR in sẵn số tiền nhưng KHÔNG phải bill → không lấy số. */
+    if (global.PDBillGuard && await global.PDBillGuard.isPayQr(file)) {
+      return { text: "", amount: null, isQr: true };
+    }
+
     var ocr = await loadOcr();
 
     say("Đang đọc chữ trên bill...");

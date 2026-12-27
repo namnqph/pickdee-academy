@@ -1654,6 +1654,7 @@
 <script src="/pd-gift.js?v=20261224-2"></script>
 <script src="/pd-min-qty.js?v=20261227-1"></script>
 <script src="/pd-bank-pay.js?v=20261124-qr2"></script>
+<script src="/pd-bill-guard.js?v=20261227-1"></script>
 <script src="/pd-aff-invite.js?v=20261126-ctvcopy"></script>
 <link rel="stylesheet" href="/pd-apple.css?v=20261029-a3">
 <link rel="stylesheet" href="/pd-apple-shoptab.css?v=20261029-t2">
@@ -5284,6 +5285,16 @@
               "show"
             );
 
+            /* 27/12: ảnh mã QR không phải bill → báo ngay, bỏ ảnh. */
+            window.PDBillGuard?.isPayQr(file).then(function (isQr) {
+              if (!isQr || billInput.files?.[0] !== file) return;
+              billInput.value = "";
+              billPreview.onerror = null;
+              billPreview.classList.remove("show");
+              billPreview.removeAttribute("src");
+              showPaddleBillError(window.PDBillGuard.MESSAGE);
+            });
+
           }
         );
 
@@ -7199,6 +7210,8 @@ function shippingQuote(
 
         try {
 
+          await window.PDBillGuard?.assertNotQr(billFile);
+
           paddleBillUpload =
             await compressPaymentProofFile(
               billFile
@@ -8612,6 +8625,8 @@ const successDepositRest =
                 "ĐANG NÉN BILL...";
 
               try {
+
+                await window.PDBillGuard?.assertNotQr(file);
 
                 const uploadFile =
                   await compressPaymentProofFile(

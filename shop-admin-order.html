@@ -20,7 +20,8 @@
     src="/supabase-js.js?v=20261104-self1"
   ></script>
   <script src="./config.js?v=20261119s-keep30"></script>
-  <script src="/shop-bill-amount.js?v=20261202-ocr2"></script>
+  <script src="/pd-bill-guard.js?v=20261227-1"></script>
+  <script src="/shop-bill-amount.js?v=20261227-qr"></script>
   <style>
     * {
       box-sizing: border-box;
@@ -899,6 +900,7 @@
         const plain = String(r?.text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
         const success = /thanh cong|successful|success|da chuyen|hoan thanh/.test(plain);
         const amount = Number(r?.amount || 0);
+        if (r?.isQr) { say("⚠️ Ảnh khách gửi là MÃ QR, không phải bill — kiểm app ngân hàng xem tiền về chưa."); return; }
         if (!amount) { say("⚠️ Máy không đọc được số tiền trên bill — anh bấm nút dưới để ghi tay."); return; }
         if (!success) { say("⚠️ Bill ghi " + money(amount) + " nhưng không thấy chữ \"thành công\" — kiểm app ngân hàng rồi ghi tay."); return; }
         if (amount < pre.expected || amount > pre.expected + 10000) {
@@ -1014,6 +1016,7 @@
       String(order?.payment_proof_path || "").trim();
 
     let scanned = null;
+    let billIsQr = false;
 
     if (
       proofPath
@@ -1032,6 +1035,7 @@
           );
 
         scanned = result?.amount || null;
+        billIsQr = result?.isQr === true;
 
       }
       catch (error) {
@@ -1050,7 +1054,11 @@
         ?
           "Bill ghi: " + money(scanned)
         :
-          "Không đọc được số tiền trên bill.";
+          billIsQr
+            ?
+              "⚠️ ẢNH KHÁCH GỬI LÀ MÃ QR, KHÔNG PHẢI BILL. Chỉ nhập số khi đã thấy tiền về trong app ngân hàng."
+            :
+              "Không đọc được số tiền trên bill.";
 
     const hint =
       pre
@@ -1065,7 +1073,7 @@
         head
         + hint
         + "\n\nSố tiền PickDee THỰC NHẬN (đồng):",
-        String(suggested)
+        billIsQr ? "" : String(suggested)
       );
 
     if (typed === null) {
@@ -1292,6 +1300,7 @@
       String(currentOrder?.balance_proof_path || "").trim();
 
     let scanned = null;
+    let billIsQr = false;
 
     if (proofPath && window.PDBillAmount) {
 
@@ -1315,6 +1324,7 @@
           );
 
         scanned = result?.amount || null;
+        billIsQr = result?.isQr === true;
 
       }
       catch (error) {
@@ -1330,12 +1340,13 @@
         (
           scanned
             ? "Bill ghi: " + money(scanned)
+            : billIsQr ? "⚠️ ẢNH KHÁCH GỬI LÀ MÃ QR, KHÔNG PHẢI BILL. Chỉ nhập số khi đã thấy tiền về trong app ngân hàng."
             : (proofPath ? "Không đọc được số tiền trên bill." : "Khách chưa gửi bill trên web.")
         )
         + "\nĐã nhận trước đó " + money(pre.deposit)
         + " · còn lại " + money(pre.remaining)
         + "\n\nSố tiền NHẬN THÊM lần này (đồng):",
-        String(scanned || pre.remaining)
+        billIsQr ? "" : String(scanned || pre.remaining)
       );
 
     if (typed === null) {
