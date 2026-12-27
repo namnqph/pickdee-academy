@@ -8385,7 +8385,7 @@ const resultCount =
   /* SP bán nhiều kiểu: ghi rõ giá thấp nhất là của kiểu nào + giá kiểu còn lại (giá luôn đọc từ phiên bản thật) */
   const CARD_PRICE_NOTES = {
     1: { low: /^1 quả/i, unit: "/quả", other: "Hộp 3 quả", otherMatch: /^Hộp 3 quả/i },
-    44: { low: /Chỉ vợt/i, unit: " vợt lẻ", hideCompare: true, other: "Combo kèm quà", otherMatch: /Balo/i }
+    44: { low: /Chỉ vợt/i, unit: " vợt lẻ", other: "Combo kèm quà", otherMatch: /Balo/i }
   };
 
   function cardPriceNote(productId, productVariants, lowestVariant) {
@@ -8395,7 +8395,7 @@ const resultCount =
       .filter(function (v) { return note.otherMatch.test(v.variant_name || ""); })
       .map(function (v) { return Number(v.price || 0); })
       .filter(Boolean);
-    return { unit: note.unit, hideCompare: !!note.hideCompare, other: note.other, otherPrice: prices.length ? Math.min(...prices) : 0 };
+    return { unit: note.unit, other: note.other, otherPrice: prices.length ? Math.min(...prices) : 0 };
   }
 
   function productCardHtml(product) {
@@ -8416,7 +8416,7 @@ const resultCount =
         :
           0;
 
-    /* Giá gạch phải của ĐÚNG phiên bản đang hiện giá (HighPicks từng gạch nhầm giá combo 3,15tr cho vợt lẻ 2,1tr; vợt lẻ giá thật 2,1tr nên không gạch) */
+    /* Giá gạch phải của ĐÚNG phiên bản đang hiện giá (HighPicks vợt lẻ 2,1tr gạch 2,5tr = giá hãng đề xuất; 3,15tr là của combo) */
     const lowestVariant =
       productVariants.find(function (v) { return Number(v.price || 0) === lowestPrice; }) || null;
 
@@ -8544,8 +8544,6 @@ const resultCount =
 
               ${
                 comparePrice
-                &&
-                !priceNote?.hideCompare
                 &&
                 Number(comparePrice) > Number(lowestPrice)
                   ?
