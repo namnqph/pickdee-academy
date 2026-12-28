@@ -43,7 +43,7 @@
     },
     {
       q: "Bao lâu nhận được vợt? Lấy trực tiếp ở Hà Nội được không?",
-      a: "Hàng có sẵn giao Hà Nội 1–2 ngày, các tỉnh khác 2–3 ngày ạ. MVP Pro dáng Hybrid có sẵn, số lượng có hạn; ngoài ra cả 2 dáng Elongate và Hybrid đều nhận đặt trước, PickDee báo ngay khi hàng về. Hiện không có hình thức tới lấy trực tiếp ở Hà Nội."
+      a: "Hàng có sẵn giao Hà Nội 1–2 ngày, các tỉnh khác 2–3 ngày ạ. MVP Pro dáng Hybrid có sẵn, số lượng có hạn; ngoài ra cả 2 dáng Elongate và Hybrid đều nhận đặt trước, giao trong khoảng 30 ngày, có thể sớm hơn, hàng về PickDee báo ngay. Hiện không có hình thức tới lấy trực tiếp ở Hà Nội."
     },
     {
       q: "Chọn dáng Elongate hay Hybrid? Vợt nặng bao nhiêu?",

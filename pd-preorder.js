@@ -21,9 +21,10 @@
          after_price 2.750.000đ, quà GIỮ NGUYÊN, vẫn đặt trước vì hàng chưa về. DB tự đổi giá cùng
          mốc bằng cron pd-mvppro-luot2-gia-chuan. Tạm ngừng: paused:true.
          Đổi gì → đổi ?v= ở shop, shop-product, shop-checkout, shop-admin. */
-      /* 22/12 anh Nam: ĐỢT 3 — order 2.499.000đ (không hạn), mua sẵn 2.750.000đ; chưa có ngày giao, chờ anh báo. */
-      eta_text: "Đặt trước đợt 3 — PickDee báo ngay khi hàng về",
-      eta_short: "Giao khi hàng đợt 3 về",
+      /* 22/12 anh Nam: ĐỢT 3 — order 2.499.000đ (không hạn), mua sẵn 2.750.000đ; chưa có ngày giao, chờ anh báo.
+         28/12 anh Nam: đợt 3 ghi giao khoảng 30 ngày như lượt 2, không ghi ngày cụ thể. */
+      eta_text: "Đặt trước đợt 3 — giao trong khoảng 30 ngày, có thể sớm hơn",
+      eta_short: "Giao trong khoảng 30 ngày",
       end_at: null,
       paused: false,
       deposit_percents: [70, 100],
