@@ -23,7 +23,7 @@
     "vot-ess-on-mvp-pro": {
       short: "VỢT ESS/ON MVP PRO",
       photo: 5,
-      lines: ["Đặt trước 2 dáng · Hybrid có sẵn", "Tặng áo + khăn + quấn cán + dán viền", "Freeship · bảo hành 3 tháng"]
+      lines: ["Đặt trước 2 dáng · giao khoảng 30 ngày", "Tặng áo + khăn + quấn cán + dán viền", "Freeship · bảo hành 3 tháng"]
     },
     "vot-highpicks-x-prime-signature-edition": {
       short: "VỢT HIGHPICKS SIGNATURE",
@@ -43,7 +43,7 @@
     },
     {
       q: "Bao lâu nhận được vợt? Lấy trực tiếp ở Hà Nội được không?",
-      a: "Hàng có sẵn giao Hà Nội 1–2 ngày, các tỉnh khác 2–3 ngày ạ. MVP Pro dáng Hybrid có sẵn, số lượng có hạn; ngoài ra cả 2 dáng Elongate và Hybrid đều nhận đặt trước, giao trong khoảng 30 ngày, có thể sớm hơn, hàng về PickDee báo ngay. Hiện không có hình thức tới lấy trực tiếp ở Hà Nội."
+      a: "Hàng có sẵn giao Hà Nội 1–2 ngày, các tỉnh khác 2–3 ngày ạ. MVP Pro nhận đặt trước cả 2 dáng Elongate và Hybrid, giao trong khoảng 30 ngày, có thể sớm hơn, hàng về PickDee báo ngay. Hiện không có hình thức tới lấy trực tiếp ở Hà Nội."
     },
     {
       q: "Chọn dáng Elongate hay Hybrid? Vợt nặng bao nhiêu?",
@@ -54,6 +54,27 @@
       a: "Nhập mã của em là anh/chị được giảm 50.000đ cây vợt và được miễn phí vận chuyển. Nhập ở bước thanh toán, hoặc đặt qua link của em thì web tự điền. Mức giảm này dành cho khách lần đầu mua vợt tại PickDee ạ."
     }
   ];
+
+  /* MVP Pro Hybrid có sẵn (SP 46): chỉ nhắc "có sẵn" khi web còn cây bán. Hết cây hoặc
+     không đọc được tồn → giữ câu "đặt trước" mặc định ở trên, để CTV không hứa nhầm với khách. */
+  var MVP_IN_STOCK_ID = 46;
+  var MVP_IN_STOCK_LINE = "Đặt trước 2 dáng · Hybrid có sẵn";
+  var MVP_IN_STOCK_FAQ = FAQ[2].a.replace(
+    "MVP Pro nhận đặt trước cả 2 dáng Elongate và Hybrid,",
+    "MVP Pro dáng Hybrid có sẵn, số lượng có hạn; ngoài ra cả 2 dáng Elongate và Hybrid đều nhận đặt trước,"
+  );
+
+  async function applyMvpStock(sb) {
+    try {
+      var r = await sb.from("shop_product_variants")
+        .select("id,is_sold_out,shop_products!inner(status)")
+        .eq("product_id", MVP_IN_STOCK_ID).eq("is_active", true).eq("is_sold_out", false)
+        .eq("shop_products.status", "active").limit(1);
+      if (r.error || !(r.data || []).length) return;
+      COPY["vot-ess-on-mvp-pro"].lines[0] = MVP_IN_STOCK_LINE;
+      FAQ[2].a = MVP_IN_STOCK_FAQ;
+    } catch (_) {}
+  }
 
   var ESCALATE =
     "Khách hỏi nguồn gốc / chính hãng, xuất xứ hay khuyến mãi khác thì đừng tự trả lời. " +
@@ -313,7 +334,7 @@
     var origin = location.origin;
     var products = [];
     try {
-      products = await fetchProducts(sb);
+      products = (await Promise.all([fetchProducts(sb), applyMvpStock(sb)]))[0];
     } catch (_) {
       products = [];
     }
