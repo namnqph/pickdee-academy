@@ -1768,10 +1768,27 @@
     const warnLate =
       hoursLeft !== null && hoursLeft < 12;
 
+    const isGroup =
+      Boolean(
+        session && session.training_group_id
+      );
+
+    if (isGroup && warnLate) {
+
+      alert(
+        "Buổi học nhóm còn dưới 12 giờ nên không huỷ được, vì bạn cùng nhóm vẫn học. Nếu bạn không đến, buổi này tính là đã học. Cần hỗ trợ: 0926 629 966."
+      );
+
+      return;
+
+    }
+
     const confirmText =
       warnLate
         ? "Huỷ TRƯỚC GIỜ HỌC DƯỚI 12H sẽ bị tính như đã học (mất buổi). Vẫn huỷ?"
-        : "Huỷ buổi học này? (còn trên 12h nên không mất buổi)";
+        : isGroup
+          ? "Huỷ buổi học nhóm này? Buổi sẽ huỷ cho CẢ bạn cùng nhóm (còn trên 12h nên không ai mất buổi)."
+          : "Huỷ buổi học này? (còn trên 12h nên không mất buổi)";
 
     if (!window.confirm(confirmText)) {
       return;
@@ -2342,7 +2359,11 @@
             else if (
               status === "Chờ học"
               ||
-              status === "Đã hoàn thành"
+              (
+                status === "Đã hoàn thành"
+                &&
+                item.my_attendance !== "Vắng"
+              )
             ) {
 
               /*
@@ -2474,6 +2495,22 @@
                     </div>
 
                   </div>
+                `;
+
+            }
+            else if (
+              status ===
+              "Đã hoàn thành"
+              &&
+              item.my_attendance ===
+              "Vắng"
+            ) {
+
+              reviewHtml =
+                `
+                  <span class="not-reviewable">
+                    Bạn vắng buổi này
+                  </span>
                 `;
 
             }
@@ -3005,13 +3042,15 @@
         sessionRowsError
     } =
       await sb
-        .from(
-          "class_sessions"
+        /* 29/12: RPC trả cả buổi NHÓM cho học viên thứ hai (bảng chỉ cho thấy buổi của đăng ký neo). */
+        .rpc(
+          "student_get_my_sessions"
         )
         .select(`
           id,
           session_code,
           registration_id,
+          training_group_id,
           coach_id,
           substitute_coach_id,
           session_no,
@@ -3021,17 +3060,9 @@
           court_name,
           status,
 
-          primary_coach:coaches!class_sessions_coach_id_fkey (
-            id,
-            coach_code,
-            full_name
-          ),
-
-          substitute_coach:coaches!class_sessions_substitute_coach_id_fkey (
-            id,
-            coach_code,
-            full_name
-          )
+          my_attendance,
+          primary_coach,
+          substitute_coach
         `)
         .in(
           "registration_id",
@@ -3380,7 +3411,7 @@
         error: sessionError
       } =
         await mapSb
-          .from("class_sessions")
+          .rpc("student_get_my_sessions")
           .select(`
             id,
             session_code,

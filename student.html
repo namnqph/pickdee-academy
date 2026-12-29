@@ -2271,7 +2271,7 @@
       error: sessionsError
     } =
       await sb
-        .from("class_sessions")
+        .rpc("student_get_my_sessions")
         .select(`
           id,
           session_code,
@@ -2309,15 +2309,19 @@
       new Map();
 
 
+    /* Buổi "Vắng" (huỷ muộn / không đến) cũng tính là đã dùng, khớp máy chủ và trang Lịch học. */
     sessionRows.forEach(
       item => {
 
         if (
-          String(
-            item.status || ""
-          ).trim()
-          !==
-          "Đã hoàn thành"
+          ![
+            "Đã hoàn thành",
+            "Vắng"
+          ].includes(
+            String(
+              item.status || ""
+            ).trim()
+          )
         ) {
 
           return;
