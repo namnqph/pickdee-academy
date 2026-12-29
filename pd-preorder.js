@@ -37,8 +37,8 @@
       in_stock: { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" },
       pre_shapes: "Elongate hoặc Hybrid",
       gifts: [
-        "01 áo chính hãng ESS/ON",
-        "01 khăn ESS/ON",
+        /* 29/12 anh Nam: đợt 3 tặng tất, KHÔNG tặng áo (đơn đã đặt có size áo vẫn được áo — DB tự ghi). */
+        "01 đôi tất ESS/ON",
         "01 quấn cán",
         "01 dán viền"
       ],

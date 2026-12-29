@@ -23,7 +23,7 @@
     "vot-ess-on-mvp-pro": {
       short: "VỢT ESS/ON MVP PRO",
       photo: 5,
-      lines: ["Đặt trước 2 dáng · giao khoảng 30 ngày", "Tặng áo + khăn + quấn cán + dán viền", "Freeship · bảo hành 3 tháng"]
+      lines: ["Đặt trước 2 dáng · giao khoảng 30 ngày", "Tặng tất + quấn cán + dán viền", "Freeship · bảo hành 3 tháng"]
     },
     "vot-highpicks-x-prime-signature-edition": {
       short: "VỢT HIGHPICKS SIGNATURE",

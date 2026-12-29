@@ -10673,9 +10673,12 @@ render =
     if (!item) return;
     btn.disabled = true;
     try {
-      const { data, error } = await sb.from("shop_product_variants")
+      // Đơn MVP Pro cũ có tặng áo: chỉ đổi trong nhóm có size áo (nhóm này đã ẩn khỏi web).
+      const keepShirt = Number(item.product_id) === 39 && /áo size/i.test(item.variant_name || "");
+      const swapQuery = sb.from("shop_product_variants")
         .select("id,variant_name,sku,price,is_sold_out")
-        .eq("product_id", item.product_id).eq("is_active", true)
+        .eq("product_id", item.product_id);
+      const { data, error } = await (keepShirt ? swapQuery.ilike("variant_name", "%áo size%") : swapQuery.eq("is_active", true))
         .order("sort_order", { ascending: true }).order("id", { ascending: true });
       if (error) throw error;
       const opts = (data || []).filter(v => Number(v.id) !== Number(item.variant_id));
