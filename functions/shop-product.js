@@ -231,6 +231,9 @@ export async function onRequestGet(context) {
       return notReadyForCrawler(context.request) || response;
     }
 
+    // Thẻ xem trước/Google nhớ lâu, không ghi câu mời mua hàng có sẵn (hàng này hết lúc nào không biết trước).
+    product.short_description = String(product.short_description || "").replace(/Cần vợt ngay:.*?đ\.\s*/i, "");
+
     const activeVariants = (product.shop_product_variants || [])
       .filter(v => v.is_active !== false && Number(v.price) > 0);
 
