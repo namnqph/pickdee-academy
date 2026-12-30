@@ -1096,7 +1096,7 @@
     if (simpleOn()) { box.innerHTML = ""; syncAppBadge(missedSlots().length ? 1 : 0); return; }
     let n = 0; try { const seen = new Set(bellSeen()); n = bellItems().filter((x) => !seen.has(x.k)).length; } catch (e) { console.warn("bell", e); }
     syncAppBadge(n);
-    box.innerHTML = `${S.simple && peek ? `<button class="chip on" style="height:36px" data-act="sBack">‹ Về bản đơn giản</button>` : ""}<button class="bell press acct" data-act="acct" aria-label="Tài khoản">${ACCT_SVG}${cloudOn() && S.cloud.pw !== 0 ? "" : '<span class="adot"></span>'}</button><button class="bell press" data-act="bell" aria-label="Thông báo${n ? ` — ${n} mới` : ""}">${BELL_SVG}${n ? `<span class="bdg">${n > 9 ? "9+" : n}</span>` : ""}</button>`;
+    box.innerHTML = `${simpleSet() && peek ? `<button class="chip on" style="height:36px" data-act="sBack">‹ Về bản đơn giản</button>` : ""}<button class="bell press acct" data-act="acct" aria-label="Tài khoản">${ACCT_SVG}${cloudOn() && S.cloud.pw !== 0 ? "" : '<span class="adot"></span>'}</button><button class="bell press" data-act="bell" aria-label="Thông báo${n ? ` — ${n} mới` : ""}">${BELL_SVG}${n ? `<span class="bdg">${n > 9 ? "9+" : n}</span>` : ""}</button>`;
   }
   // số đỏ trên biểu tượng app ngoài màn hình chính = số chưa đọc trên chuông (sw.js đọc cache "pd-badge" khi có thông báo mới lúc app đóng)
   function syncAppBadge(n) {
@@ -1171,7 +1171,11 @@
      Cho người không rành công nghệ: 1 màn hình, chữ to, lời thường. Bật ở Tài khoản (S.simple), máy khác giữ nguyên.
      "Bản đầy đủ" chỉ mở tạm (peek) — rời app vài phút là về màn đơn giản. Cảnh báo dị ứng/sức khoẻ KHÔNG bị giấu. */
   let peek = false;
-  const simpleOn = () => !!S.simple && !peek && !!calc();
+  // chưa ai chọn: hồ sơ lập từ 30/12/2026 (người mới) tự vào bản đơn giản; hồ sơ cũ giữ giao diện đầy đủ
+  const simpleSet = () => S.simple != null ? !!S.simple : (S.created || "") >= "2026-12-30";
+  const simpleOn = () => simpleSet() && !peek && !!calc();
+  const callName = () => String(S.profile.name || "").trim().replace(/\s+/g, " ").slice(0, 30);
+  const hello = (t) => t + (callName() ? ", " + esc(callName()) : "");
   const BOWL = 195; // 1 bát cơm trắng 150 g
   function bowls(k) {
     const n = Math.round(k / BOWL * 2) / 2, w = Math.floor(n);
@@ -1231,7 +1235,8 @@
     const c = calc(), today = dk(), h = new Date().getHours(); foodDay = today;
     const eat = S.food[today] || [], ns = nextSlot(), rf = redFlags(c), wait = scanJobs().some((j) => !j.res && !j.fail);
     const row = (a, t, d) => `<button class="row" data-act="${a}"><span class="t"><b>${t}</b>${d ? `<small>${d}</small>` : ""}</span>${ICON.chev}</button>`;
-    return head(h < 11 ? "Chào buổi sáng" : h < 14 ? "Chào buổi trưa" : h < 18 ? "Chào buổi chiều" : "Chào buổi tối")
+    return head(hello(h < 11 ? "Chào buổi sáng" : h < 14 ? "Chào buổi trưa" : h < 18 ? "Chào buổi chiều" : "Chào buổi tối"))
+      + (callName() ? "" : `<button class="chip s-name" data-act="sName">${ICON.plus} Thêm tên của bạn</button>`)
       + simpleAmount(c)
       + `<button class="btn s-cam" data-act="mealSnap:${simpleSlot().id}">${ICON.cam} Chụp món ăn</button>`
       + (wait ? `<p class="s-sub" style="text-align:center;margin:-4px 0 14px"><span class="spinner" style="width:16px;height:16px"></span> Đang xem ảnh vừa chụp, xong sẽ tự ghi.</p>` : "")
@@ -1255,7 +1260,8 @@
     const row = (a, t, x) => `<button class="row" data-act="${a}"><span class="t"><b>${t}</b><small>${x}</small></span>${ICON.chev}</button>`;
     Sheet.open("Xem thêm", `<div class="list">${row("weigh", "Ghi cân nặng", `Lần gần nhất: ${n1(latestW() ?? calc().w)} kg`)}${row("sleepLog", "Ghi giấc ngủ", "Đêm qua ngủ mấy giờ")}${row("session:" + d, "Bài tập hôm nay", esc(s.title))}${row("bell", "Thông báo", "Các lời nhắc của app")}${row("acct", "Tài khoản", cloudOn() ? "Đã đăng nhập, dữ liệu tự sao lưu" : "Chưa đăng nhập")}${row("sFull", "Mở bản đầy đủ", "Nhiều số liệu hơn, tự quay về màn hình này sau")}</div>`);
   }
-  const simpleSwitch = () => `<div class="list mt12"><button class="row" data-act="sToggle"><span class="t"><b>${S.simple ? "Tắt" : "Bật"} chế độ đơn giản</b><small>${S.simple ? "Quay về giao diện đầy đủ" : "Một màn hình, chữ to, lời dễ hiểu"}</small></span>${ICON.chev}</button></div>`;
+  const nameRow = () => `<button class="row" data-act="sName"><span class="t"><b>Tên gọi</b><small>${esc(callName()) || "Chưa có, thêm để app chào bằng tên"}</small></span>${ICON.chev}</button>`;
+  const simpleSwitch = () => `<div class="list mt12">${nameRow()}<button class="row" data-act="sToggle"><span class="t"><b>${simpleSet() ? "Tắt" : "Bật"} chế độ đơn giản</b><small>${simpleSet() ? "Quay về giao diện đầy đủ" : "Một màn hình, chữ to, lời dễ hiểu"}</small></span>${ICON.chev}</button></div>`;
   // Kết quả chụp: ĐÃ tự lưu; mọi lần chỉnh sau đó cập nhật đúng dòng đã lưu, không thêm dòng mới
   function simpleSave(pf) {
     const d = pf.d, on = d.items.filter((_, i) => pf.keep[i]), m = (k) => Math.round(d.items.reduce((a, it, i) => a + (pf.keep[i] ? (it[k] || 0) * pf.mult[i] : 0), 0));
@@ -1293,7 +1299,9 @@
     Sheet.open(`${capF(s.lbl)} ăn cỡ nào?`, `<div class="list">${[["Ăn ít", 0.7], ["Ăn vừa", 1], ["Ăn nhiều", 1.35]].map(([n, m]) => `<button class="row" style="min-height:64px" data-act="mealEst:${id}:${m}"><span class="t"><b>${n}</b>${hide ? "" : `<small>Bằng khoảng ${bowls(k * m)}, tính cả thức ăn</small>`}</span>${ICON.chev}</button>`).join("")}</div><button class="btn sec" data-act="addFoodFor:${id}">Tìm theo tên món</button>`);
   }
   const SIMPLE_ACT = {
-    sToggle: () => { S.simple = S.simple ? 0 : 1; peek = false; save(); Sheet.close(); render(); scrollTo(0, 0); toast(S.simple ? "Đã bật chế độ đơn giản" : "Đã về giao diện đầy đủ"); },
+    sName: () => { Sheet.open("Tên của bạn", `<p class="s-sub" style="margin:0 0 12px">App sẽ chào bằng tên này mỗi khi mở.</p><div class="list"><div class="field"><label for="nmIn">Tên gọi</label><input id="nmIn" type="text" maxlength="30" autocomplete="given-name" autocapitalize="words" placeholder="Ví dụ: Lan" value="${esc(callName())}" style="width:60%"></div></div><button class="btn" data-act="sNameSave">Lưu</button>`); setTimeout(() => { const i = $("#nmIn"); i && i.focus(); }, RM ? 50 : 380); },
+    sNameSave: () => { const v = $("#nmIn").value.trim(); if (!v) return toast("Nhập tên trước nhé"); S.profile.name = v; save(); Sheet.close(); render(); toast("Chào " + callName()); },
+    sToggle: () => { S.simple = simpleSet() ? 0 : 1; peek = false; save(); Sheet.close(); render(); scrollTo(0, 0); toast(S.simple ? "Đã bật chế độ đơn giản" : "Đã về giao diện đầy đủ"); },
     sFull: () => { peek = true; tab = "today"; Sheet.close(); render(); scrollTo(0, 0); },
     sBack: () => { peek = false; Sheet.el && Sheet.close(); render(); scrollTo(0, 0); },
     sMenu: () => simpleMenu(), sEaten: () => simpleEaten(), sMore: () => simpleMore(),
@@ -1353,7 +1361,7 @@
     const c = calc();
     const hi = new Date().getHours();
     const greet = hi < 11 ? "Chào buổi sáng" : hi < 14 ? "Chào buổi trưa" : hi < 18 ? "Chào buổi chiều" : "Chào buổi tối";
-    let h = head(greet, new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" }));
+    let h = head(hello(greet), new Date().toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" }));
     if (!c) {
       h += `<div class="hero"><h2>Huấn luyện viên cá nhân<br>+ chuyên gia dinh dưỡng<br>trong điện thoại của bạn</h2><p>BMR · TDEE · sàng lọc bệnh lý · chấm tư thế bằng ảnh · lịch tập kháng lực, cardio, Pickleball · chụp món ăn tính calo.</p><button class="btn" data-act="wizard">Bắt đầu đánh giá — 3 phút</button>${isStandalone() && isIPhone() ? `<button class="btn sec mt8" style="background:rgba(255,255,255,.14);color:#fff" data-act="xferPaste">Đã dùng trong Safari? Dán dữ liệu</button>` : ""}<button class="btn sec mt8" style="background:rgba(255,255,255,.14);color:#fff" data-act="cRestoreOpen">Đã sao lưu? Lấy lại dữ liệu</button></div>`;
       h += `<div class="list">${[["1", "Hồ sơ cơ thể", "Tuổi, chiều cao, cân nặng, số đo → BMR, TDEE, % mỡ"], ["2", "Sức khoẻ & bệnh lý", "Sàng lọc PAR-Q+, bệnh lý, chấn thương"], ["3", "Mục tiêu cụ thể", "Tăng cơ · giảm mỡ · giảm cân — có ngày, có số"], ["4", "Bộ môn & lịch", "Kháng lực · cardio · Pickleball"], ["5", "Tư thế & món ăn", "Chụp ảnh — máy tự chấm và tính calo"]].map((r) => `<div class="row"><span class="ico" style="background:var(--label);color:var(--bg2);font-weight:700">${r[0]}</span><span class="t"><b>${r[1]}</b><small>${r[2]}</small></span></div>`).join("")}</div>`;
@@ -2767,7 +2775,7 @@
     if (wizStep === 0) {
       if (isStandalone() && isIPhone() && !calc()) h += `<p class="hint mt0" style="text-align:center">Đã dùng app trong Safari? <button class="btn small sec" data-act="xferPaste">Dán dữ liệu từ Safari</button></p>`;
       if (!calc()) h += `<p class="hint mt0" style="text-align:center">Đổi máy / cài lại app? <button class="btn small sec" data-act="cRestoreOpen">Lấy lại dữ liệu đã sao lưu</button></p>`;
-      h += `<div class="list">${fld("Số điện thoại", "profile.phone", "", { type: "tel", ph: "09xx xxx xxx" })}</div><p class="hint mt8">Để app <b>tự sao lưu</b> dữ liệu, ảnh của bạn (đã mã hoá). Đổi máy chỉ cần đăng nhập bằng số này + mật khẩu.</p>`;
+      h += `<div class="list">${fld("Tên gọi", "profile.name", "", { type: "text", ph: "Ví dụ: Lan" })}${fld("Số điện thoại", "profile.phone", "", { type: "tel", ph: "09xx xxx xxx" })}</div><p class="hint mt8">Để app <b>tự sao lưu</b> dữ liệu, ảnh của bạn (đã mã hoá). Đổi máy chỉ cần đăng nhập bằng số này + mật khẩu.</p>`;
       h += seg("profile.sex", [["m", "Nam"], ["f", "Nữ"]], true);
       h += `<div class="list">${fld("Tuổi", "profile.age", "tuổi", { ph: "30" })}${fld("Chiều cao", "profile.height", "cm", { ph: "170" })}${fld("Cân nặng", "profile.weight", "kg", { ph: "70" })}</div>`;
       h += `<div class="sect">Số đo (để tính % mỡ — thước dây)</div><div class="list">${fld("Vòng eo (ngang rốn)", "profile.waist", "cm", { ph: "85" })}${fld("Vòng cổ (dưới yết hầu)", "profile.neck", "cm", { ph: "38" })}${p.sex === "f" ? fld("Vòng mông (to nhất)", "profile.hip", "cm", { ph: "95" }) : ""}${fld("% mỡ (nếu đo InBody)", "profile.bf", "%", { ph: "tuỳ chọn" })}</div>`;
@@ -3588,7 +3596,7 @@
   // quay lại từ Phím tắt: tải ngay + tải lại sau 4s và 12s (Phím tắt có thể gửi xong SAU khi app đã hiện lại)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") { hidAt = Date.now(); if (cloudOn()) { clearTimeout(cloudT); cloudSync(); } return; }
-    if (S.simple && !Sheet.el) { if (peek && Date.now() - hidAt > 3 * 60e3) peek = false; render(); } // qua giờ/qua ngày: vẽ lại đúng việc lúc này
+    if (simpleSet() && !Sheet.el) { if (peek && Date.now() - hidAt > 3 * 60e3) peek = false; render(); } // qua giờ/qua ngày: vẽ lại đúng việc lúc này
     pullSync(Date.now() - (S.sync.pulled || 0) > 30e3);
     verCheck();
     scanJobsCheck();
