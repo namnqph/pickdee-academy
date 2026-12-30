@@ -598,7 +598,7 @@
       if (j.ui === "simple" && S.simple == null) { S.simple = 1; changed = true; }
       // 17/12: Phím tắt có chạy nhưng Sức khoẻ rỗng → app nói đúng chỗ hỏng (Garmin Connect), không đổ cho Phím tắt
       const ck = Date.parse(j.checked_at) || 0; if (ck && ck !== S.sync.empty) { S.sync.empty = ck; changed = true; }
-      save(); if (changed) render();
+      save(); if (changed) render(); guideDraw();
       return true;
     } catch (_) { return false; }
   }
@@ -1219,6 +1219,23 @@
     if (left < -150) return box("Hôm nay", "Ăn hơi nhiều", "Không sao cả. Mai ăn như bình thường, không cần nhịn.");
     if (left < 200) return box("Hôm nay", "Ăn vừa đủ", "Tốt lắm, hôm nay không cần ăn thêm.");
     return box("Hôm nay", "Ăn hơi ít", `Nếu còn đói, ăn thêm khoảng ${bowls(Math.min(left, 400))} (tính cả thức ăn).`);
+  }
+  /* Bấm thông báo 21:00 (?sync=1) → 1 màn chỉ có 1 nút, tự chuyển bước: Mở Garmin → chờ → (Lấy số nếu máy chưa có Tự động hoá) → Xong */
+  let guideAt = 0;
+  function guideOpen() { guideAt = Date.now(); Sheet.open("Cập nhật từ đồng hồ", ""); Sheet.el.dataset.guide = "1"; guideDraw(); }
+  function guideDraw() {
+    if (!Sheet.el || !Sheet.el.dataset.guide) return;
+    const go = S.sync.goAt || 0, last = S.sync.last || 0, ago = Date.now() - go, st = (S.dev[dk()] || {}).s;
+    const box = (t, d, b) => { Sheet.body().innerHTML = `<div class="card s-task"><h3>${t}</h3><p class="s-sub">${d}</p></div>${b}`; };
+    const link = (h, act, t) => `<a class="btn s-cam" style="text-decoration:none" data-act="${act}" href="${h}">${t}</a>`;
+    if (!go && last > guideAt - 10 * 60e3) return box("✅ Xong rồi", st != null ? `Hôm nay đã đi ${n0(st)} bước.` : "Đã có số mới từ đồng hồ.", `<button class="btn s-cam" data-act="sheetClose">Xong</button>`);
+    if (!scFastOn()) return box("⌚ Lấy số hôm nay", "Bấm nút, chờ vài giây rồi quay lại đây.", link(scRun(), "sRun", "Lấy số"));
+    if (go > last && ago < 30 * 60e3) {
+      if ((S.sync.empty || 0) > go) return box("⌚ Đồng hồ chưa gửi số", "Mở Garmin lại, chờ lâu hơn một chút rồi quay lại đây.", link(scUpd(), "sGo", "Mở Garmin"));
+      return S.sync.man || ago >= SYNC_WAIT ? box("⌚ Còn 1 bước nữa", "Bấm Lấy số, chờ vài giây rồi quay lại đây.", link(scRun(), "sRun", "Lấy số"))
+        : box("⌚ Đang chờ số từ đồng hồ", "Khoảng 1 phút là xong. Cứ để màn hình này mở nhé.", "");
+    }
+    box("⌚ Lấy số hôm nay", "Bấm nút, chờ khoảng 25 giây rồi quay lại đây.", link(scUpd(), "sGo", "Mở Garmin"));
   }
   const SYNC_WAIT = 80e3; // Tự động hoá gửi số trong 15–40s; app hỏi máy chủ lần cuối ở giây 75
   // ĐÚNG 1 việc — việc quan trọng nhất lúc này
@@ -3624,7 +3641,7 @@
   // 08/12: app trên MH chính giữ trang CŨ trong bộ nhớ nhiều giờ (13:02 nút ↻ bản 07/12 gọi Phím tắt "PickDee Cap nhat" đã xoá)
   // → mỗi lần quay lại app (≥10' 1 lần) hỏi bản mới nhất; khác bản đang chạy và không đang mở hộp nhập liệu → tải lại trang
   const MY_V = (document.currentScript && (document.currentScript.src.match(/[?&]v=([^&]+)/) || [])[1]) || "";
-  // 30/12: tự cập nhật cả khi app đang mở (kiểm mỗi 10'); đang bấm/nhập/đọc ảnh thì chờ rảnh, không bỏ lượt; ghi dữ liệu xong mới tải lại
+  // 30/12 (anh Nam): KHÔNG kiểm định kỳ khi app đang mở. Chỉ kiểm lúc mở/quay lại app; bấm thông báo 21:00 là trang tải mới. Đang nhập/đọc ảnh thì để lần quay lại sau
   let verAt = Date.now(), hidAt = Date.now(), tapAt = 0, newV = "";
   document.addEventListener("pointerdown", () => { tapAt = Date.now(); }, { passive: true, capture: true });
   const verBusy = () => !!document.querySelector("section.sheet") || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "") || Date.now() - tapAt < 20e3 || scanJobs().some((j) => !j.res && !j.fail);
@@ -3643,7 +3660,6 @@
       if (v && v !== MY_V) { newV = v; verApply(); }
     }).catch(() => {});
   }
-  setInterval(verCheck, 30e3);
   // quay lại từ Phím tắt: tải ngay + tải lại sau 4s và 12s (Phím tắt có thể gửi xong SAU khi app đã hiện lại)
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") { hidAt = Date.now(); if (cloudOn()) { clearTimeout(cloudT); cloudSync(); } return; }
@@ -3652,10 +3668,12 @@
     verCheck();
     scanJobsCheck();
     pushHeal();
-    if (simpleSet() && S.sync.goAt) setTimeout(() => { if (!document.hidden && !Sheet.el) render(); }, Math.max(500, S.sync.goAt + SYNC_WAIT + 1e3 - Date.now())); // hết chờ → hiện nút Lấy số
+    guideDraw();
+    if (S.sync.goAt) setTimeout(() => { if (document.hidden) return; guideDraw(); if (simpleSet() && !Sheet.el) render(); }, Math.max(500, S.sync.goAt + SYNC_WAIT + 1e3 - Date.now())); // hết chờ → hiện nút Lấy số
     // Phím tắt "Khi Connect/Zalo bị đóng" chạy ngầm 15–40s mới gửi xong (08/12: POST đến sau 12s → app không thấy số mới) → hỏi lại tới ~75s
     if (syncOn()) [4e3, 12e3, 25e3, 45e3, 75e3].forEach((ms) => setTimeout(() => { if (document.visibilityState === "visible") pullSync(true); }, ms));
   });
+  if (new URLSearchParams(location.search).get("sync") === "1") { history.replaceState(null, "", location.pathname); if (syncOn() && S.sync.token && calc()) setTimeout(guideOpen, RM ? 0 : 300); }
   setTimeout(scanJobsCheck, 800);
   setTimeout(() => pushHeal(true), 1500); // mở app là chắc chắn máy chủ có đăng ký thông báo // phiếu đọc ở nền còn dở / đã xong khi app đóng (bấm thông báo ?scan=… cũng vào đây)
   if (!calc() && !sessionStorage.getItem("ht_wiz")) { sessionStorage.setItem("ht_wiz", "1"); setTimeout(() => wizard(0), RM ? 0 : 450); }
