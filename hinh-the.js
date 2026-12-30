@@ -883,8 +883,8 @@
     k = clamp(k, tg * slot.sh * 0.6, tg * 0.42); p = clamp(p, slot.id === "chieu" ? 8 : 15, hasCond(c, "kidney") ? 25 : 55);
     return { k: Math.round(k / 10) * 10, p: Math.round(p), why, over: tt.kcal >= tg };
   }
-  function buildMeal(c, slot, seed) {
-    const b = mealBudget(c, slot), it = [], dia = hasCond(c, "diabetes"), R = restr();
+  function buildMeal(c, slot, seed, b = mealBudget(c, slot)) {
+    const it = [], dia = hasCond(c, "diabetes"), R = restr();
     const MILK = R.noDairy ? (R.noSoy ? null : "1 ly sữa đậu nành không đường (220 ml)") : "1 ly sữa tươi không đường (220 ml)";
     const add = (t, k, p) => it.push({ t, k: Math.round(k), p: Math.round(p) });
     if (slot.id === "chieu") {
@@ -1190,12 +1190,13 @@
     const m = missedSlots().at(-1);
     return m && hrNow() - slotDue(m) < 1.5 ? m : SLOTS.find((s) => s.id === mealGuess());
   }
-  const nextSlot = () => slotsOn().find((s) => !mealDone(dk(), s.id) && hrNow() < slotDue(s) + 1.5) || null;
+  const slotsLeft = () => slotsOn().filter((s) => !mealDone(dk(), s.id) && hrNow() < slotDue(s) + 1.5);
+  const nextSlot = () => slotsLeft()[0] || null;
   // "120 g ức gà" → "ức gà: 1 miếng bằng lòng bàn tay"
   function plainFood(t) {
     if (/^dầu ăn/.test(t)) return "";
     if (/whey/.test(t)) return "1 hộp sữa chua Hy Lạp";
-    let x = t.replace(/\s*~?\d+\s*(g|ml)(?=[):])/g, "").replace(/\(\s*:\s*/g, "(").replace(/\s*\(\s*\)/g, "").replace(/\s*\(bát ăn cơm vừa\)/, "");
+    let x = t.replace(/(\p{L})\s*\/\s*(\p{L})/gu, "$1 hoặc $2").replace(/\s*~?\d+\s*(g|ml)(?=[):])/g, "").replace(/\(\s*:\s*/g, "(").replace(/\s*\(\s*\)/g, "").replace(/\s*\(bát ăn cơm vừa\)/, "");
     const g = x.match(/^(\d+) g (.+)/);
     if (g) { const n = Math.max(0.5, Math.round(+g[1] / 100 * 2) / 2); return `${capF(g[2])}: ${n === 0.5 ? "nửa lòng bàn tay" : n === 1 ? "bằng 1 lòng bàn tay" : `bằng ${String(n).replace(".", ",")} lòng bàn tay`}`; }
     x = x.replace(/^0,5 (× )?/, "Nửa ").replace(/^([\d,]+) × /, "$1 phần ");
@@ -1210,19 +1211,20 @@
   const simpleMeal = (c, s) => buildMeal(c, s, new Date().getDate() + (S.seen.mealSeed || 0));
   function simpleDishes(c, s) {
     const a = simpleMeal(c, s).it.map((x) => plainFood(x.t)).filter((t) => t && !/^canh rau/i.test(t))
-      .map((t) => t.replace(/\s*\([^()\d]*,[^()]*\)/, "").replace(/(rau xanh) luộc.*/, "$1").replace(/(\p{L})\s*\/\s*(\p{L})/gu, "$1 hoặc $2")), rice = a.findIndex((t) => /bát cơm|khoai lang/i.test(t));
+      .map((t) => t.replace(/\s*\([^()\d]*,[^()]*\)/, "").replace(/(rau xanh) luộc.*/, "$1")), rice = a.findIndex((t) => /bát cơm|khoai lang/i.test(t));
     if (rice > 0) a.unshift(a.splice(rice, 1)[0]);
     return a.length ? a.slice(0, 5) : ["1 phần trái cây"];
   }
   function simpleAmount(c) {
     const today = dk(), tg = stampTarget(c), tt = dayTotals(today), left = tg - tt.kcal, s = nextSlot(), miss = missedSlots(today);
-    const box = (a, b, d) => `<div class="card s-amt"><p class="s-lb">${a}</p><p class="s-big">${b}</p>${d ? `<p class="s-sub">${d}</p>` : ""}${hasCond(c, "eating") ? "" : `<div style="margin-top:14px">${bar(tt.kcal / tg, left < -150 ? "var(--orange)" : "var(--green)")}</div>`}</div>`;
+    const ahead = `<button class="s-kg s-ahead" data-act="sMenu"><b>Xem trước các bữa sau</b>${ICON.chev}</button>`;
+    const box = (a, b, d) => `<div class="card s-amt"><p class="s-lb">${a}</p><p class="s-big">${b}</p>${d ? `<p class="s-sub">${d}</p>` : ""}${hasCond(c, "eating") ? "" : `<div style="margin-top:14px">${bar(tt.kcal / tg, left < -150 ? "var(--orange)" : "var(--green)")}</div>`}${ahead}</div>`;
     if (hasCond(c, "eating")) return box("Hôm nay", "Ăn đủ bữa nhé", "Ăn đều, đúng giờ là tốt nhất.");
     if (s) {
       const b = mealBudget(c, s);
       if (b.over) return box("Hôm nay", "Đã ăn đủ rồi", `Nếu đói ${s.lbl}, ăn rau luộc với chút ${restr().veg ? "đậu phụ" : "thịt nạc hoặc cá"} là vừa.`);
       const m = simpleDishes(c, s);
-      return `<div class="card s-amt"><p class="s-lb">${capF(s.lbl)} nên ăn</p><ul class="s-dish">${m.map((t) => `<li>${t}</li>`).join("")}</ul><p class="s-sub">Ăn món khác thì lượng tương tự.</p></div>`;
+      return `<div class="card s-amt"><p class="s-lb">${capF(s.lbl)} nên ăn</p><ul class="s-dish">${m.map((t) => `<li>${t}</li>`).join("")}</ul>${ahead}</div>`;
     }
     if (miss.length) return box("Hôm nay", "Chưa tính được", `Vì chưa ghi ${miss.map((x) => x.lbl).join(", ")}.`);
     if (left < -150) return box("Hôm nay", "Ăn hơi nhiều", "Không sao cả. Mai ăn như bình thường, không cần nhịn.");
@@ -1288,7 +1290,7 @@
   }
   function vSimple() {
     const c = calc(), today = dk(), h = new Date().getHours(); foodDay = today;
-    const eat = S.food[today] || [], ns = nextSlot(), rf = redFlags(c), wait = scanJobs().some((j) => !j.res && !j.fail);
+    const eat = S.food[today] || [], rf = redFlags(c), wait = scanJobs().some((j) => !j.res && !j.fail);
     const row = (a, t, d) => `<button class="row" data-act="${a}"><span class="t"><b>${t}</b>${d ? `<small>${d}</small>` : ""}</span>${ICON.chev}</button>`;
     return head(hello(h < 11 ? "Chào buổi sáng" : h < 14 ? "Chào buổi trưa" : h < 18 ? "Chào buổi chiều" : "Chào buổi tối"))
       + (callName() ? "" : `<button class="chip s-name" data-act="sName">${ICON.plus} Thêm tên của bạn</button>`)
@@ -1297,14 +1299,16 @@
       + (wait ? `<p class="s-sub" style="text-align:center;margin:-4px 0 14px"><span class="spinner" style="width:16px;height:16px"></span> Đang xem ảnh vừa chụp, xong sẽ tự ghi.</p>` : "")
       + simpleStats(c)
       + simpleTask(c)
-      + `<div class="list">${ns ? row("sMenu", `${capF(ns.lbl)} nên ăn gì?`, "Xem đủ món, đổi món khác") : ""}${row("sEaten", "Hôm nay đã ăn", eat.length ? esc(eat.map((x) => x.name.replace(/ \(ước lượng.*/, "")).join(", ")) : "Chưa ghi món nào")}${rf.length ? row("sHealth", "⚠️ Lưu ý sức khoẻ", "Nên đọc một lần") : ""}${row("sMore", "Xem thêm")}</div>`
+      + `<div class="list">${row("sEaten", "Hôm nay đã ăn", eat.length ? esc(eat.map((x) => x.name.replace(/ \(ước lượng.*/, "")).join(", ")) : "Chưa ghi món nào")}${rf.length ? row("sHealth", "⚠️ Lưu ý sức khoẻ", "Nên đọc một lần") : ""}${row("sMore", "Xem thêm")}</div>`
       + (showInstall() ? installCard() : "");
   }
+  // Xem trước để đi chợ, chuẩn bị: các bữa còn lại hôm nay + cả ngày mai. Món ngày mai giữ nguyên khi sang ngày, chỉ lượng chỉnh theo bữa đã ăn
   function simpleMenu() {
-    const c = calc(), s = nextSlot(); if (!s) return;
-    const m = simpleMeal(c, s);
-    Sheet.open(`${capF(s.lbl)} nên ăn gì?`, m.b.over ? `<p class="s-sub">Hôm nay đã ăn đủ. Nếu đói thì ăn rau luộc với chút ${restr().veg ? "đậu phụ" : "thịt nạc hoặc cá"}.</p>`
-      : `<div class="list">${m.it.map((x) => plainFood(x.t)).filter(Boolean).map((t) => `<div class="row"><span class="t">${t}</span></div>`).join("")}</div>${m.notes.length ? `<div class="warn y">${ICON.info}<div>${m.notes.join(" ")}</div></div>` : ""}<button class="btn sec" data-act="sSwap">Đổi món khác</button>`);
+    const c = calc(), tm = addDays(new Date(), 1), kc = Math.max(c.kcal, floorK(c)), notes = new Set();
+    const cardOf = (s, m) => { m.notes.forEach((n) => notes.add(n)); return `<div class="card s-meal"><p class="s-lb">${capF(s.lbl)}</p>${m.b.over ? `<p class="s-sub">Hôm nay đã ăn đủ. Nếu đói thì ăn rau luộc với chút ${restr().veg ? "đậu phụ" : "thịt nạc hoặc cá"}.</p>` : `<ul class="s-dish">${m.it.map((x) => plainFood(x.t)).filter(Boolean).map((t) => `<li>${t}</li>`).join("")}</ul>`}</div>`; };
+    const now = slotsLeft().map((s) => cardOf(s, simpleMeal(c, s))).join("");
+    const next = slotsOn().map((s) => cardOf(s, buildMeal(c, s, tm.getDate() + (S.seen.mealSeed || 0), { k: clamp(kc * s.sh, 0, kc * 0.42), p: clamp(c.protein * s.sh, s.id === "chieu" ? 8 : 15, hasCond(c, "kidney") ? 25 : 55), why: "", over: false }))).join("");
+    Sheet.open("Chuẩn bị các bữa sau", `${now ? `<div class="sect">Hôm nay</div>${now}` : ""}<div class="sect">Ngày mai</div>${next}<p class="hint">Ăn món khác thì lượng tương tự. Lượng ngày mai có thể thay đổi chút ít theo bữa đã ăn.</p>${notes.size ? `<div class="warn y">${ICON.info}<div>${[...notes].join(" ")}</div></div>` : ""}<button class="btn sec" data-act="sSwap">Đổi món khác</button>`);
   }
   function simpleEaten() {
     const a = S.food[dk()] || [];
@@ -1386,7 +1390,7 @@
     sBack: () => { peek = false; Sheet.el && Sheet.close(); render(); scrollTo(0, 0); },
     sMenu: () => simpleMenu(), sEaten: () => simpleEaten(), sMore: () => simpleMore(),
     sGo: () => { S.sync.goAt = Date.now(); saveNow(); }, sRun: () => { S.sync.runAt = Date.now(); saveNow(); }, // rời app ngay → ghi liền
-    sSwap: () => { S.seen.mealSeed = (S.seen.mealSeed || 0) + 1; save(); simpleMenu(); },
+    sSwap: () => { S.seen.mealSeed = (S.seen.mealSeed || 0) + 1; save(); render(); simpleMenu(); },
     sHealth: () => Sheet.open("Lưu ý sức khoẻ", redFlags(calc()).map(warnBox).join("") + `<button class="btn" data-act="sheetClose">Đã đọc</button>`),
     sSkip: (k) => { const d = dk(), o = S.seen.sTask; S.seen.sTask = { d, k: [...(o && o.d === d ? o.k : []), k] }; save(); render(); },
     sFail: (id) => { const j = scanJobs().find((x) => x.id === id); S.scanJobs = scanJobs().filter((x) => x.id !== id); save(); render(); if (j && (j.day || dk()) === dk()) simpleAte(j.meal || simpleSlot().id); else toast("Đã bỏ qua ảnh cũ"); },
