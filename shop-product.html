@@ -1607,7 +1607,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link id="pdFont" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap"><style id="pdFontCss">html body{font-family:'Be Vietnam Pro',ui-sans-serif,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}:where(button,input,select){font-family:inherit}h1,h2,h3{text-wrap:balance}</style>
 <script src="/pd-motion.js?v=20261020-gold2"></script>
 <script src="/pd-flashsale.js?v=20261110-1"></script>
-<script src="/pd-preorder.js?v=20261229-tat"></script>
+<script src="/pd-preorder.js?v=20261230-hethang"></script>
 <script src="/pd-min-qty.js?v=20261227-1"></script>
 <link rel="stylesheet" href="/pd-apple.css?v=20261029-a3">
 <link rel="stylesheet" href="/pd-apple-shoptab.css?v=20261029-t2">
@@ -2917,6 +2917,35 @@ function updateCartCount() {
 
 
 
+  /* Mọi phân loại đều hết: nói rõ tạm hết + chỉ đường mua tiếp (trước 30/12 hiện nhầm "Không mở được sản phẩm") */
+  function showSoldOut() {
+
+    const pre = window.pdPreorder?.findInStock(product.id);
+    const preLive = pre && window.pdPreorder.find(pre.product_id);
+    const name = String(product.name || "").replace(/\s*[–-]\s*CÓ SẴN.*$/i, "");
+    const image = images.find(function (i) { return i.is_primary; }) || images[0];
+    const btn = "display:block;margin-top:10px;padding:14px 16px;border-radius:14px;font-weight:900;text-decoration:none;text-align:center;";
+
+    pageContent.innerHTML = `
+      <div class="state" data-sold-out-page>
+        ${image ? `<img src="${escapeHtml(imageUrl(image.storage_path))}" alt="${escapeHtml(name)}" style="display:block;width:100%;max-width:260px;margin:0 auto 16px;border-radius:16px;">` : ""}
+        <strong>${escapeHtml(name)}</strong>
+        Sản phẩm này đang tạm hết hàng.
+        ${preLive
+          ? `<a href="./shop-product?id=${encodeURIComponent(preLive.product_id)}" style="${btn}background:#ffc934;color:#0b0b0b;">Đặt trước ${escapeHtml(window.pdPreorder.money(preLive.price))} · ${escapeHtml(preLive.eta_short)}</a>`
+          : ""}
+        <a href="./shop" style="${btn}border:1px solid rgba(255,201,52,.45);color:#ffc934;">Xem sản phẩm khác</a>
+        <div style="margin-top:14px;">Cần hỏi hàng về: Gọi/Zalo <a href="tel:0926629966" style="color:#ffc934;font-weight:800;">0926 629 966</a></div>
+      </div>
+    `;
+
+    buyBar.style.display =
+      "none";
+
+  }
+
+
+
   /* =====================================================
      RENDER
   ====================================================== */
@@ -2931,6 +2960,15 @@ function updateCartCount() {
     null;
 
   quantity = Math.max(quantity, window.pdMinQtyOf(selectedVariant));
+
+
+  if (!selectedVariant && soldOutVariants.length) {
+
+    showSoldOut();
+
+    return;
+
+  }
 
 
   if (!selectedVariant) {
@@ -7237,6 +7275,23 @@ function bindProductEvents() {
         imagesResult.data
         ||
         [];
+
+
+      /* Hàng có sẵn đi kèm (MVP Pro Hybrid) đã hết → bỏ câu mời "cần vợt ngay" trong mô tả */
+      const inStockPair = window.pdPreorder?.find(product.id)?.in_stock;
+      if (inStockPair) {
+        try {
+          const { data: pairRows, error: pairError } = await sb
+            .from("shop_product_variants")
+            .select("is_sold_out")
+            .eq("product_id", inStockPair.product_id)
+            .eq("is_active", true);
+          if (!pairError && !(pairRows || []).some(row => !row.is_sold_out)) {
+            product.short_description = String(product.short_description || "").replace(/Cần vợt ngay:.*?đ\.\s*/i, "");
+            product.description = String(product.description || "").replace(/^.*CẦN VỢT NGAY\?.*\n?/m, "");
+          }
+        } catch (_) {}
+      }
 
 
       renderProduct();

@@ -34,7 +34,9 @@
          { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" }
          22/12 anh Nam: MỞ LẠI — Hybrid có sẵn (8 cây, DB tự khoá khi hết), Elongate vẫn đặt trước ở SP 39.
          23/12 anh Nam: SP 39 nhận đặt trước CẢ 2 dáng giá 2.499.000đ; mua sẵn Hybrid 2.750.000đ. */
-      in_stock: { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay" },
+      in_stock: { product_id: 46, shapes: "Hybrid", price: 2750000, eta_short: "Giao ngay",
+        /* Hàng có sẵn vẫn tặng áo + khăn, khác quà đặt trước đợt 3 */
+        gifts: ["01 áo chính hãng ESS/ON", "01 khăn ESS/ON", "01 quấn cán", "01 dán viền"] },
       pre_shapes: "Elongate hoặc Hybrid",
       gifts: [
         /* 29/12 anh Nam: đợt 3 tặng tất, KHÔNG tặng áo (đơn đã đặt có size áo vẫn được áo — DB tự ghi). */
@@ -340,7 +342,7 @@
           var sv = card.querySelector(".pd-promo-save");
           if (sv) sv.textContent = "-" + money(p.list_price - n.price);
           card.setAttribute("aria-label", p.title + " " + n.shapes + " " + money(n.price));
-          card.querySelector(".pd-promo-meta").textContent = "Tặng " + giftShort(p.gifts) + " · " + n.eta_short + " · Đặt trước " + money(p.price);
+          card.querySelector(".pd-promo-meta").textContent = "Tặng " + giftShort(n.gifts || p.gifts) + " · " + n.eta_short + " · Đặt trước " + money(p.price);
           card.querySelector(".pd-promo-cta").firstChild.nodeValue = "Mua ngay ";
         }, function () {});
     }
