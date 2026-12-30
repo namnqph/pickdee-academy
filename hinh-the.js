@@ -1264,6 +1264,19 @@
     return `<div class="card s-task"><h3><span aria-hidden="true">✅</span> Không còn việc gì</h3><p class="s-sub">${hr >= 21 || hr < 5 ? "Nghỉ ngơi và ngủ sớm nhé." : "Hôm nay làm tốt lắm."}</p></div>`;
   }
   const redFlags = (c) => (c.flags || []).filter((f) => f.lv === "r");
+  // 3 số trong ngày + 1 dòng cân nặng. Rối loạn ăn uống: không hiện số nào
+  function simpleStats(c) {
+    if (hasCond(c, "eating")) return "";
+    const today = dk(), dv = S.dev[today], last = S.sync.last, tw = num(S.goal.targetW), kg = latestW();
+    const cell = (n, l) => `<div><b>${n}</b><span>${l}</span></div>`;
+    const lw = S.weights.reduce((a, w) => (!a || w.d > a.d ? w : a), null);
+    const up = c.type === "muscle", aim = tw && kg != null && (up || (isLoss(c) && c.a >= 18 && !c.conds.some((x) => x.noDeficit)));
+    const gap = aim ? Math.round((up ? tw - kg : kg - tw) * 10) / 10 : 0;
+    const note = kg == null ? "Bấm để ghi lần đầu" : [aim ? (gap > 0 ? `Mục tiêu ${n1(tw)} kg, còn ${n1(gap)} kg` : `Đã đạt mục tiêu ${n1(tw)} kg`) : "", lw.d !== today ? `cân ngày ${fmtDM(lw.d)}` : "cân hôm nay"].filter(Boolean).join(" · ");
+    const at = dv && dv.s != null && last && dk(new Date(last)) === today ? new Date(last).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "";
+    return `<div class="card s-stat"><div class="s-nums">${cell(n0(dayTotals(today).kcal), "calo đã ăn")}${cell(n0(spentDay(today, c).soFar), "calo đã đốt")}${cell(n0(dv && dv.s), at ? `bước, lúc ${at}` : "bước chân")}</div>`
+      + `<button class="s-kg" data-act="weigh"><span><b>Cân nặng${kg != null ? ` ${n1(kg)} kg` : ""}</b><small>${capF(note)}</small></span>${ICON.chev}</button></div>`;
+  }
   function vSimple() {
     const c = calc(), today = dk(), h = new Date().getHours(); foodDay = today;
     const eat = S.food[today] || [], ns = nextSlot(), rf = redFlags(c), wait = scanJobs().some((j) => !j.res && !j.fail);
@@ -1273,6 +1286,7 @@
       + simpleAmount(c)
       + `<button class="btn s-cam" data-act="mealSnap:${simpleSlot().id}">${ICON.cam} Chụp món ăn</button><button class="btn sec s-type" data-act="sType">Nhập món ăn</button>`
       + (wait ? `<p class="s-sub" style="text-align:center;margin:-4px 0 14px"><span class="spinner" style="width:16px;height:16px"></span> Đang xem ảnh vừa chụp, xong sẽ tự ghi.</p>` : "")
+      + simpleStats(c)
       + simpleTask(c)
       + `<div class="list">${ns ? row("sMenu", `${capF(ns.lbl)} nên ăn gì?`) : ""}${row("sEaten", "Hôm nay đã ăn", eat.length ? esc(eat.map((x) => x.name.replace(/ \(ước lượng.*/, "")).join(", ")) : "Chưa ghi món nào")}${rf.length ? row("sHealth", "⚠️ Lưu ý sức khoẻ", "Nên đọc một lần") : ""}${row("sMore", "Xem thêm")}</div>`
       + (showInstall() ? installCard() : "");
