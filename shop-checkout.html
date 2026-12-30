@@ -6856,12 +6856,26 @@ function shippingQuote(
      SUBMIT
   ====================================================== */
 
+  // 30/12/2026: khoá NGAY lần chạm đầu. Trước đây isCreatingOrder chỉ bật sau khi kiểm lại giá xong,
+  // khách chạm đúp trong lúc đó là ra 2 đơn (PD-000404/405, PD-000165/166).
+  let checkoutSubmitBusy = false;
+
   checkoutForm.addEventListener(
     "submit",
     async function (event) {
-
-
       event.preventDefault();
+      if (checkoutSubmitBusy) return;
+      checkoutSubmitBusy = true;
+      try {
+        await handleCheckoutSubmit();
+      }
+      finally {
+        checkoutSubmitBusy = false;
+      }
+    }
+  );
+
+  async function handleCheckoutSubmit() {
       if (
         isCreatingOrder
       ) {
@@ -8858,12 +8872,9 @@ const successDepositRest =
 
       }
 
-    }
-  );
-
+  }
 
 })();
-
 </script>
 
 
