@@ -138,10 +138,15 @@
     const m = $("month").value.split("-");
     $("mLabel").textContent = m[1] + "/" + m[0];
     const rows = d.rows || [];
-    const unpaid = rows.filter(function (r) { return !r.paid_at; });
-    $("mTotal").textContent = money(unpaid.reduce(function (s, r) { return s + Number(r.amount || 0); }, 0));
+    /* Đơn cuối tháng có thể đủ 7 ngày SAU lần chuyển ngày 5 → tháng "đã chuyển" vẫn còn phần thiếu phải chuyển thêm */
+    const due = function (r) {
+      if (!r.paid_at) return Number(r.amount || 0);
+      return r.paid_amount == null ? 0 : Math.max(0, Number(r.amount || 0) - Number(r.paid_amount));
+    };
+    const unpaid = rows.filter(function (r) { return !r.paid_at || due(r) > 0; });
+    $("mTotal").textContent = money(unpaid.reduce(function (s, r) { return s + due(r); }, 0));
     $("mSub").textContent = rows.length
-      ? unpaid.length + " CTV chưa chuyển · " + (rows.length - unpaid.length) + " đã chuyển · tổng tháng " + money(rows.reduce(function (s, r) { return s + Number(r.amount || 0); }, 0))
+      ? unpaid.length + " CTV chưa chuyển đủ · " + (rows.length - unpaid.length) + " đã chuyển đủ · tổng tháng " + money(rows.reduce(function (s, r) { return s + Number(r.amount || 0); }, 0))
       : "Tháng này chưa có vợt đủ điều kiện.";
     $("rows").innerHTML = rows.map(function (r) {
       const under = Number(r.amount) < 100000;
@@ -153,7 +158,9 @@
           : '<span class="tag bad">Chưa có tài khoản nhận tiền</span> SĐT ' + esc(r.phone)) + "</div>" +
         (under ? '<div class="muted">Dưới 100.000đ → theo chính sách cộng dồn sang tháng sau.</div>' : "") +
         "<div>" + (r.paid_at
-          ? '<span class="tag ok">Đã chuyển ' + new Date(r.paid_at).toLocaleDateString("vi-VN") + '</span> <button class="btn ghost" type="button" data-unpay="' + r.partner_id + '" style="min-height:30px">Bỏ đánh dấu</button>'
+          ? '<span class="tag ok">Đã chuyển ' + (due(r) > 0 ? money(r.paid_amount) + " ngày " : "") + new Date(r.paid_at).toLocaleDateString("vi-VN") + "</span> " +
+            (due(r) > 0 ? '<span class="tag bad">Còn thiếu ' + money(due(r)) + '</span> <button class="btn" type="button" data-pay="' + r.partner_id + '">Đánh dấu đã chuyển thêm ' + money(due(r)) + "</button> " : "") +
+            '<button class="btn ghost" type="button" data-unpay="' + r.partner_id + '" style="min-height:30px">Bỏ đánh dấu</button>'
           : '<button class="btn" type="button" data-pay="' + r.partner_id + '">Đánh dấu đã chuyển ' + money(r.amount) + "</button>") +
         "</div></div>";
     }).join("");

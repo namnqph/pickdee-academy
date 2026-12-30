@@ -391,7 +391,9 @@
     $("monthsCard").classList.toggle("hidden", !months.length);
     $("monthsBody").innerHTML = months.map(function (m) {
       return "<tr><td>" + esc(m.month) + '</td><td class="r">' + m.qty + '</td><td class="r">' + money(m.amount) + '</td><td class="r">' +
-        (m.paid_at ? '<span class="st eligible">Đã chuyển</span>' : '<span class="st">Ngày 5 tháng sau</span>') + "</td></tr>";
+        (m.paid_at && m.paid_amount != null && Number(m.amount) > Number(m.paid_amount)
+          ? '<span class="st eligible">Đã chuyển ' + money(m.paid_amount) + '</span><div class="muted">Còn ' + money(Number(m.amount) - Number(m.paid_amount)) + " chuyển thêm</div>"
+          : m.paid_at ? '<span class="st eligible">Đã chuyển</span>' : '<span class="st">Ngày 5 tháng sau</span>') + "</td></tr>";
     }).join("");
 
     // Ngân hàng
