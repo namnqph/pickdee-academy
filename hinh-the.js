@@ -886,6 +886,41 @@
     ["đậu lăng hầm cà rốt", 110, 8, "plant vegonly", "Rửa đậu lăng, thái cà rốt.|Đun với nước ngập 1 đốt tay.|Hầm 25 phút tới khi mềm."],
     ["đậu gà hầm bí đỏ", 125, 7, "plant vegonly", "Ngâm đậu gà qua đêm.|Luộc đậu 45 phút, nồi áp suất 20 phút.|Thêm bí đỏ, đun 10 phút."]
   ].map(([n, k, p, x, cook]) => ({ n, k, p, x: x.split(" "), cook }));
+  /* THỰC ĐƠN HEALTHY (31/12): đạm nướng/hấp/áp chảo + salad hoặc rau củ + tinh bột nguyên cám + sốt nhẹ. Cùng cách ghi, cùng nhãn lọc với MAINS */
+  const H_MAINS = [
+    ["ức gà nướng sả", 160, 29, "meat chicken", "Ướp ức gà với sả băm, tỏi, chút muối 15 phút.|Nướng nồi chiên không dầu 180 độ, 15–18 phút, lật mặt giữa chừng.|Cắt chỗ dày nhất, thịt trắng hết là chín."],
+    ["ức gà xé trộn rau thơm", 145, 28, "meat chicken", "Luộc ức gà 15 phút, ủ thêm 10 phút.|Xé sợi, bỏ da.|Trộn với hành tây, rau thơm, chút tiêu."],
+    ["ức gà áp chảo tiêu đen", 165, 30, "meat chicken", "Thái dày 1 đốt tay, ướp tiêu đen, chút muối.|Quét 1 thìa cà phê dầu, áp chảo mỗi mặt 4–5 phút.|Để nghỉ 3 phút rồi thái."],
+    ["ức gà nướng sữa chua", 155, 27, "meat chicken dairy", "Ướp ức gà với 2 thìa sữa chua không đường, tỏi, chút muối 30 phút.|Nướng 180 độ, 15–18 phút.|Lật mặt giữa chừng, nướng tới khi chín kỹ."],
+    ["ức gà cuộn nấm hấp", 130, 22, "meat chicken", "Thái mỏng ức gà, rắc chút muối, tiêu.|Cuộn với nấm kim châm.|Hấp 12–15 phút tới khi chín kỹ."],
+    ["cá hồi nướng chanh", 210, 22, "fish acid", "Rắc chút muối, tiêu, xếp lát chanh lên cá.|Nướng 180 độ, 12–15 phút.|Cá đục màu, tách thớ là chín."],
+    ["cá basa nướng giấy bạc", 140, 19, "fish", "Ướp cá với gừng, hành, chút muối.|Gói kín giấy bạc.|Nướng 180 độ, 18–20 phút."],
+    ["cá chẽm nướng thì là", 140, 23, "fish", "Ướp cá với thì là, tỏi, chút muối 10 phút.|Nướng 180 độ, 15 phút.|Lật mặt giữa chừng."],
+    ["cá ngừ áp chảo", 160, 27, "fish nopreg", "Thấm khô cá, rắc chút muối, tiêu.|Quét 1 thìa cà phê dầu lên chảo.|Áp chảo mỗi mặt 4–5 phút cho chín kỹ."],
+    ["cá rô phi nướng sả", 145, 23, "fish", "Ướp cá với sả băm, nghệ, chút muối 15 phút.|Nướng 180 độ, 15 phút.|Lật mặt giữa chừng."],
+    ["thăn lợn nướng sả", 175, 25, "meat pork red", "Thái lát, ướp sả băm, tỏi, chút muối 20 phút.|Nướng 180 độ, 15 phút.|Lật mặt giữa chừng, nướng chín kỹ."],
+    ["thịt nạc cuộn măng tây", 135, 17, "meat pork red", "Thái mỏng thịt thăn, cuộn quanh măng tây.|Quét 1 thìa cà phê dầu lên chảo.|Áp chảo 8–10 phút, lăn đều cho chín kỹ."],
+    ["thăn lợn áp chảo tiêu đen", 185, 26, "meat pork red", "Thái dày 1 đốt tay, ướp tiêu đen, chút muối.|Áp chảo với 1 thìa cà phê dầu, mỗi mặt 4 phút.|Đậy vung thêm 2 phút cho chín kỹ."],
+    ["thịt bò nạc áp chảo", 190, 27, "meat beef red", "Thấm khô bò, rắc tiêu, chút muối.|Quét 1 thìa cà phê dầu, áp chảo mỗi mặt 4–5 phút cho chín.|Để nghỉ 5 phút rồi thái mỏng."],
+    ["bò nạc cuộn nấm kim châm", 140, 17, "meat beef red", "Trải lát bò mỏng, cuộn với nấm kim châm.|Quét 1 thìa cà phê dầu lên chảo.|Áp chảo 5–6 phút, lăn đều cho chín."],
+    ["bò nạc xào ớt chuông", 145, 17, "meat beef red", "Thái mỏng bò, ướp tỏi 10 phút.|Xào lửa to với 1 thìa cà phê dầu cho chín.|Thêm ớt chuông, đảo 2 phút."],
+    ["tôm nướng tỏi", 125, 23, "shell", "Rửa tôm, bỏ chỉ lưng, ướp tỏi băm.|Quét 1 thìa cà phê dầu.|Nướng 180 độ, 8 phút tới khi tôm đỏ."],
+    ["tôm áp chảo ớt chuông", 110, 18, "shell", "Bóc vỏ tôm, bỏ chỉ lưng.|Áp chảo với 1 thìa cà phê dầu 3–4 phút tới khi đỏ.|Thêm ớt chuông, đảo 2 phút."],
+    ["mực nướng sả", 120, 19, "shell", "Làm sạch mực, khứa mình, ướp sả băm.|Nướng 180 độ, 8–10 phút.|Lật mặt giữa chừng."],
+    ["trứng cuộn cải bó xôi", 140, 10, "egg", "Chần cải bó xôi, vắt ráo, thái nhỏ.|Đánh cùng trứng, chút muối.|Láng 1 thìa cà phê dầu, rán lửa nhỏ cho chín rồi cuộn lại."],
+    ["đậu phụ nướng sả", 120, 11, "plant soy", "Thái đậu miếng dày, thấm khô.|Ướp sả băm, chút muối 10 phút.|Nướng 190 độ, 12–15 phút."],
+    ["trứng nướng nấm, cà chua", 125, 9, "egg acid", "Đánh trứng với nấm, cà chua thái nhỏ, chút muối.|Đổ vào khay đã láng chút dầu.|Nướng 170 độ, 15 phút cho chín hẳn."],
+    ["đậu phụ áp chảo nấm", 110, 9, "plant soy", "Áp chảo đậu với 1 thìa cà phê dầu cho vàng.|Thêm nấm thái lát.|Đảo 4–5 phút."],
+    ["tempeh nướng sả", 190, 19, "plant soy vegonly", "Thái lát mỏng, ướp sả băm, chút muối.|Quét chút dầu.|Nướng 180 độ, 12 phút."],
+    ["mì căn nướng sả", 150, 20, "plant gluten vegonly", "Xé mì căn, ướp sả băm, chút muối.|Quét chút dầu.|Nướng 180 độ, 10 phút."],
+    ["đậu lăng trộn rau thơm", 115, 9, "plant vegonly", "Rửa đậu lăng, luộc 20–25 phút tới khi mềm.|Để ráo.|Trộn với hành tây, rau thơm, chút muối."],
+    ["đậu gà nướng nghệ", 160, 8, "plant vegonly", "Ngâm đậu gà qua đêm, luộc mềm 45 phút.|Trộn chút nghệ, muối, dầu.|Nướng 180 độ, 15 phút."]
+  ].map(([n, k, p, x, cook]) => ({ n, k, p, x: x.split(" "), cook }));
+  // 1 đĩa (~200 g), CHƯA gồm sốt: [tên, kcal, tên rau, nhãn]
+  const H_VEGS = [["salad xà lách, dưa leo, cà chua", 40, "cà chua", "acid"], ["bông cải xanh và cà rốt hấp", 70, "bông cải", ""], ["salad bắp cải tím, cà rốt", 60, "bắp cải", ""], ["măng tây hấp", 45, "măng tây", ""], ["salad xà lách, dưa leo", 35, "xà lách", ""], ["đậu cô ve và cà rốt hấp", 70, "cô ve", ""], ["bí ngòi và ớt chuông nướng", 60, "ớt chuông", ""], ["cải bó xôi hấp", 45, "cải bó xôi", ""], ["salad xà lách, táo", 70, "táo", ""], ["súp lơ trắng và cà rốt hấp", 65, "súp lơ", ""]];
+  const H_SAUCES = [["1 thìa cà phê dầu ô liu trộn rau", 40, 0, ""], ["2 thìa canh sốt sữa chua không đường", 25, 1, "dairy"], ["2 thìa canh sốt chanh, tỏi", 15, 0, "acid"], ["2 thìa canh sốt cà chua tươi", 15, 0, "acid"]];
+  // big = chỉ dùng khi bữa không quá lớn (không ai ăn 3 bắp ngô một bữa)
+  const H_CARBS = [["bát cơm gạo lứt", 165, 4, ""], ["củ khoai lang luộc (150 g)", 130, 2, "", 1], ["bát nui nguyên cám", 175, 6, "gluten"], ["bát bún gạo lứt", 140, 3, "gi"], ["bắp ngô luộc", 150, 5, "", 1]];
   // 1 đĩa rau (~200 g) · 1 bát canh (~250 ml). v = tên rau, để rau và canh trong một bữa không trùng nhau
   const VEGS = [["rau muống luộc", 45, "muống"], ["rau cải luộc", 45, "cải"], ["bắp cải luộc", 50, "bắp cải"], ["su su luộc", 50, "su su"], ["bông cải xanh hấp", 60, "bông cải"], ["đậu cô ve luộc", 60, "cô ve"], ["bí xanh luộc", 35, "bí xanh"], ["rau dền luộc", 45, "dền"], ["cải thìa hấp", 40, "cải"], ["cà rốt và su hào luộc", 65, "cà rốt"], ["rau lang luộc", 50, "rau lang"], ["mướp hấp", 40, "mướp"]];
   const SOUPS = [["canh bí xanh nấu tôm", 50, 5, "bí xanh", "shell"], ["canh rau ngót nấu thịt nạc", 65, 6, "ngót", "meat pork red nopreg"], ["canh mồng tơi", 30, 2, "mồng tơi", ""], ["canh cải xanh nấu gừng", 30, 2, "cải", ""], ["canh bí đỏ", 55, 2, "bí đỏ", ""], ["canh cà chua trứng", 60, 4, "cà chua", "egg acid"], ["canh rau dền", 30, 2, "dền", ""], ["canh bầu nấu tôm", 50, 5, "bầu", "shell"], ["canh nấm đậu phụ", 60, 5, "nấm", "soy"], ["canh su hào cà rốt", 45, 1, "cà rốt", ""], ["canh bắp cải nấu thịt nạc", 65, 6, "bắp cải", "meat pork red"], ["canh rau muống", 30, 2, "muống", ""]];
@@ -909,6 +944,15 @@
     ["phần", "cơm gạo lứt với đậu đỏ", 340, 11, "plant", "Ngâm đậu đỏ qua đêm.|Nấu cùng gạo lứt.|Ăn kèm dưa leo."],
     ["bát", "yến mạch nấu sữa đậu nành", 310, 13, "plant soy gluten", "Đun yến mạch với sữa đậu nành không đường 5 phút.|Thêm vài lát trái cây."]
   ].map(([u, n, k, p, x, cook]) => ({ u, n, k, p, x: x.split(" "), cook }));
+  const H_BREAKS = BREAKS.filter((x) => /^(khoai lang|yến mạch|bánh mì nguyên cám|cơm gạo lứt)/.test(x.n)).concat([
+    ["phần", "bánh mì nguyên cám kẹp trứng, xà lách", 320, 16, "egg gluten", "Áp chảo trứng với 1 thìa cà phê dầu cho chín.|Kẹp cùng xà lách, dưa leo.|Không thêm bơ, sốt béo."],
+    ["bát", "sữa chua không đường với yến mạch, trái cây", 280, 13, "dairy gluten", "Cho yến mạch vào sữa chua.|Để tủ lạnh 20 phút cho mềm, hoặc để qua đêm.|Thêm vài miếng trái cây."],
+    ["phần", "trứng cuộn rau củ kèm khoai lang luộc", 310, 14, "egg", "Luộc khoai 25 phút.|Đánh trứng với cà rốt, hành thái nhỏ.|Rán với 1 thìa cà phê dầu cho chín rồi cuộn."],
+    ["phần", "bún gạo lứt trộn ức gà, rau thơm", 350, 26, "meat chicken gi", "Luộc ức gà, xé sợi.|Trụng bún gạo lứt, để ráo.|Trộn với rau thơm, dưa leo."],
+    ["phần", "ngô luộc kèm 1 quả trứng luộc", 260, 11, "egg", "Luộc ngô 20 phút.|Luộc trứng 10 phút."],
+    ["phần", "khoai lang luộc với ức gà xé", 320, 24, "meat chicken", "Luộc khoai 25 phút.|Luộc ức gà 15 phút, ủ 10 phút rồi xé.|Ăn kèm dưa leo."],
+    ["phần", "bánh mì nguyên cám kẹp cá ngừ, dưa leo", 330, 24, "fish gluten nopreg salt", "Chọn cá ngừ hộp ngâm nước, để ráo.|Kẹp cùng dưa leo, xà lách.|Không thêm sốt béo."]
+  ].map(([u, n, k, p, x, cook]) => ({ u, n, k, p, x: x.split(" "), cook })));
   // chữ khách tự gõ ở ô dị ứng ("nấm, cà chua, thịt bò") → bỏ mọi món có chữ đó trong tên hoặc cách nấu
   function avoidWords() {
     return (S.health.allergy || "").toLowerCase().normalize("NFC").split(/[,;./+\n]|\s(?:và|với|hoặc)\s/).map((w) => { let x = w.trim(), y; while ((y = x.replace(/^(bị|dị ứng|không ăn được|không ăn|không|kiêng|ghét|với|các|món|đồ|thịt|rau|quả)\s+/, "")) !== x) x = y; return x; }).filter((w) => w.length > 1 && !/^(ăn chay|chay|không|ko|k)$/.test(w));
@@ -930,6 +974,18 @@
   const dayNo = (d) => Math.round(Date.parse(d + "T00:00:00Z") / 864e5);
   const altOf = (d, id) => ((S.seen.mealAlt || {})[d + ":" + id] || 0);
   function altNext(d, id) { const o = S.seen.mealAlt || {}, n = {}; for (const k in o) if (k.slice(0, 10) >= dk()) n[k] = o[k]; n[d + ":" + id] = altOf(d, id) + 1; S.seen.mealAlt = n; save(); }
+  // Kiểu bữa: "" = cơm nhà, "h" = healthy. Chọn ở ngày nào thì bữa đó các ngày sau theo luôn, tới khi đổi lại
+  function kindOf(d, id) {
+    const o = S.seen.mealKind || {}; let best = "";
+    for (const k in o) if (k.slice(11) === id && k.slice(0, 10) <= d && k > best) best = k;
+    return best ? o[best] : "";
+  }
+  function setKind(d, id, v) {
+    const o = S.seen.mealKind || {}, t = dk(), n = {};
+    for (const k in o) { const s = k.slice(11), at = k.slice(0, 10); if (at > t || !Object.keys(o).some((j) => j.slice(11) === s && j.slice(0, 10) <= t && j > k)) n[k] = o[k]; }
+    n[d + ":" + id] = v === "h" ? "h" : ""; S.seen.mealKind = n; save();
+  }
+  const kindSeg = (d, s) => { if (s.id === "chieu") return ""; const h = kindOf(d, s.id) === "h"; return `<div class="seg s-kind" role="group" aria-label="Kiểu ${s.lbl}">${[["", s.id === "sang" ? "Món quen" : "Cơm nhà"], ["h", "Healthy"]].map(([v, t]) => `<button class="${h === !!v ? "on" : ""}" aria-pressed="${h === !!v}" data-act="mealKind:${d}:${s.id}:${v}">${t}</button>`).join("")}<span class="thumb" style="width:calc((100% - 4px) / 2);transform:translateX(${h ? 100 : 0}%)"></span></div>`; };
   // món thứ i trong vòng; đổi món thì nhảy tới món khác, tránh món của các bữa sát bên
   function pick(L, i, alt, near) {
     const n = L.length; if (!alt || n < 2) return L[i % n];
@@ -955,7 +1011,7 @@
     const it = [], dia = hasCond(c, "diabetes"), R = restr();
     const MILK = R.noDairy ? (R.noSoy ? null : "1 ly sữa đậu nành không đường (220 ml)") : "1 ly sữa tươi không đường (220 ml)";
     const add = (t, k, p, cook) => it.push({ t, k: Math.round(k), p: Math.round(p), cook });
-    const no = dayNo(day), alt = altOf(day, slot.id), kid = hasCond(c, "kidney");
+    const no = dayNo(day), alt = altOf(day, slot.id), healthy = kindOf(day, slot.id) === "h", kid = hasCond(c, "kidney");
     // điểm càng thấp càng tốt: sát calo trước, đủ đạm sau
     const score = (k, p) => Math.abs(k - b.k) + Math.max(0, k - b.k) * 0.5 + Math.max(0, b.p - p) * (kid ? 0 : 1.5) + (kid ? Math.max(0, p - b.p) * 6 : 0);
     if (slot.id === "chieu") {
@@ -964,7 +1020,7 @@
       if (b.k > 230) add(dia ? "1 quả táo hoặc ổi (thay chuối)" : "1 quả chuối", 90, 1);
       if (b.k > 330 && !R.noNuts) add("1 nắm hạt (15 g: hạnh nhân, óc chó)", 90, 3);
     } else if (slot.id === "sang") {
-      let L = BREAKS.filter((x) => dishOk(c, x.x, x.n + " " + x.cook));
+      let L = (healthy ? H_BREAKS : BREAKS).filter((x) => dishOk(c, x.x, x.n + " " + x.cook));
       const big = L.filter((x) => x.k * 1.25 + (x.x.includes("egg") ? 130 : 280) >= b.k * 0.88); if (big.length) L = big; // mức cao: bỏ món quá nhẹ
       if (!L.length) L.push({ u: "phần", n: "khoai lang luộc", k: 260, p: 4, x: [], cook: "Luộc khoai 25 phút." });
       const d = pick(L, no, alt, 1), sides = [[null, 0, 0]];
@@ -981,22 +1037,26 @@
       add(`1 ${d.u} ${best.w} ${d.n}`, d.k * best.q, d.p * best.q, d.cook);
       best.sd.forEach((x) => x[0] && add(x[0], x[1], x[2]));
     } else {
-      const n = 2 * no + (slot.id === "toi" ? 1 : 0), L = mixMains(MAINS.filter((x) => dishOk(c, x.x, x.n + " " + x.cook) && (R.veg || !x.x.includes("vegonly"))));
+      const n = 2 * no + (slot.id === "toi" ? 1 : 0), L = mixMains((healthy ? H_MAINS : MAINS).filter((x) => dishOk(c, x.x, x.n + " " + x.cook) && (R.veg || !x.x.includes("vegonly"))));
       if (!L.length) L.push({ n: "món đạm bạn ăn được", k: 150, p: 15, x: ["plant"], cook: "" });
       const pr = pick(L, n, alt, 3), clash = (v) => pr.n.includes(v), rich = pr.k >= 185; // món đậm calo → rau, canh nhẹ
-      const V = VEGS.filter((x) => dishOk(c, [], x[0]) && !clash(x[2]) && !(rich && x[1] > 50)), vg = V.length ? V[(n + alt) % V.length] : ["rau bạn ăn được", 50, ""];
-      const C = SOUPS.filter((x) => dishOk(c, x[4].split(" "), x[0]) && !clash(x[3]) && x[3] !== vg[2] && !(rich && x[1] > 35)), sp = C.length ? C[(n + alt) % C.length] : null;
-      const cb = dia ? (no % 2 ? ["bát cơm gạo lứt", 165, 4] : ["củ khoai lang luộc (150 g)", 130, 2]) : ["bát cơm trắng (bát ăn cơm vừa)", 195, 4];
+      const V = (healthy ? H_VEGS : VEGS).filter((x) => dishOk(c, (x[3] || "").split(" "), x[0]) && !clash(x[2]) && !(rich && x[1] > 50)), vg = V.length ? V[(n + alt) % V.length] : ["rau bạn ăn được", 50, ""];
+      const C = healthy ? H_SAUCES.filter((x) => dishOk(c, x[3].split(" "), x[0])) : SOUPS.filter((x) => dishOk(c, x[4].split(" "), x[0]) && !clash(x[3]) && x[3] !== vg[2] && !(rich && x[1] > 35)), sp = C.length ? C[(n + alt) % C.length] : null;
+      const HC = healthy ? H_CARBS.filter((x) => dishOk(c, x[3].split(" "), x[0]) && !(x[4] && b.k > 600)) : [];
+      const home = dia ? (no % 2 ? ["bát cơm gạo lứt", 165, 4] : ["củ khoai lang luộc (150 g)", 130, 2]) : ["bát cơm trắng (bát ăn cơm vừa)", 195, 4];
+      // healthy: xoay vòng loại tinh bột, nhưng loại nào khớp calo hơn hẳn thì được chọn trước
+      const cbs = HC.length ? HC.map((_, j) => HC[(n + alt + j) % HC.length]) : [home];
       // chọn cỡ món chính (nửa lòng bàn tay = 50 g) + cơm (nửa bát) sao cho tổng sát mức calo — số tính đúng bằng lượng app ghi ra
       const k0 = vg[1] + (sp ? sp[1] : 0), p0 = 3 + (sp ? sp[2] : 0), top = pr.x.includes("plant") ? 300 : b.k > 800 ? 250 : 200;
       let best = null;
-      for (let g = kid ? 50 : 100; g <= top; g += 50) for (let q = 0.5; q <= (dia ? 1.5 : b.k > 800 ? 3.5 : 2.5); q += 0.5) {
-        const k = k0 + pr.k * g / 100 + cb[1] * q, v = score(k, p0 + pr.p * g / 100 + cb[2] * q);
-        if (!best || v < best.v) best = { v, g, q };
-      }
+      for (let g = kid ? 50 : 100; g <= top; g += 50) for (let q = 0.5; q <= (dia ? 1.5 : b.k > 800 ? 3.5 : 2.5); q += 0.5) cbs.forEach((cb, j) => {
+        const k = k0 + pr.k * g / 100 + cb[1] * q, v = score(k, p0 + pr.p * g / 100 + cb[2] * q) + (j ? 20 + j : 0);
+        if (!best || v < best.v) best = { v, g, q, cb };
+      });
+      const cb = best.cb;
       add(`${best.g} g ${pr.n}`, pr.k * best.g / 100, pr.p * best.g / 100, pr.cook);
       add(`1 đĩa ${vg[0]}`, vg[1], 3);
-      if (sp) add(`1 bát ${sp[0]}`, sp[1], sp[2]);
+      if (sp) add(healthy ? sp[0] : `1 bát ${sp[0]}`, sp[1], sp[2]);
       add(`${best.q.toString().replace(".", ",")} ${cb[0]}`, cb[1] * best.q, cb[2] * best.q);
     }
     const tk = it.reduce((a, x) => a + x.k, 0), tp = it.reduce((a, x) => a + x.p, 0);
@@ -1018,7 +1078,7 @@
     const m = buildMeal(c, slot);
     if (m.b.over) return `<div class="sect">Gợi ý ${slot.lbl}</div><div class="card"><p class="small">Hôm nay đã ăn đủ calo mục tiêu. Nếu đói: <b>1–2 đĩa rau luộc + ${restr().veg ? "100 g đậu phụ hoặc mì căn" : "100 g ức gà/cá hoặc 2 lòng trắng trứng"}</b> (~150 kcal) — no mà không vượt nhiều.</p></div>`;
     return `<div class="sect">Gợi ý ${slot.lbl} <span class="muted" style="text-transform:none;letter-spacing:0">· nên ăn ${slot.win}</span></div><div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:baseline"><h3>~${n0(m.tk)} kcal · ${n0(m.tp)} g đạm</h3><button class="btn small sec" data-act="mealSwap:${slot.id}">Đổi món</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h3>~${n0(m.tk)} kcal · ${n0(m.tp)} g đạm</h3><button class="btn small sec" data-act="mealSwap:${slot.id}">Đổi món</button></div>${kindSeg(today, slot)}
       ${m.b.why ? `<p class="hint">Mục tiêu bữa ~${n0(m.b.k)} kcal · ${m.b.p} g đạm — ${m.b.why}.</p>` : `<p class="hint">Mục tiêu bữa ~${n0(m.b.k)} kcal · ${m.b.p} g đạm.</p>`}
       <div class="list mt8">${m.it.map((x) => `<div class="row"><span class="t"><b style="font-weight:500">${x.t}</b></span><span class="v" style="white-space:nowrap">${n0(x.k)}<small class="muted"> kcal${x.p ? " · " + x.p + " g" : ""}</small></span></div>`).join("")}</div>
       ${m.notes.length ? `<p class="small mt8">${m.notes.join(" ")}</p>` : ""}
@@ -1291,7 +1351,7 @@
   const simpleMeal = (c, s) => buildMeal(c, s);
   function simpleDishes(c, s) {
     const a = simpleMeal(c, s).it.map((x) => plainFood(x.t)).filter((t) => t && !/^1 bát canh/i.test(t))
-      .map((t) => t.replace(/\s*\([^()\d]*,[^()]*\)/, "").replace(/(rau xanh) luộc.*/, "$1")), rice = a.findIndex((t) => /bát cơm|khoai lang/i.test(t));
+      .map((t) => t.replace(/\s*\([^()\d]*,[^()]*\)/, "").replace(/(rau xanh) luộc.*/, "$1")), rice = a.findIndex((t) => /^(nửa|[\d,]+) (bát|củ|bắp) /i.test(t));
     if (rice > 0) a.unshift(a.splice(rice, 1)[0]);
     return a.length ? a.slice(0, 5) : ["1 phần trái cây"];
   }
@@ -1389,11 +1449,11 @@
       m.notes.forEach((n) => notes.add(n));
       if (m.b.over) return `<div class="card s-meal"><p class="s-lb">${capF(s.lbl)}</p><p class="s-sub">Hôm nay đã ăn đủ. Nếu đói thì ăn rau luộc với chút ${restr().veg ? "đậu phụ" : "thịt nạc hoặc cá"}.</p></div>`;
       const ck = m.it.find((x) => x.cook);
-      return `<div class="card s-meal" data-k="${m.tk}" data-b="${m.b.k}"><div class="s-mh"><p class="s-lb">${capF(s.lbl)}${hide ? "" : ` · ${n0(Math.round(m.tk / 10) * 10)} calo`}</p>${s.id === "chieu" ? "" : `<button class="btn small sec" data-act="sSwap:${d}:${s.id}">Đổi món</button>`}</div><ul class="s-dish">${m.it.map((x) => plainFood(x.t)).filter(Boolean).map((t) => `<li>${t}</li>`).join("")}</ul>${ck ? `<details class="s-cook"><summary>Cách nấu món chính</summary><ol>${ck.cook.split("|").map((x) => `<li>${x}</li>`).join("")}</ol></details>` : ""}</div>`;
+      return `<div class="card s-meal" data-k="${m.tk}" data-b="${m.b.k}"><div class="s-mh"><p class="s-lb">${capF(s.lbl)}${hide ? "" : ` · ${n0(Math.round(m.tk / 10) * 10)} calo`}</p>${s.id === "chieu" ? "" : `<button class="btn small sec" data-act="sSwap:${d}:${s.id}">Đổi món</button>`}</div>${kindSeg(d, s)}<ul class="s-dish">${m.it.map((x) => plainFood(x.t)).filter(Boolean).map((t) => `<li>${t}</li>`).join("")}</ul>${ck ? `<details class="s-cook"><summary>Cách nấu món chính</summary><ol>${ck.cook.split("|").map((x) => `<li>${x}</li>`).join("")}</ol></details>` : ""}</div>`;
     };
     const now = slotsLeft().map((s) => cardOf(s, simpleMeal(c, s), today)).join("");
     const next = slotsOn().map((s) => cardOf(s, buildMeal(c, s, tm, { k: Math.round(clamp(kc * s.sh, 0, kc * 0.42) / 10) * 10, p: clamp(c.protein * s.sh, s.id === "chieu" ? 8 : 15, hasCond(c, "kidney") ? 25 : 55), why: "", over: false }), tm)).join("");
-    const html = `${hide ? "" : `<p class="hint">Đổi món nào thì app cũng tự chỉnh lượng để giữ mức calo.</p>`}${now ? `<div class="sect">Hôm nay</div>${now}` : ""}<div class="sect">Ngày mai</div>${next}<p class="hint">Lượng ngày mai có thể thay đổi chút ít theo bữa đã ăn.</p>${notes.size ? `<div class="warn y">${ICON.info}<div>${[...notes].join(" ")}</div></div>` : ""}`;
+    const html = `${hide ? "" : `<p class="hint">Đổi kiểu hay đổi món, app đều tự chỉnh lượng để giữ mức calo.</p>`}${now ? `<div class="sect">Hôm nay</div>${now}` : ""}<div class="sect">Ngày mai</div>${next}<p class="hint">Lượng ngày mai có thể thay đổi chút ít theo bữa đã ăn.</p>${notes.size ? `<div class="warn y">${ICON.info}<div>${[...notes].join(" ")}</div></div>` : ""}`;
     if (!again || !Sheet.el) return Sheet.open("Chuẩn bị các bữa sau", html);
     const y = Sheet.body().scrollTop, z = Sheet.el.scrollTop; Sheet.body().innerHTML = html; Sheet.body().scrollTop = y; Sheet.el.scrollTop = z;
   }
@@ -3622,7 +3682,7 @@
     const el = e.target.closest("[data-act],[data-tab]");
     if (!el) return;
     if (el.dataset.tab) { if (tab !== el.dataset.tab) { tab = el.dataset.tab; history.replaceState(null, "", "#" + tab); render(); scrollTo({ top: 0, behavior: RM ? "auto" : "smooth" }); } else scrollTo({ top: 0, behavior: RM ? "auto" : "smooth" }); return; }
-    const [act, a1, a2] = el.dataset.act.split(":");
+    const [act, a1, a2, a3] = el.dataset.act.split(":");
     if (Sheet.el && Sheet.el.dataset.bell && el.closest(".sheet") && !["sheetClose", "mealSnap", "pushOn", "pushOff", "bellReadAll"].includes(act)) Sheet.close();
     const A = {
       wizard: () => wizard(a1 ? +a1 : 0),
@@ -3791,6 +3851,7 @@
       mealSkip: () => { const s = SLOTS.find((x) => x.id === a1), c = calc(); mealMark(dk())[a1] = "skip"; save(); pushMark(); render();
         toast(`Đã ghi bỏ ${s.lbl}`);
         if (hasCond(c, "diabetes") || hasCond(c, "reflux")) Sheet.open(`Bỏ ${s.lbl} — lưu ý`, `<p>${hasCond(c, "diabetes") ? "Nếu thấy <b>run tay, vã mồ hôi, chóng mặt, hoa mắt</b> → ăn ngay 15 g đường (½ ly nước cam hoặc 3 viên kẹo), 15 phút sau đo lại đường huyết." : "Đừng để đói quá 4 giờ — ăn nhẹ 1 hộp sữa chua hoặc 1 quả chuối."}</p><p class="small mt8">Bữa sau app chia lại calo nhưng không cho ăn bù quá 40% cả ngày.</p><div class="btns mt12"><button class="btn" data-act="sheetClose">Đã hiểu</button></div>`); },
+      mealKind: () => { setKind(a1, a2, a3); render(); if (Sheet.el && Sheet.el.querySelector(".s-meal")) simpleMenu(true); },
       mealSwap: () => { altNext(dk(), a1); render(); },
       pushOn: () => pushOn(),
       pushOff: () => pushOff(),
