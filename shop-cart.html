@@ -1080,6 +1080,21 @@
               ]);
 
 
+            /* Phân loại đã ngừng bán còn nằm trong giỏ: chỉ đánh dấu món đó, không chặn cả giỏ */
+            if (
+              String(quoteResult.error?.message || "").includes("Không tìm thấy SKU đang bán")
+            ) {
+
+              return {
+                ...item,
+                quantity: quantity,
+                backend_sold_out: true,
+                backend_discontinued: true
+              };
+
+            }
+
+
             if (
               quoteResult.error
             ) {
@@ -1308,6 +1323,9 @@
                   *
                   quantity
                 ),
+
+              backend_discontinued:
+                false,
 
               backend_sold_out:
                 variantData.is_sold_out
@@ -1838,6 +1856,18 @@
     return cart.filter(function (x) { return x.combo_id === comboId; });
   }
 
+  function soldOutNoticeHtml(item) {
+    if (item.backend_sold_out !== true) return "";
+    return `
+      <div class="variant-name" data-sold-out-notice style="margin-top:7px;padding:8px 9px;border-radius:9px;border:1px solid rgba(255,190,80,.35);background:rgba(255,190,80,.08);color:#ffcf73;line-height:1.45;">
+        ⚠️ ${item.backend_discontinued
+          ? "Phân loại này đã ngừng bán. Anh/chị bấm XÓA, rồi vào lại sản phẩm chọn phân loại mới."
+          : "Phân loại này tạm hết hàng. Anh/chị bấm XÓA hoặc chọn phân loại khác."}
+      </div>
+    `;
+  }
+
+
   function isComboGroup(cart, item) {
     return !!item.combo_id && comboGroup(cart, item.combo_id).length >= 2;
   }
@@ -1859,7 +1889,7 @@
             🎁 COMBO Vợt ESS/ON + Giày Kaitashi
           </a>
           ${lines.map(function (x) {
-            return `<div class="variant-name">${escapeHtml(x.product_name)}: ${escapeHtml(x.variant_name || "")}</div>`;
+            return `<div class="variant-name">${escapeHtml(x.product_name)}: ${escapeHtml(x.variant_name || "")}</div>` + soldOutNoticeHtml(x);
           }).join("")}
           <div class="variant-name" style="margin-top:5px;color:#ffc934;">✓ Freeship • Tặng áo ESS/ON + tất Kaitashi</div>
           <div class="item-price">${money(unit)}</div>
@@ -2017,7 +2047,7 @@
     checkoutBlockedMessage =
       soldOutCartItems.length
         ?
-          "Sản phẩm " + (soldOutCartItems[0].product_name || "") + " (" + (soldOutCartItems[0].backend_variant_name || soldOutCartItems[0].variant_name || "") + ") đã tạm hết hàng. Anh/chị xoá khỏi giỏ hoặc chọn phân loại khác trước khi đặt hàng."
+          "Sản phẩm " + (soldOutCartItems[0].product_name || "") + " (" + (soldOutCartItems[0].backend_variant_name || soldOutCartItems[0].variant_name || "") + ") " + (soldOutCartItems[0].backend_discontinued ? "đã ngừng bán phân loại này. Anh/chị bấm XÓA rồi chọn lại phân loại mới trước khi đặt hàng." : "đã tạm hết hàng. Anh/chị xoá khỏi giỏ hoặc chọn phân loại khác trước khi đặt hàng.")
         :
           hasInvalidSelections
             ?
@@ -2235,7 +2265,7 @@
                       :
                         ""
                   }
-                  ${missingSelectionsHtml}
+                  ${soldOutNoticeHtml(item) || missingSelectionsHtml}
 
                   <div class="item-price">
                     ${money(
@@ -2515,6 +2545,10 @@
     ) {
 
       checkoutLabel.textContent =
+        soldOutCartItems.length
+          ?
+            "CÓ SẢN PHẨM HẾT HÀNG"
+          :
         hasInvalidSelections
           ?
             "CẦN CHỌN ĐỦ PHÂN LOẠI"
@@ -2531,6 +2565,10 @@
 
 
     checkoutTotal.textContent =
+      soldOutCartItems.length
+        ?
+          "Xoá để đặt tiếp"
+        :
       hasInvalidSelections
         ?
           "Chưa đủ thông tin"

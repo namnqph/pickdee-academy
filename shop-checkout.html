@@ -4413,6 +4413,21 @@
             ]);
 
 
+          /* Phân loại đã ngừng bán còn nằm trong giỏ: chỉ đánh dấu món đó, không chặn cả giỏ */
+          if (
+            String(quoteResult.error?.message || "").includes("Không tìm thấy SKU đang bán")
+          ) {
+
+            return {
+              ...item,
+              quantity: quantity,
+              backend_sold_out: true,
+              backend_discontinued: true
+            };
+
+          }
+
+
           if (
             quoteResult.error
           ) {
@@ -4634,6 +4649,9 @@
               data?.pricing_type
               ||
               "retail",
+
+            backend_discontinued:
+              false,
 
             backend_sold_out:
               variantData.is_sold_out
@@ -7127,7 +7145,7 @@ function shippingQuote(
       ) {
 
         showMessage(
-          "Sản phẩm " + (soldOutCheckoutItems[0].product_name || "") + " (" + (soldOutCheckoutItems[0].backend_variant_name || soldOutCheckoutItems[0].variant_name || "") + ") đã tạm hết hàng. Anh/chị quay lại giỏ hàng xoá sản phẩm này hoặc chọn phân loại khác rồi đặt lại.",
+          "Sản phẩm " + (soldOutCheckoutItems[0].product_name || "") + " (" + (soldOutCheckoutItems[0].backend_variant_name || soldOutCheckoutItems[0].variant_name || "") + ") " + (soldOutCheckoutItems[0].backend_discontinued ? "đã ngừng bán phân loại này" : "đã tạm hết hàng") + ". Anh/chị quay lại giỏ hàng xoá sản phẩm này hoặc chọn phân loại khác rồi đặt lại.",
           "error"
         );
 
