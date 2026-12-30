@@ -1093,10 +1093,10 @@
   const bellSeen = () => (S.seen.bell2 ||= []);
   function updateBell() {
     const box = $("#navAct"); if (!box) return;
-    if (simpleOn()) { box.innerHTML = ""; syncAppBadge(missedSlots().length ? 1 : 0); return; }
+    if (simpleOn()) { box.innerHTML = `<button class="bell press acct" data-act="profile" aria-label="Hồ sơ của tôi">${ACCT_SVG}</button>`; syncAppBadge(missedSlots().length ? 1 : 0); return; }
     let n = 0; try { const seen = new Set(bellSeen()); n = bellItems().filter((x) => !seen.has(x.k)).length; } catch (e) { console.warn("bell", e); }
     syncAppBadge(n);
-    box.innerHTML = `${simpleSet() && peek ? `<button class="chip on" style="height:36px" data-act="sBack">‹ Về bản đơn giản</button>` : ""}<button class="bell press acct" data-act="acct" aria-label="Tài khoản">${ACCT_SVG}${cloudOn() && S.cloud.pw !== 0 ? "" : '<span class="adot"></span>'}</button><button class="bell press" data-act="bell" aria-label="Thông báo${n ? ` — ${n} mới` : ""}">${BELL_SVG}${n ? `<span class="bdg">${n > 9 ? "9+" : n}</span>` : ""}</button>`;
+    box.innerHTML = `${simpleSet() && peek ? `<button class="chip on" style="height:36px" data-act="sBack">‹ Về bản đơn giản</button>` : ""}<button class="bell press acct" data-act="profile" aria-label="Hồ sơ của tôi">${ACCT_SVG}${cloudOn() && S.cloud.pw !== 0 ? "" : '<span class="adot"></span>'}</button><button class="bell press" data-act="bell" aria-label="Thông báo${n ? ` — ${n} mới` : ""}">${BELL_SVG}${n ? `<span class="bdg">${n > 9 ? "9+" : n}</span>` : ""}</button>`;
   }
   // số đỏ trên biểu tượng app ngoài màn hình chính = số chưa đọc trên chuông (sw.js đọc cache "pd-badge" khi có thông báo mới lúc app đóng)
   function syncAppBadge(n) {
@@ -1258,10 +1258,9 @@
   function simpleMore() {
     const d = new Date().getDay(), s = buildPlan().sess[d];
     const row = (a, t, x) => `<button class="row" data-act="${a}"><span class="t"><b>${t}</b><small>${x}</small></span>${ICON.chev}</button>`;
-    Sheet.open("Xem thêm", `<div class="list">${row("weigh", "Ghi cân nặng", `Lần gần nhất: ${n1(latestW() ?? calc().w)} kg`)}${row("sleepLog", "Ghi giấc ngủ", "Đêm qua ngủ mấy giờ")}${row("session:" + d, "Bài tập hôm nay", esc(s.title))}${row("bell", "Thông báo", "Các lời nhắc của app")}${row("acct", "Tài khoản", cloudOn() ? "Đã đăng nhập, dữ liệu tự sao lưu" : "Chưa đăng nhập")}${row("sFull", "Mở bản đầy đủ", "Nhiều số liệu hơn, tự quay về màn hình này sau")}</div>`);
+    Sheet.open("Xem thêm", `<div class="list">${row("weigh", "Ghi cân nặng", `Lần gần nhất: ${n1(latestW() ?? calc().w)} kg`)}${row("sleepLog", "Ghi giấc ngủ", "Đêm qua ngủ mấy giờ")}${row("session:" + d, "Bài tập hôm nay", esc(s.title))}${row("bell", "Thông báo", "Các lời nhắc của app")}${row("profile", "Hồ sơ của tôi", "Tên, sức khoẻ, mục tiêu, tài khoản")}${row("sFull", "Mở bản đầy đủ", "Nhiều số liệu hơn, tự quay về màn hình này sau")}</div>`);
   }
-  const nameRow = () => `<button class="row" data-act="sName"><span class="t"><b>Tên gọi</b><small>${esc(callName()) || "Chưa có, thêm để app chào bằng tên"}</small></span>${ICON.chev}</button>`;
-  const simpleSwitch = () => `<div class="list mt12">${nameRow()}<button class="row" data-act="sToggle"><span class="t"><b>${simpleSet() ? "Tắt" : "Bật"} chế độ đơn giản</b><small>${simpleSet() ? "Quay về giao diện đầy đủ" : "Một màn hình, chữ to, lời dễ hiểu"}</small></span>${ICON.chev}</button></div>`;
+  const simpleSwitch = () => calc() ? "" : `<div class="list mt12"><button class="row" data-act="sToggle"><span class="t"><b>${simpleSet() ? "Tắt" : "Bật"} chế độ đơn giản</b><small>${simpleSet() ? "Quay về giao diện đầy đủ" : "Một màn hình, chữ to, lời dễ hiểu"}</small></span>${ICON.chev}</button></div>`;
   // Kết quả chụp: ĐÃ tự lưu; mọi lần chỉnh sau đó cập nhật đúng dòng đã lưu, không thêm dòng mới
   function simpleSave(pf) {
     const d = pf.d, on = d.items.filter((_, i) => pf.keep[i]), m = (k) => Math.round(d.items.reduce((a, it, i) => a + (pf.keep[i] ? (it[k] || 0) * pf.mult[i] : 0), 0));
@@ -1298,7 +1297,32 @@
     const s = SLOTS.find((x) => x.id === id), k = stampTarget(calc()) * s.sh, hide = hasCond(calc(), "eating");
     Sheet.open(`${capF(s.lbl)} ăn cỡ nào?`, `<div class="list">${[["Ăn ít", 0.7], ["Ăn vừa", 1], ["Ăn nhiều", 1.35]].map(([n, m]) => `<button class="row" style="min-height:64px" data-act="mealEst:${id}:${m}"><span class="t"><b>${n}</b>${hide ? "" : `<small>Bằng khoảng ${bowls(k * m)}, tính cả thức ăn</small>`}</span>${ICON.chev}</button>`).join("")}</div><button class="btn sec" data-act="addFoodFor:${id}">Tìm theo tên món</button>`);
   }
+  /* =============== HỒ SƠ CỦA TÔI (30/12) — mọi thông tin người dùng ở 1 chỗ, mở bằng 👤 (cả 2 giao diện) =============== */
+  function profileSheet() {
+    const c = calc(); if (!c) return acctSheet();
+    const n = callName(), DIET = { veg: "ăn chay", vegan: "ăn thuần chay" };
+    const row = (a, t, x, tag = "") => `<button class="row" data-act="${a}"><span class="t"><b>${t}</b><small>${x}</small></span>${tag}${ICON.chev}</button>`;
+    const heal = [...c.conds.map((x) => esc(x.name)), S.health.allergy ? "dị ứng/không ăn: " + esc(S.health.allergy) : "", DIET[S.health.diet] || ""].filter(Boolean).join(", ");
+    const needPwd = cloudOn() && S.cloud.pw === 0;
+    Sheet.open("Hồ sơ của tôi", `<div class="pf-top"><span class="pf-av">${n ? esc([...n.split(" ").at(-1)][0].toUpperCase()) : ACCT_SVG}</span><b>${esc(n) || "Chưa có tên"}</b><small>${c.male ? "Nam" : "Nữ"} · ${c.a} tuổi · ${c.h} cm · ${n1(latestW() ?? c.w)} kg</small></div>
+      <div class="list">${row("pfEdit", "Thông tin cá nhân", n ? "Tên, tuổi, chiều cao" : "Thêm tên để app chào bạn")}${row("weigh", "Cân nặng", `${n1(latestW() ?? c.w)} kg`)}${row("wizard:1", "Sức khoẻ", heal || "Bệnh lý, dị ứng, chế độ ăn", parqYes().length ? '<span class="tag bad">Lưu ý</span>' : "")}${row("wizard:2", "Mục tiêu", GOALS[c.type].t + (num(S.goal.targetW) ? ` · tới ${n1(num(S.goal.targetW))} kg` : ""))}${row("wizard:3", "Lịch tập", `${S.train.days} buổi mỗi tuần`)}</div>
+      <div class="list">${row("acct", "Tài khoản và sao lưu", !cloudOn() ? "Chưa đăng nhập" : `${esc(maskPhone(S.cloud.phone))} · ${needPwd ? "chưa đặt mật khẩu" : "tự sao lưu"}`, !cloudOn() || needPwd ? '<span class="tag mild">Cần làm</span>' : "")}${row("sToggle", simpleSet() ? "Tắt chế độ đơn giản" : "Bật chế độ đơn giản", simpleSet() ? "Quay về giao diện đầy đủ" : "Một màn hình, chữ to, lời dễ hiểu")}</div>`);
+  }
+  // sửa trên bản nháp, hợp lệ mới lưu (số sai giữa chừng không làm hỏng chỉ số)
+  function profileEdit() {
+    const p = S.profile, f = (id, t, v, u, o) => `<div class="field"><label for="${id}">${t}</label><input id="${id}" value="${esc(v ?? "")}" ${o}>${u ? `<span class="u">${u}</span>` : ""}</div>`;
+    Sheet.open("Thông tin cá nhân", `<div class="list">${f("pfN", "Tên gọi", callName(), "", 'type="text" maxlength="30" autocomplete="given-name" autocapitalize="words" placeholder="Ví dụ: Lan"')}<div class="field"><label for="pfS">Giới tính</label><select id="pfS"><option value="f" ${p.sex === "f" ? "selected" : ""}>Nữ</option><option value="m" ${p.sex !== "f" ? "selected" : ""}>Nam</option></select></div>${f("pfA", "Tuổi", p.age, "tuổi", 'inputmode="numeric"')}${f("pfH", "Chiều cao", p.height, "cm", 'inputmode="decimal"')}${cloudOn() ? "" : f("pfP", "Số điện thoại", p.phone, "", 'type="tel" inputmode="tel" placeholder="09xx xxx xxx"')}</div><button class="btn" data-act="pfSave">Lưu</button><button class="btn sec mt8" data-act="wizard:0">Số đo khác (vòng eo, cổ…)</button>`);
+  }
+  function profileSave() {
+    const v = (id) => (($("#" + id) || {}).value || "").trim(), a = num(v("pfA").replace(",", ".")), h = num(v("pfH").replace(",", ".")), ph = v("pfP");
+    if (!(a >= 14 && a <= 90)) return toast("Tuổi từ 14 đến 90");
+    if (!(h >= 120 && h <= 230)) return toast("Chiều cao từ 120 đến 230 cm");
+    if (ph && !validPhone(ph)) return toast("Số điện thoại chưa đúng");
+    Object.assign(S.profile, { name: v("pfN"), sex: v("pfS"), age: String(a), height: String(h) }); if (ph) S.profile.phone = validPhone(ph);
+    save(); if (ph) cloudAuto(); render(); profileSheet(); toast("Đã lưu hồ sơ");
+  }
   const SIMPLE_ACT = {
+    profile: () => profileSheet(), pfEdit: () => profileEdit(), pfSave: () => profileSave(),
     sName: () => { Sheet.open("Tên của bạn", `<p class="s-sub" style="margin:0 0 12px">App sẽ chào bằng tên này mỗi khi mở.</p><div class="list"><div class="field"><label for="nmIn">Tên gọi</label><input id="nmIn" type="text" maxlength="30" autocomplete="given-name" autocapitalize="words" placeholder="Ví dụ: Lan" value="${esc(callName())}" style="width:60%"></div></div><button class="btn" data-act="sNameSave">Lưu</button>`); setTimeout(() => { const i = $("#nmIn"); i && i.focus(); }, RM ? 50 : 380); },
     sNameSave: () => { const v = $("#nmIn").value.trim(); if (!v) return toast("Nhập tên trước nhé"); S.profile.name = v; save(); Sheet.close(); render(); toast("Chào " + callName()); },
     sToggle: () => { S.simple = simpleSet() ? 0 : 1; peek = false; save(); Sheet.close(); render(); scrollTo(0, 0); toast(S.simple ? "Đã bật chế độ đơn giản" : "Đã về giao diện đầy đủ"); },
