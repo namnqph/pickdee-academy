@@ -74,7 +74,7 @@
     <button class="tab on" data-t="todo"><b id="c_todo">–</b>Cần giao</button>
     <button class="tab" data-t="ship"><b id="c_ship">–</b>Đang ship</button>
     <button class="tab" data-t="done"><b id="c_done">–</b>Đã giao</button>
-    <button class="tab" data-t="wait"><b id="c_wait">–</b>Chờ hàng lượt 2</button>
+    <button class="tab" data-t="wait"><b id="c_wait">–</b>Chờ hàng về</button>
   </div>
 
   <input class="search" id="q" type="search" placeholder="Tìm tên, SĐT, mã đơn, Elongate/Hybrid…" autocomplete="off">
@@ -102,7 +102,8 @@
     if (o.order_status === "shipping" || o.shipping_status === "shipped") return "ship";
     const note = String(o.internal_note || "");
     if (/CHỜ LƯỢT 2/i.test(note)) return "wait";
-    if (o._lot2 && !/NHẬP TAY/i.test(note)) return "wait";
+    // Đơn nhập tay: chỉ chờ hàng khi ghi chú khách có [ĐẶT TRƯỚC] (nhập tay cây có sẵn vẫn là "Cần giao")
+    if (o._lot2 && (!/NHẬP TAY/i.test(note) || /\[ĐẶT TRƯỚC\]/i.test(o.customer_note || ""))) return "wait";
     return "todo";
   }
 
@@ -117,7 +118,7 @@
   async function load() {
     $("msg").textContent = "";
     const r = await sb.from("shop_orders_admin")
-      .select("id,order_code,customer_name,phone,address_line,ward,province,order_status,shipping_status,payment_status,total_amount,amount_received,balance_review_status,internal_note,shipping_note,shipping_provider,tracking_code,created_at,shipped_at,completed_at")
+      .select("id,order_code,customer_name,phone,address_line,ward,province,order_status,shipping_status,payment_status,total_amount,amount_received,balance_review_status,customer_note,internal_note,shipping_note,shipping_provider,tracking_code,created_at,shipped_at,completed_at")
       .gte("created_at", SINCE)
       .neq("order_status", "cancelled")
       .order("created_at", { ascending: true })
@@ -235,12 +236,19 @@
     const btn = e.target.closest("[data-hand]");
     if (!btn) return;
     const id = btn.dataset.hand;
+    const o = orders.find(function (x) { return String(x.id) === String(id); });
+    const due = o ? owed(o) : 0;
+    // Còn thu tiền: ghi tiền ở trang đơn trước, chốt ở đây là mất dấu số còn thu (giống nút Telegram)
+    if (due > 0) {
+      $("msg").innerHTML = esc(o.order_code) + " còn thu " + money(due) + ". <a href=\"/shop-admin-order?id=" + o.id + "\" style=\"color:#ffc934\">Mở đơn ghi nhận tiền</a> rồi mới chốt đã giao.";
+      $("msg").scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     if (!armed[id]) {
+      $("msg").textContent = "";
       armed[id] = true;
       btn.classList.add("arm");
-      const o = orders.find(function (x) { return String(x.id) === String(id); });
-      const due = o ? owed(o) : 0;
-      btn.textContent = due > 0 ? "Đã thu " + money(due) + "? Bấm lại" : "Bấm lần nữa để chốt";
+      btn.textContent = "Bấm lần nữa để chốt";
       setTimeout(function () { if (armed[id]) { delete armed[id]; render(); } }, 4000);
       return;
     }
