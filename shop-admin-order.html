@@ -816,6 +816,17 @@
     };
   }
 
+  /* 31/12/2026 — Số tiền CHUYỂN KHOẢN còn thiếu (0 = đủ). Đơn chưa "paid" thì chỉ tính số đã ghi nhận;
+     dùng chung cho lưu vận chuyển + đổi trạng thái. COD không tính (thu khi giao). */
+  function transferDue(o, total) {
+    if (String(o?.payment_method || "") !== "bank_transfer") return 0;
+    const sum = Number(total ?? o?.total_amount ?? 0);
+    const got = Number(o?.amount_received || 0);
+    if (o?.payment_status === "paid" && got <= 0) return 0;
+    const due = sum - got;
+    return due >= 1000 ? due : 0;
+  }
+
   function preorderBanner(o) {
     const pre = preorderPay(o);
     if (!pre) return "";
@@ -6715,6 +6726,30 @@
 
             }
 
+            /* 31/12/2026 — thu đủ mới chuyển hàng: trước đây lưu mã vận đơn cho đơn chuyển khoản
+               chưa trả/còn thiếu thì đơn đi luôn, giao xong máy tự hoàn tất, không ai biết còn thu. */
+            const shipDue =
+              transferDue(
+                currentOrder,
+                customerTotalValue
+              );
+
+            if (
+              shippingStatusValue === "shipped"
+              &&
+              currentOrder.shipping_status !== "shipped"
+              &&
+              shipDue > 0
+              &&
+              !window.confirm(
+                "CÒN THU "
+                + money(shipDue)
+                + " của đơn chuyển khoản này.\n\nChỉ bấm OK nếu anh ĐÃ nhận đủ tiền ngoài web hoặc đồng ý gửi hàng trước. Vẫn gửi hàng?"
+              )
+            ) {
+              return;
+            }
+
 
             const updateData = {
 
@@ -6808,7 +6843,7 @@
                            refreshedShippingMessage.textContent =
                 shippingStatusValue === "shipped"
                   ?
-                    "✓ Đã lưu vận chuyển. Đơn đã chuyển sang Hoàn tất."
+                    "✓ Đã lưu vận chuyển. Đơn chuyển sang Đang giao."
                   :
                     "✓ Đã lưu vận chuyển.";
 
@@ -7206,7 +7241,7 @@
             "shop_order_carrier_tracking"
           )
           .select(
-            "provider,state,status_text,last_event_at,checked_at"
+            "provider,state,status_text,last_event_at,checked_at,fail_count"
           )
           .eq(
             "order_id",
@@ -7248,6 +7283,24 @@
           :
             "";
 
+      /* 31/12/2026: giữ lại nút "Tra hành trình" (textContent xoá mất); hãng chặn tra tự động
+         (GHN bắt captcha) thì nói thẳng, đừng hứa tự hoàn tất. */
+      const lookupLink =
+        box.querySelector("a");
+
+      if (
+        Number(data.fail_count || 0) >= 6
+        &&
+        !data.status_text
+      ) {
+        box.textContent =
+          "🚚 "
+          + String(data.provider || "Hãng vận chuyển").toUpperCase()
+          + " đang không cho tra tự động. Bấm tra hành trình, khách nhận rồi thì bấm \"Khách đã nhận\".";
+        if (lookupLink) box.append(document.createElement("br"), lookupLink);
+        return;
+      }
+
       box.textContent =
         "🚚 "
         +
@@ -7270,6 +7323,8 @@
             :
               ""
         );
+
+      if (lookupLink) box.append(document.createElement("br"), lookupLink);
 
     }
     catch (_) {}
@@ -7346,6 +7401,11 @@
       const preDue =
         preorderPay(currentOrder);
 
+      /* Đơn đặt trước CHƯA xác nhận tiền: remaining tính theo mức khách chọn nên có thể = 0 */
+      if (preDue && currentOrder?.payment_status !== "paid") {
+        preDue.remaining = Math.max(preDue.remaining, transferDue(currentOrder));
+      }
+
       if (
         preDue
         &&
@@ -7404,11 +7464,7 @@
           orderTotal - recorded;
 
         if (
-          String(currentOrder?.payment_method || "") === "bank_transfer"
-          &&
-          recorded > 0
-          &&
-          shortfall >= 1000
+          transferDue(currentOrder) > 0
         ) {
 
           const shortMsg =
@@ -7422,7 +7478,7 @@
               "message error";
 
             shortMsg.textContent =
-              "Bill thật của đơn này chỉ "
+              (recorded > 0 ? "Bill thật của đơn này chỉ " : "Đơn chuyển khoản này mới ghi nhận ")
               + money(recorded)
               + " · CÒN THU "
               + money(shortfall)
