@@ -1534,14 +1534,6 @@
       cfg.SUPABASE_PUBLISHABLE_KEY
     );
 
-  /* =====================================================
-     API HÀNH CHÍNH VIỆT NAM 2025
-  ====================================================== */
-
-  const VIETNAM_API =
-    "https://provinces.open-api.vn/api/v2";
-
-
   const CACHE_TIME =
     7 * 24 * 60 * 60 * 1000;
 
@@ -1657,36 +1649,6 @@
   }
 
 
-  async function fetchJson(
-    url
-  ) {
-
-    const response =
-      await fetch(
-        url,
-        {
-          headers: {
-            Accept:
-              "application/json"
-          }
-        }
-      );
-
-
-    if (!response.ok) {
-
-      throw new Error(
-        `HTTP ${response.status}`
-      );
-
-    }
-
-
-    return await response.json();
-
-  }
-
-
   function getCache(
     key
   ) {
@@ -1770,48 +1732,39 @@
      LOAD 34 TỈNH / THÀNH
   ====================================================== */
 
+  /* 01/01/2027: lấy thẳng danh mục PickDee thay web ngoài. Web ngoài viết "Hòa", PickDee viết "Hoà"
+     → 400+ phường/xã không khớp mã, Coach không được tính khoảng cách khi ghép học viên. */
   async function getProvinces() {
 
     const cacheKey =
-      "pickdee_vn_provinces_v2";
-
+      "pickdee_vn_provinces_v3";
 
     const cached =
-      getCache(
-        cacheKey
-      );
+      getCache(cacheKey);
 
-
-    if (
-      Array.isArray(cached)
-      &&
-      cached.length
-    ) {
-
+    if (Array.isArray(cached) && cached.length) {
       return cached;
-
     }
 
+    const { data, error } =
+      await sb
+        .from("dm_khu_vuc")
+        .select("ma_khu_vuc, tinh_thanh")
+        .eq("dang_hoat_dong", true)
+        .order("tinh_thanh", { ascending: true });
 
-    const data =
-      await fetchJson(
-        `${VIETNAM_API}/p/`
-      );
-
+    if (error) {
+      throw error;
+    }
 
     const rows =
-      Array.isArray(data)
-        ?
-        data
-        :
-        [];
+      (data || [])
+        .map(row => ({ code: row.ma_khu_vuc, name: row.tinh_thanh }))
+        .sort((a, b) => a.name.localeCompare(b.name, "vi"));
 
-
-    setCache(
-      cacheKey,
-      rows
-    );
-
+    if (rows.length) {
+      setCache(cacheKey, rows);
+    }
 
     return rows;
 
@@ -1823,47 +1776,34 @@
   ) {
 
     const cacheKey =
-      `pickdee_vn_wards_v2_${provinceCode}`;
-
+      `pickdee_vn_wards_v3_${provinceCode}`;
 
     const cached =
-      getCache(
-        cacheKey
-      );
+      getCache(cacheKey);
 
-
-    if (
-      Array.isArray(cached)
-      &&
-      cached.length
-    ) {
-
+    if (Array.isArray(cached) && cached.length) {
       return cached;
-
     }
 
+    const { data, error } =
+      await sb
+        .from("dm_xa_phuong")
+        .select("ten_xa_phuong")
+        .eq("ma_khu_vuc", provinceCode)
+        .eq("dang_hoat_dong", true)
+        .order("ten_xa_phuong", { ascending: true });
 
-    const data =
-      await fetchJson(
-        `${VIETNAM_API}/w/?province=${encodeURIComponent(
-          provinceCode
-        )}`
-      );
-
+    if (error) {
+      throw error;
+    }
 
     const rows =
-      Array.isArray(data)
-        ?
-        data
-        :
-        [];
+      (data || [])
+        .map(row => ({ name: row.ten_xa_phuong }));
 
-
-    setCache(
-      cacheKey,
-      rows
-    );
-
+    if (rows.length) {
+      setCache(cacheKey, rows);
+    }
 
     return rows;
 
@@ -2150,6 +2090,14 @@
           await getWards(
             provinceCode
           );
+
+        if (
+          areaSelect.options[
+            areaSelect.selectedIndex
+          ]?.dataset?.code !== provinceCode
+        ) {
+          return;
+        }
 
 
         if (

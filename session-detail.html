@@ -1394,7 +1394,7 @@ window.addEventListener(
                       class="group-attendance-btn"
                       data-registration-id="${participant.registrationId}"
                       data-status="Vắng"
-                      ${sessionClosed ? "disabled" : ""}
+                      ${sessionClosed || currentStatus ? "disabled" : ""}
                       style="
                         background:#fff;
                         color:#0e0e0e;
@@ -1666,7 +1666,9 @@ if (!confirmed) {
                       btn => {
 
                         btn.disabled =
-                          false;
+                          attendanceMap.has(
+                            Number(btn.dataset.registrationId)
+                          );
 
                       }
                     );

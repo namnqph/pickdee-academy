@@ -835,6 +835,23 @@
 
       }
 
+      /* Gõ "80" hoặc "80.000" thì ô số đọc thành 80 → danh bạ hiện 80đ/giờ */
+      if (
+        [priceMinValue, priceMaxValue].some(
+          v => v > 0 && v < 1000
+        )
+      ) {
+
+        message.className =
+          "message error";
+
+        message.textContent =
+          "Giá tính bằng đồng, gõ liền không dấu chấm. Ví dụ: 80000.";
+
+        return;
+
+      }
+
       if (
         priceMinValue > 0
         &&

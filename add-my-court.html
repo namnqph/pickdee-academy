@@ -1404,6 +1404,21 @@
         return;
       }
 
+      /* Gõ "80" hoặc "80.000" thì ô số đọc thành 80 → danh bạ hiện 80đ/giờ */
+      if (
+        [priceMin, priceMax].some(
+          v => v !== null && v !== 0 && v < 1000
+        )
+      ) {
+
+        showMessage(
+          "error",
+          "❌ Giá tính bằng đồng, gõ liền không dấu chấm. Ví dụ: 80000."
+        );
+
+        return;
+      }
+
 
       submitBtn.disabled =
         true;
@@ -1524,7 +1539,7 @@
 
         showMessage(
           "success",
-          "✅ PickDee đã nhận thông tin sân. Chúng tôi sẽ kiểm tra trước khi đưa lên danh bạ."
+          "✅ PickDee đã nhận thông tin sân. Chúng tôi sẽ kiểm tra trước khi đưa lên danh bạ. Khi sân đã hiện, mở trang sân và bấm \"Đây là sân của tôi\" để tự cập nhật giá, giờ mở cửa."
         );
 
 
