@@ -36,6 +36,7 @@
     .name { font-weight: 900; font-size: 16px; }
     .item { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #0f0f0f; font-size: 14px; font-weight: 700; }
     .addr { margin-top: 6px; font-size: 13px; color: rgba(255,255,255,.72); }
+    .ask { margin-top: 6px; font-size: 13px; font-weight: 700; color: #ffc934; white-space: pre-line; }
     .note { margin-top: 6px; font-size: 12px; color: rgba(255,255,255,.5); white-space: pre-line; }
     .warn { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255,110,110,.14); color: #ffb3b3; font-size: 13px; font-weight: 800; }
     .ok { margin-top: 8px; font-size: 13px; color: #ffc934; font-weight: 800; }
@@ -187,11 +188,14 @@
     }).join("<br>");
     const addr = [o.address_line, o.ward, o.province].filter(Boolean).join(", ");
     const note = String(o.internal_note || "").split("\n").slice(-2).join("\n");
+    // Lời khách dặn lúc đặt (bỏ dòng cọc [ĐẶT TRƯỚC]) — người giao phải thấy ngay trên bảng
+    const ask = String(o.customer_note || "").replace(/\[ĐẶT TRƯỚC\][^\n]*/g, "").trim();
     let h = "<div class=\"card\" id=\"o" + o.id + "\">"
       + "<div class=\"top\"><a class=\"code\" href=\"/shop-admin-order?id=" + o.id + "\">" + esc(o.order_code) + "</a><span class=\"tag\">đặt " + esc(fmt(o.created_at)) + "</span></div>"
       + "<div class=\"name\">" + esc(o.customer_name) + " · <a class=\"tel\" href=\"tel:" + esc(o.phone) + "\">" + esc(o.phone) + "</a></div>"
       + "<div class=\"item\">" + items + "</div>"
       + (addr ? "<div class=\"addr\">📍 " + esc(addr) + "</div>" : "")
+      + (ask && b !== "done" ? "<div class=\"ask\">📝 Khách dặn: " + esc(ask.length > 300 ? ask.slice(0, 300) + "…" : ask) + "</div>" : "")
       + (note ? "<div class=\"note\">" + esc(note.length > 220 ? note.slice(0, 220) + "…" : note) + "</div>" : "");
     if (due > 0 && b !== "done") h += "<div class=\"warn\">⚠️ Còn thu " + money(due) + " — thu đủ rồi mới giao</div>";
     if (b === "ship") h += "<div class=\"ok\">🚚 " + esc(String(o.shipping_provider || "").toUpperCase()) + " " + esc(o.tracking_code || "") + (o.shipped_at ? " · gửi " + esc(fmt(o.shipped_at)) : "") + "</div>";
