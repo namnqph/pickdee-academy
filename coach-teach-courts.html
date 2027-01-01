@@ -109,7 +109,7 @@
   const DAY = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
   const MAX = 10;
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); // giờ VN
-  let mine = [], rows = [], ll = null, timer = null, seq = 0, dirty = false;
+  let mine = [], saved = [], rows = [], ll = null, timer = null, seq = 0, dirty = false;
 
   function say(t, cls) { $("msg").textContent = t || ""; $("msg").className = "msg" + (cls ? " " + cls : ""); }
   function fmt(d) { return d ? d.slice(8, 10) + "/" + d.slice(5, 7) : ""; }
@@ -189,6 +189,14 @@
     $("list").querySelectorAll("[data-id]").forEach(b => b.onclick = () => {
       if (mine.length >= MAX) return say("Tối đa " + MAX + " sân.", "err");
       const c = rows.find(x => x.id === Number(b.dataset.id));
+      // Lỡ bấm "Bỏ" rồi thêm lại sân đã lưu: trả về như cũ, không hỏi lại giá. Sân bị từ chối thì khai giá/SĐT mới.
+      const old = saved.find(x => Number(x.id) === c.id && x.approval_status !== "rejected");
+      if (old) {
+        mine.push({ ...old, days: old.days.slice() });
+        touch(); paintMine(); paintList();
+        say("Đã thêm lại " + c.court_name + " — bấm LƯU.", "ok");
+        return;
+      }
       mine.push({ id: c.id, court_name: c.court_name, address: c.address, province: c.province, days: [1, 2, 3, 4, 5, 6, 7], date_from: null, date_to: null, _isNew: true, _price: "", _phone: "" });
       touch(); paintMine(); paintList();
       say("Đã thêm " + c.court_name + " — chọn ngày dạy, nhập giá + SĐT liên hệ sân rồi bấm LƯU.", "ok");
@@ -197,6 +205,7 @@
   }
 
   function touch() { dirty = true; }
+  function keepSaved() { saved = mine.map(c => ({ ...c, days: c.days.slice() })); }
 
   async function load() {
     const my = ++seq;
@@ -241,7 +250,7 @@
     if (error) return say("Chưa lưu được: " + error.message, "err");
     dirty = false;
     const { data } = await sb.rpc("get_my_teach_courts");
-    mine = (data || []).map(c => ({ ...c, days: (c.days || []).map(Number) }));
+    mine = (data || []).map(c => ({ ...c, days: (c.days || []).map(Number) })); keepSaved();
     paintMine(); paintList();
     say(hadNew ? "✓ Đã lưu " + mine.length + " sân. Sân mới đang chờ PickDee duyệt giá/SĐT trước khi hiện cho học viên." : "✓ Đã lưu " + mine.length + " sân. Học viên gần các sân này sẽ thấy bạn trên bản đồ.", "ok");
   };
@@ -253,7 +262,7 @@
     if (!data || !data.user) { location.replace("/login?next=" + encodeURIComponent("/coach-teach-courts")); return; }
     const [m, p] = await Promise.all([sb.rpc("get_my_teach_courts"), sb.from("court_directory").select("province").eq("status", "active").limit(5000)]);
     if (m.error) { $("mine").innerHTML = '<div class="empty">Không tải được: ' + esc(m.error.message) + '</div>'; return; }
-    mine = (m.data || []).map(c => ({ ...c, days: (c.days || []).map(Number) }));
+    mine = (m.data || []).map(c => ({ ...c, days: (c.days || []).map(Number) })); keepSaved();
     [...new Set((p.data || []).map(r => r.province).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"))
       .forEach(v => { const o = document.createElement("option"); o.value = o.textContent = v; $("prov").appendChild(o); });
     paintMine();
