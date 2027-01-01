@@ -6322,6 +6322,9 @@ function shippingQuote(
      RENDER CART
   ====================================================== */
 
+  /* Tiền hàng khách đang NHÌN THẤY; lúc bấm đặt mà giá mới khác số này thì phải báo, không âm thầm tạo đơn. */
+  let shownCartTotal = null;
+
   async function prepareCheckout() {
 
     let cart =
@@ -6451,6 +6454,9 @@ function shippingQuote(
 
     const displayTotal =
       shipping.merchandiseTotal;
+
+    shownCartTotal =
+      cartTotal(cart);
 
 
     orderItems.innerHTML =
@@ -7133,6 +7139,30 @@ function shippingQuote(
 
       }
 
+
+      /* 01/01/2027: trang mở lâu, giá đổi (hết khuyến mãi, shop sửa giá) → cho khách xem số mới rồi bấm lại */
+      const newCartTotal =
+        cartTotal(currentCart);
+
+      if (
+        shownCartTotal !== null
+        &&
+        newCartTotal !== shownCartTotal
+        &&
+        !getSoldOutCheckoutItems(currentCart).length
+        &&
+        !getInvalidCheckoutItems(currentCart).length
+      ) {
+        const oldCartTotal =
+          shownCartTotal;
+        await prepareCheckout();
+        showMessage(
+          "Tiền hàng vừa thay đổi từ " + money(oldCartTotal) + " thành " + money(newCartTotal) + ". Anh/chị xem lại tổng tiền rồi bấm ĐẶT HÀNG lần nữa."
+          + (cartHasPaddle(currentCart) || cartHasShoe(currentCart) ? " Nếu đã chuyển khoản theo giá cũ, anh/chị gọi/Zalo 0926 629 966 để PickDee hỗ trợ." : ""),
+          "error"
+        );
+        return;
+      }
 
       const soldOutCheckoutItems =
         getSoldOutCheckoutItems(
