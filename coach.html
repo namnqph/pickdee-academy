@@ -13772,6 +13772,17 @@ else {
      DANH MỤC KHU VỰC
   ====================================================== */
 
+  // Máy chủ trả tối đa 1.000 dòng/lần, cả nước hơn 3.300 phường/xã → tải theo trang
+  async function loadAllWardRows(columns) {
+    const pages = await Promise.all([0, 1, 2, 3, 4].map(p => sb
+      .from("dm_xa_phuong").select(columns).eq("dang_hoat_dong", true)
+      .order("ten_xa_phuong", { ascending: true }).order("ma_xa_phuong", { ascending: true })
+      .range(p * 1000, p * 1000 + 999)));
+    const bad = pages.find(r => r.error);
+    return bad ? { data: null, error: bad.error } : { data: pages.flatMap(r => r.data || []), error: null };
+  }
+
+
   async function loadLocationCatalog() {
 
     const [
@@ -13799,27 +13810,9 @@ else {
             }
           ),
 
-        sb
-          .from(
-            "dm_xa_phuong"
-          )
-          .select(`
-            ma_xa_phuong,
-            ma_khu_vuc,
-            ten_xa_phuong,
-            lat,
-            lng
-          `)
-          .eq(
-            "dang_hoat_dong",
-            true
-          )
-          .order(
-            "ten_xa_phuong",
-            {
-              ascending:true
-            }
-          )
+        loadAllWardRows(
+          "ma_xa_phuong,ma_khu_vuc,ten_xa_phuong,lat,lng"
+        )
 
       ]);
 
