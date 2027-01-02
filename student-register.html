@@ -1929,19 +1929,12 @@ groupPreference.addEventListener(
   area.addEventListener("change", () => loadWards());
 
 
-  /* Đã chọn Coach: điền sẵn khu vực của Coach (máy chủ chỉ nhận khi trùng khu vực),
+  /* Đã chọn Coach: điền sẵn Tỉnh / Thành của Coach (máy chủ chỉ cần cùng tỉnh, khác phường vẫn được),
      và cho bỏ chọn để PickDee tự tìm Coach gần bạn. */
   const coachArea = String(pickedCoach?.preferred_area || "").trim();
-  const coachWard = String(pickedCoach?.preferred_ward || "").trim();
 
   function coachAreaMismatch() {
-    return Boolean(
-      selectedCoachId
-      && (
-        (coachArea && area.value !== coachArea)
-        || (coachWard && ward.value !== coachWard)
-      )
-    );
+    return Boolean(selectedCoachId && coachArea && area.value !== coachArea);
   }
 
   if (pickedCoach) {
@@ -1965,7 +1958,6 @@ groupPreference.addEventListener(
     if (coachArea && areaNames.includes(coachArea)) {
       area.value = coachArea;
       area.dispatchEvent(new Event("change", { bubbles: true }));
-      loadWards(coachWard);
     }
 
   }
@@ -2334,7 +2326,7 @@ if (
       if (coachAreaMismatch()) {
 
         message.textContent =
-          `Coach ${pickedCoach?.full_name || "bạn chọn"} dạy tại ${[coachWard, coachArea].filter(Boolean).join(", ")}. Chọn đúng khu vực này, hoặc bấm "Bỏ chọn" ở ô Coach để PickDee tìm Coach gần bạn.`;
+          `Coach ${pickedCoach?.full_name || "bạn chọn"} dạy tại ${coachArea}. Chọn đúng Tỉnh / Thành này, hoặc bấm "Bỏ chọn" ở ô Coach để PickDee tìm Coach gần bạn.`;
 
         message.className =
           "message error";
