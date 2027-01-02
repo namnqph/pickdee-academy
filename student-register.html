@@ -1541,7 +1541,7 @@ const authSb =
   );
 
 
-const selectedCoachId =
+let selectedCoachId =
   Number.isInteger(urlCoachId)
   &&
   urlCoachId > 0
@@ -1561,8 +1561,8 @@ if (!selectedCoachId) {
 
 
   let allAreas = [];
-  let allWards = [];
   let allPackages = [];
+  let pickedCoach = null;
 
 
   /* ===============================================
@@ -1623,6 +1623,10 @@ if (!selectedCoachId) {
         "none";
 
 
+      pickedCoach =
+        coach;
+
+
       sessionStorage.setItem(
         "pickdee_selected_coach_id",
         String(
@@ -1641,7 +1645,6 @@ if (!selectedCoachId) {
 
   const [
     areasResult,
-    wardsResult,
     packagesResult
   ] =
     await Promise.all([
@@ -1650,16 +1653,6 @@ if (!selectedCoachId) {
         .from("dm_khu_vuc")
         .select(
           "ma_khu_vuc,tinh_thanh"
-        )
-        .eq(
-          "dang_hoat_dong",
-          true
-        ),
-
-      sb
-        .from("dm_xa_phuong")
-        .select(
-          "ma_xa_phuong,ma_khu_vuc,tinh_thanh,ten_xa_phuong"
         )
         .eq(
           "dang_hoat_dong",
@@ -1676,14 +1669,11 @@ if (!selectedCoachId) {
   if (
     areasResult.error
     ||
-    wardsResult.error
-    ||
     packagesResult.error
   ) {
 
     console.error(
       areasResult.error,
-      wardsResult.error,
       packagesResult.error
     );
 
@@ -1700,9 +1690,6 @@ if (!selectedCoachId) {
 
   allAreas =
     areasResult.data || [];
-
-  allWards =
-    wardsResult.data || [];
 
   allPackages =
     packagesResult.data || [];
@@ -1881,98 +1868,109 @@ groupPreference.addEventListener(
      PHƯỜNG / XÃ
   ================================================ */
 
-  area.addEventListener(
-    "change",
-    function () {
+  /* Tải phường theo TỪNG tỉnh: máy chủ trả tối đa 1.000 dòng/lần, cả nước hơn
+     3.300 phường nên tải một lượt thì phần lớn tỉnh bị trống. */
+  let wardSeq = 0;
 
-      const selectedArea =
-        String(
-          area.value || ""
-        ).trim();
+  async function loadWards(selectedWard = "") {
 
+    const my = ++wardSeq;
 
-      if (!selectedArea) {
+    const selectedArea =
+      String(area.value || "").trim();
 
-        ward.disabled =
-          true;
+    ward.disabled = true;
 
-        ward.innerHTML = `
-
-          <option value="">
-            Chọn Tỉnh / Thành trước
-          </option>
-
-        `;
-
-        return;
-
-      }
-
-
-      const wards =
-        [
-          ...new Set(
-            allWards
-              .filter(
-                item =>
-                  String(
-                    item.tinh_thanh
-                    ||
-                    ""
-                  ).trim()
-                  ===
-                  selectedArea
-              )
-              .map(
-                item =>
-                  String(
-                    item.ten_xa_phuong
-                    ||
-                    ""
-                  ).trim()
-              )
-              .filter(Boolean)
-          )
-        ]
-          .sort(
-            (a,b) =>
-              a.localeCompare(
-                b,
-                "vi"
-              )
-          );
-
-
-      ward.innerHTML = `
-
-        <option value="">
-          Chọn Phường / Xã
-        </option>
-
-        ${
-          wards
-            .map(
-              item => `
-
-                <option
-                  value="${escapeHtml(item)}"
-                >
-                  ${escapeHtml(item)}
-                </option>
-
-              `
-            )
-            .join("")
-        }
-
-      `;
-
-
-      ward.disabled =
-        false;
-
+    if (!selectedArea) {
+      ward.innerHTML = '<option value="">Chọn Tỉnh / Thành trước</option>';
+      return;
     }
-  );
+
+    ward.innerHTML = '<option value="">Đang tải Phường / Xã...</option>';
+
+    const areaRow =
+      allAreas.find(item => String(item.tinh_thanh || "").trim() === selectedArea);
+
+    const { data, error } =
+      await sb
+        .from("dm_xa_phuong")
+        .select("ten_xa_phuong")
+        .eq("ma_khu_vuc", areaRow ? areaRow.ma_khu_vuc : "")
+        .eq("dang_hoat_dong", true);
+
+    if (my !== wardSeq) return;
+
+    if (error || !(data || []).length) {
+      console.error("PICKDEE WARDS:", error);
+      ward.innerHTML = '<option value="">Không tải được. Chọn lại Tỉnh / Thành</option>';
+      area.value = "";
+      message.textContent = "Không tải được danh sách Phường / Xã. Vui lòng chọn lại Tỉnh / Thành.";
+      message.className = "message error";
+      return;
+    }
+
+    const wards =
+      [...new Set(data.map(item => String(item.ten_xa_phuong || "").trim()).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, "vi"));
+
+    ward.innerHTML =
+      '<option value="">Chọn Phường / Xã</option>'
+      + wards.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join("");
+
+    ward.disabled = false;
+
+    if (selectedWard && wards.includes(selectedWard)) {
+      ward.value = selectedWard;
+      ward.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+  }
+
+  area.addEventListener("change", () => loadWards());
+
+
+  /* Đã chọn Coach: điền sẵn khu vực của Coach (máy chủ chỉ nhận khi trùng khu vực),
+     và cho bỏ chọn để PickDee tự tìm Coach gần bạn. */
+  const coachArea = String(pickedCoach?.preferred_area || "").trim();
+  const coachWard = String(pickedCoach?.preferred_ward || "").trim();
+
+  function coachAreaMismatch() {
+    return Boolean(
+      selectedCoachId
+      && (
+        (coachArea && area.value !== coachArea)
+        || (coachWard && ward.value !== coachWard)
+      )
+    );
+  }
+
+  if (pickedCoach) {
+
+    const dropCoach = document.createElement("button");
+    dropCoach.type = "button";
+    dropCoach.id = "dropCoachBtn";
+    dropCoach.textContent = "Bỏ chọn";
+    dropCoach.style.cssText = "flex:none;margin-left:auto;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer";
+    dropCoach.onclick = () => {
+      selectedCoachId = null;
+      pickedCoach = null;
+      sessionStorage.removeItem("pickdee_selected_coach_id");
+      coachBox.classList.remove("show");
+      noCoach.style.display = "";
+      message.textContent = "";
+      message.className = "message";
+    };
+    coachBox.appendChild(dropCoach);
+
+    if (coachArea && areaNames.includes(coachArea)) {
+      area.value = coachArea;
+      area.dispatchEvent(new Event("change", { bubbles: true }));
+      loadWards(coachWard);
+    }
+
+  }
+
+
 
 
   /* ===============================================
@@ -2332,6 +2330,19 @@ if (
         return;
 
       }
+
+      if (coachAreaMismatch()) {
+
+        message.textContent =
+          `Coach ${pickedCoach?.full_name || "bạn chọn"} dạy tại ${[coachWard, coachArea].filter(Boolean).join(", ")}. Chọn đúng khu vực này, hoặc bấm "Bỏ chọn" ở ô Coach để PickDee tìm Coach gần bạn.`;
+
+        message.className =
+          "message error";
+
+        return;
+
+      }
+
       const submitBtn =
         registerForm.querySelector(
           ".button"
@@ -2564,44 +2575,57 @@ if (
           });
 
 
-        if (authError) {
+        const emailTaken =
+          authError
+            ? /already registered|already exists/i.test(authError.message || "")
+            : Array.isArray(authData?.user?.identities)
+              && authData.user.identities.length === 0;
 
-          let authErrorText =
+
+        if (authError && !emailTaken) {
+          throw new Error(
             authError.message
             ||
-            "Không tạo được tài khoản học viên.";
-
-
-          const lowerError =
-            authErrorText
-              .toLowerCase();
-
-
-          if (
-            lowerError.includes(
-              "already registered"
-            )
-            ||
-            lowerError.includes(
-              "already exists"
-            )
-          ) {
-
-            authErrorText =
-              "Email này đã có tài khoản PickDee. Vui lòng dùng tài khoản hiện có.";
-
-          }
-
-
-          throw new Error(
-            authErrorText
+            "Không tạo được tài khoản học viên."
           );
-
         }
 
 
-        const authUserId =
-          authData?.user?.id;
+        let authUserId =
+          emailTaken
+            ? null
+            : authData?.user?.id;
+
+
+        /*
+        Email đã có tài khoản: nếu đúng mật khẩu và tài khoản CHƯA có gói học nào
+        (lần gửi trước lỗi giữa chừng) thì cho đăng ký tiếp, không bắt đổi email.
+        */
+
+        if (emailTaken) {
+
+          const { data: again, error: againError } =
+            await authSb.auth.signInWithPassword({
+              email: emailValue,
+              password: password.value
+            });
+
+          const { data: oldRegs, error: oldRegsError } =
+            againError
+              ? { data: null, error: againError }
+              : await authSb.from("registrations").select("id").limit(1);
+
+          if (againError || oldRegsError || (oldRegs || []).length > 0) {
+            const taken = new Error(
+              "Email này đã có tài khoản PickDee. Vui lòng đăng nhập để tiếp tục."
+            );
+            taken.showLogin = true;
+            throw taken;
+          }
+
+          authUserId = again?.user?.id;
+
+        }
 
 
         if (
@@ -2610,29 +2634,6 @@ if (
 
           throw new Error(
             "Không lấy được mã tài khoản học viên."
-          );
-
-        }
-
-
-        /*
-        Một số cấu hình Supabase không báo lỗi trực tiếp
-        khi email đã tồn tại mà trả user không có identity.
-        Không cho tiếp tục trong trường hợp đó.
-        */
-
-        if (
-          Array.isArray(
-            authData?.user?.identities
-          )
-          &&
-          authData.user.identities.length
-          ===
-          0
-        ) {
-
-          throw new Error(
-            "Email này đã có tài khoản PickDee. Vui lòng dùng tài khoản hiện có."
           );
 
         }
@@ -2854,6 +2855,28 @@ avatar_mime:
 
         message.className =
           "message ok";
+
+
+        /* Bước tiếp theo là thanh toán: đăng nhập sẵn rồi mở trang QR */
+        const payBtn = document.createElement("button");
+        payBtn.type = "button";
+        payBtn.id = "goPayBtn";
+        payBtn.textContent = "Thanh toán học phí →";
+        payBtn.style.cssText = "display:block;width:100%;min-height:52px;margin:14px 0 4px;border:0;border-radius:12px;background:#ffc934;color:#0f0f0f;font:inherit;font-size:16px;font-weight:900;cursor:pointer";
+        payBtn.onclick = async () => {
+          payBtn.disabled = true;
+          payBtn.textContent = "Đang mở trang thanh toán...";
+          const payUrl = "/student-payment-checkout?id=" + registrationId;
+          const { data: now } = await sb.auth.getSession();
+          const other = now?.session && now.session.user.id !== authUserId;
+          if (!now?.session) {
+            const { error: signInError } = await sb.auth.signInWithPassword({ email: emailValue, password: password.value });
+            if (signInError) { location.href = "/login"; return; }
+          }
+          // Máy đang đăng nhập tài khoản khác (vd Admin thử form): không tự đổi tài khoản
+          location.href = other ? "/login" : payUrl;
+        };
+        message.insertBefore(payBtn, message.querySelector("br"));
 
 
         const pushStatus =
@@ -3540,6 +3563,10 @@ avatar_mime:
 
         message.className =
           "message error";
+
+        if (error?.showLogin) {
+          message.insertAdjacentHTML("beforeend", ' <a href="/login" style="color:#ffc934;font-weight:900">Đăng nhập →</a>');
+        }
 
 
         submitBtn.disabled =
