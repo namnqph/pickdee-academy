@@ -680,9 +680,9 @@
   id="coverBtn"
   class="cover"
   type="button"
-  onclick="alert('Nút Coach hỗ trợ đã bấm được')"
+  disabled
 >
-  📣 Test gọi Coach hỗ trợ
+  📣 Gọi Coach hỗ trợ
 </button>
 
   </div>
@@ -4400,6 +4400,26 @@ updateControls();
         }
 
 
+        // Bấm là gửi tin tới các Coach khác → phải hỏi lý do + xác nhận trước
+        const reason =
+          window.prompt(
+            "Nhập lý do cần Coach hỗ trợ:",
+            "Coach chính bận"
+          );
+
+        if (reason === null) return;
+
+        const finalReason =
+          reason.trim();
+
+        if (!finalReason) {
+          showMessage("Vui lòng nhập lý do cần Coach hỗ trợ.", "error");
+          return;
+        }
+
+        if (!window.confirm("Gửi yêu cầu cho các Coach phù hợp trong khu vực nhận dạy buổi này?")) return;
+
+
         btn.disabled =
           true;
 
@@ -4426,7 +4446,7 @@ updateControls();
                   sessionId,
 
                 p_reason:
-                  "Coach chính bận"
+                  finalReason
               }
             );
 
@@ -5613,12 +5633,12 @@ window.addEventListener(
       {
         target: '#coachNoteInput',
         title: '📝 Ghi nhận xét sau buổi dạy',
-        body: 'Sau mỗi buổi, ghi nhận xét ngắn về tiến độ học viên. Học viên đọc được ngay trong "Lộ trình học" của họ.'
+        body: 'Ghi ngắn nội dung buổi dạy để bạn và PickDee theo dõi. Muốn học viên xem được nhận xét và trình độ thì viết ở trang Đánh giá học viên.'
       },
       {
         target: '#saveNoteBtn',
         title: 'Lưu ghi chú',
-        body: 'Bấm lưu sau khi viết xong. Ghi chú có thể chỉnh sửa lại sau nếu cần.'
+        body: 'Lưu TRƯỚC khi bấm Hoàn thành hoặc Vắng. Chốt buổi xong là ghi chú bị khoá.'
       },
       {
         target: '#completeBtn',
