@@ -915,7 +915,7 @@ function escapeHtml(value) {
       </p>
 
       <p>
-        <b>Đã hoàn thành:</b>
+        <b>Đã dùng:</b>
         ${completed} buổi
         <br>
 
@@ -1067,6 +1067,7 @@ function escapeHtml(value) {
               a.start_date || ""
             )
           )
+          || Number(b.id) - Number(a.id)
       );
 
 
@@ -1106,17 +1107,14 @@ function escapeHtml(value) {
     );
 
 
+  /* Buổi "Vắng" vẫn tính đã dùng, giống trang chủ học viên và Lịch học */
   const completed =
     sessionRows
       .filter(
         item =>
-          normalise(
-            item.status
-          )
-          ===
-          normalise(
-            "Đã hoàn thành"
-          )
+          ["Đã hoàn thành", "Vắng"]
+            .map(normalise)
+            .includes(normalise(item.status))
       )
       .length;
 
